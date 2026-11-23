@@ -33,6 +33,7 @@ namespace ComputerRoom.Devices
         {
             if (_cardSource != null)
                 _cardSource.Play();
+            ComputerRoomCat.StartleIfNappingOn("CARD_2540");
         }
     }
 }

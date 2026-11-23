@@ -13,6 +13,7 @@ namespace ComputerRoom.Devices
 
         private struct NapSpot
         {
+            public string DeviceTag;
             public Vector3 FloorTakeoff;
             public Vector3 CabinetTop;
             public float NapYaw;
@@ -21,11 +22,11 @@ namespace ComputerRoom.Devices
         // Warm cabinet tops paired with their adjacent open-aisle takeoff/landing positions
         private static readonly NapSpot[] CabinetNapSpots =
         {
-            new NapSpot { FloorTakeoff = new Vector3(-1.6f, 0f, -3.0f), CabinetTop = new Vector3(-1.6f, 1.39f, -1.70f), NapYaw = 165f }, // IBM 1403 Printer hood
-            new NapSpot { FloorTakeoff = new Vector3( 1.8f, 0f, -2.9f), CabinetTop = new Vector3( 1.8f, 1.16f, -1.60f), NapYaw = 195f }, // IBM 2540 Card Reader/Punch top
-            new NapSpot { FloorTakeoff = new Vector3( 0.0f, 0f,  2.5f), CabinetTop = new Vector3( 0.8f, 1.92f,  3.80f), NapYaw = 175f }, // IBM System/370 warm top
-            new NapSpot { FloorTakeoff = new Vector3(-2.6f, 0f,  5.1f), CabinetTop = new Vector3(-2.6f, 1.36f,  6.40f), NapYaw = 180f }, // IBM 3350 DASD cabinet top
-            new NapSpot { FloorTakeoff = new Vector3(-3.8f, 0f,  0.1f), CabinetTop = new Vector3(-5.1f, 0.77f,  0.10f), NapYaw =  95f }  // IBM 3279 Workstation desk
+            new NapSpot { DeviceTag = "PRINTER_1403", FloorTakeoff = new Vector3(-1.6f, 0f, -3.0f), CabinetTop = new Vector3(-1.6f, 1.39f, -1.70f), NapYaw = 165f }, // IBM 1403 Printer hood
+            new NapSpot { DeviceTag = "CARD_2540",    FloorTakeoff = new Vector3( 1.8f, 0f, -2.9f), CabinetTop = new Vector3( 1.8f, 1.16f, -1.60f), NapYaw = 195f }, // IBM 2540 Card Reader/Punch top
+            new NapSpot { DeviceTag = "MAINFRAME",    FloorTakeoff = new Vector3( 0.0f, 0f,  2.5f), CabinetTop = new Vector3( 0.8f, 1.92f,  3.80f), NapYaw = 175f }, // IBM System/370 warm top
+            new NapSpot { DeviceTag = "DASD",         FloorTakeoff = new Vector3(-2.6f, 0f,  5.1f), CabinetTop = new Vector3(-2.6f, 1.36f,  6.40f), NapYaw = 180f }, // IBM 3350 DASD cabinet top
+            new NapSpot { DeviceTag = "TERMINAL",     FloorTakeoff = new Vector3(-3.8f, 0f,  0.1f), CabinetTop = new Vector3(-5.1f, 0.77f,  0.10f), NapYaw =  95f }  // IBM 3279 Workstation desk
         };
 
         // Connected open-aisle perimeter loop around the raised-floor walkways
@@ -44,6 +45,8 @@ namespace ComputerRoom.Devices
             new Vector3(-3.4f, 0f, -1.6f)  // W aisle mid-south
         };
 
+        private static ComputerRoomCat _instance;
+
         private CatState _state = CatState.Strolling;
         private float _stateTimer;
         private int _nodesUntilNapEligible;
@@ -52,6 +55,8 @@ namespace ComputerRoom.Devices
         private Vector3 _targetPos;
         private float _walkPhase;
         private float _walkSpeed = 0.85f;
+        private float _startledSprintTimer;
+        private bool _isStartledJump;
         private NapSpot _activeNapSpot;
         private Vector3 _jumpStart;
         private Vector3 _jumpEnd;
@@ -63,10 +68,19 @@ namespace ComputerRoom.Devices
         private Transform _tailPivot;
         private Transform _headPivot;
         private AudioSource _meowSource;
+        private AudioClip _meowClip;
+        private AudioClip _yowlClip;
         private float _meowCooldown = 4f;
+
+        public static void StartleIfNappingOn(string deviceTag)
+        {
+            if (_instance != null)
+                _instance.TryStartle(deviceTag);
+        }
 
         private void Awake()
         {
+            _instance = this;
             BuildCatModel();
             SetupMeowAudio();
             SetVisible(true);
@@ -120,21 +134,27 @@ namespace ComputerRoom.Devices
             toTarget.y = 0f;
             float dist = toTarget.magnitude;
 
+            if (_startledSprintTimer > 0f)
+                _startledSprintTimer -= Time.deltaTime;
+
+            bool sprinting = _startledSprintTimer > 0f;
+            float speed = sprinting ? 2.65f : _walkSpeed;
+
             if (dist < 0.28f)
             {
                 if (_nodesUntilNapEligible > 0)
                     _nodesUntilNapEligible--;
 
                 // Occasionally jump up onto a nearby warm cabinet to take a nap!
-                if (_nodesUntilNapEligible <= 0 && TryFindNearbyNapSpot(out _activeNapSpot))
+                if (!sprinting && _nodesUntilNapEligible <= 0 && TryFindNearbyNapSpot(out _activeNapSpot))
                 {
                     _nodesUntilNapEligible = Random.Range(4, 8);
-                    StartJump(transform.position, _activeNapSpot.CabinetTop, CatState.JumpingUp);
+                    StartJump(transform.position, _activeNapSpot.CabinetTop, CatState.JumpingUp, false);
                     return;
                 }
 
                 // Occasionally pause briefly (like a cat judging a warm floor tile)
-                if (Random.value < 0.40f)
+                if (!sprinting && Random.value < 0.40f)
                 {
                     _state = CatState.Pausing;
                     _stateTimer = Random.Range(2.2f, 5.0f);
@@ -142,7 +162,7 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
-                    if (Random.value < 0.15f)
+                    if (!sprinting && Random.value < 0.15f)
                         _loopDirection = -_loopDirection;
                     AdvanceToNextLoopNode();
                 }
@@ -153,12 +173,12 @@ namespace ComputerRoom.Devices
             Vector3 moveDir = SteerAroundObstacles(desiredDir);
 
             Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 5.0f);
-            transform.position += moveDir * (_walkSpeed * Time.deltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * (sprinting ? 10.0f : 5.0f));
+            transform.position += moveDir * (speed * Time.deltaTime);
 
-            // Cute 4-leg walking cycle + upright swaying tail
-            _walkPhase += Time.deltaTime * 9.5f;
-            float swing = Mathf.Sin(_walkPhase) * 26f;
+            // Cute 4-leg walking / startled sprinting cycle + swaying tail
+            _walkPhase += Time.deltaTime * (sprinting ? 22f : 9.5f);
+            float swing = Mathf.Sin(_walkPhase) * (sprinting ? 44f : 26f);
             if (_legFL != null) _legFL.localRotation = Quaternion.Euler(swing, 0f, 0f);
             if (_legBR != null) _legBR.localRotation = Quaternion.Euler(swing, 0f, 0f);
             if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
@@ -209,12 +229,34 @@ namespace ComputerRoom.Devices
             return false;
         }
 
-        private void StartJump(Vector3 from, Vector3 to, CatState jumpState)
+        private void TryStartle(string deviceTag)
+        {
+            if (_state != CatState.Napping)
+                return;
+            if (!string.Equals(_activeNapSpot.DeviceTag, deviceTag, System.StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // Yowl in surprise, spring straight up off the vibrating cabinet, and sprint away!
+            if (_meowSource != null && _yowlClip != null)
+            {
+                _meowSource.pitch = Random.Range(0.96f, 1.08f);
+                _meowSource.PlayOneShot(_yowlClip, 0.55f);
+            }
+
+            if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+            ResetLimbs();
+            _startledSprintTimer = 5.5f;
+            _nodesUntilNapEligible = Random.Range(5, 9);
+            StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown, true);
+        }
+
+        private void StartJump(Vector3 from, Vector3 to, CatState jumpState, bool startled = false)
         {
             _jumpStart = from;
             _jumpEnd = to;
             _jumpProgress = 0f;
-            _jumpDuration = 0.65f;
+            _isStartledJump = startled;
+            _jumpDuration = startled ? 0.45f : 0.65f;
             _state = jumpState;
 
             Vector3 flatDir = to - from;
@@ -229,21 +271,23 @@ namespace ComputerRoom.Devices
             float t = Mathf.Clamp01(_jumpProgress);
 
             Vector3 pos = Vector3.Lerp(_jumpStart, _jumpEnd, t);
-            float peakBoost = Mathf.Max(_jumpStart.y, _jumpEnd.y) + 0.55f - Mathf.Lerp(_jumpStart.y, _jumpEnd.y, 0.5f);
+            float extraArc = _isStartledJump ? 0.95f : 0.55f;
+            float peakBoost = Mathf.Max(_jumpStart.y, _jumpEnd.y) + extraArc - Mathf.Lerp(_jumpStart.y, _jumpEnd.y, 0.5f);
             pos.y += Mathf.Sin(t * Mathf.PI) * Mathf.Max(0.45f, peakBoost);
             transform.position = pos;
 
-            // Mid-air stretched leap pose
-            float legStretch = Mathf.Sin(t * Mathf.PI) * 42f;
+            // Mid-air stretched leap pose (extra dramatic if startled!)
+            float legStretch = Mathf.Sin(t * Mathf.PI) * (_isStartledJump ? 60f : 42f);
             if (_legFL != null) _legFL.localRotation = Quaternion.Euler(-legStretch, 0f, 0f);
             if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-legStretch, 0f, 0f);
             if (_legBL != null) _legBL.localRotation = Quaternion.Euler(legStretch, 0f, 0f);
             if (_legBR != null) _legBR.localRotation = Quaternion.Euler(legStretch, 0f, 0f);
-            if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-25f, 0f, 0f);
+            if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(_isStartledJump ? -10f : -25f, 0f, 0f);
 
             if (t >= 1f)
             {
                 transform.position = _jumpEnd;
+                _isStartledJump = false;
                 ResetLimbs();
                 if (nextState == CatState.Napping)
                 {
@@ -281,7 +325,7 @@ namespace ComputerRoom.Devices
             {
                 if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
                 ResetLimbs();
-                StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown);
+                StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown, false);
             }
         }
 
@@ -355,9 +399,43 @@ namespace ComputerRoom.Devices
             _meowSource.spatialBlend = 0.85f;
             _meowSource.volume = 0.32f;
             _meowSource.minDistance = 1.0f;
-            _meowSource.maxDistance = 10.0f;
+            _meowSource.maxDistance = 12.0f;
             _meowSource.playOnAwake = false;
-            _meowSource.clip = SynthesizeMeowClip();
+            _meowClip = SynthesizeMeowClip();
+            _yowlClip = SynthesizeStartledYowlClip();
+            _meowSource.clip = _meowClip;
+        }
+
+        private static AudioClip SynthesizeStartledYowlClip()
+        {
+            // Dramatic startled cat yowl ("MRRROOOWW!"): sharp upward shriek + vibrato
+            const int sampleRate = 22050;
+            const float duration = 0.62f;
+            int totalSamples = Mathf.RoundToInt(sampleRate * duration);
+            var samples = new float[totalSamples];
+
+            float p1 = 0f, p2 = 0f, p3 = 0f;
+            for (int i = 0; i < totalSamples; i++)
+            {
+                float t = (float)i / totalSamples;
+                float vibrato = Mathf.Sin(t * 2f * Mathf.PI * 19f) * 35f;
+                float baseFreq = t < 0.22f
+                    ? Mathf.Lerp(680f, 1260f, t / 0.22f)
+                    : Mathf.Lerp(1260f, 610f, (t - 0.22f) / 0.78f);
+                float freq = baseFreq + vibrato;
+
+                p1 += 2f * Mathf.PI * freq / sampleRate;
+                p2 += 2f * Mathf.PI * (freq * 2f) / sampleRate;
+                p3 += 2f * Mathf.PI * (freq * 3f) / sampleRate;
+
+                float env = t < 0.08f ? (t / 0.08f) : Mathf.Pow(1f - (t - 0.08f) / 0.92f, 0.7f);
+                float wave = Mathf.Sin(p1) * 0.52f + Mathf.Sin(p2) * 0.30f + Mathf.Sin(p3) * 0.18f;
+                samples[i] = wave * env * 0.85f;
+            }
+
+            var clip = AudioClip.Create("PatchStartledYowl", totalSamples, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         private static AudioClip SynthesizeMeowClip()

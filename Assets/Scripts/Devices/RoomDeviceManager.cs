@@ -98,6 +98,7 @@ namespace ComputerRoom.Devices
                 var byCuu = new Dictionary<string, HerculesSilentDeviceState>(telemetry.Devices.Count);
                 bool anyDeviceBusy = false;
                 bool anyPrinterBusy = false;
+                bool anyCardBusy = false;
 
                 foreach (var d in telemetry.Devices)
                 {
@@ -107,6 +108,8 @@ namespace ComputerRoom.Devices
                         anyDeviceBusy = true;
                         if (d.DeviceClass == "PRT")
                             anyPrinterBusy = true;
+                        else if (d.DeviceClass == "RDR" || d.DeviceClass == "PCH")
+                            anyCardBusy = true;
                     }
                 }
 
@@ -115,6 +118,9 @@ namespace ComputerRoom.Devices
 
                 if (Printer1403 != null && anyPrinterBusy)
                     Printer1403.TriggerPrintActivity(2.2f);
+
+                if (CardUnit != null && anyCardBusy)
+                    CardUnit.PlayCardFeedSound();
 
                 foreach (var td in TapeDrives)
                 {

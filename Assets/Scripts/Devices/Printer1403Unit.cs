@@ -50,6 +50,7 @@ namespace ComputerRoom.Devices
         public void TriggerPrintActivity(float durationSeconds = 2.4f)
         {
             _printActivityTimer = Mathf.Max(_printActivityTimer, durationSeconds);
+            ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
         }
 
         private void Update()
