@@ -60,8 +60,10 @@ namespace ComputerRoom.UI
         private Vector2 _cardListScroll;
         private Vector2 _cardPreviewScroll;
 
-        // Settings state
+        // Settings & bundled TK5 state
         private RoomConfig _editConfig;
+        private string _detectedTk5Dir;
+        private bool _isStartingTk5;
 
         // Styles
         private bool _stylesReady;
@@ -89,10 +91,14 @@ namespace ComputerRoom.UI
             if (RoomDeviceManager.Instance != null)
             {
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
-                if (RoomDeviceManager.Instance.Config != null && !RoomDeviceManager.Instance.Config.FirstRunCompleted)
+                var cfg = RoomDeviceManager.Instance.Config;
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(cfg?.BundledHerculesDirectory);
+                if (cfg != null && !cfg.FirstRunCompleted)
                 {
                     _showFirstRunWizard = true;
-                    _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
+                    _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(cfg));
+                    if (!string.IsNullOrEmpty(_detectedTk5Dir) && string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory))
+                        _editConfig.BundledHerculesDirectory = _detectedTk5Dir;
                     ComputerRoomUiState.SetPanelOpen(true);
                 }
             }
@@ -147,6 +153,9 @@ namespace ComputerRoom.UI
             _actionFeedback = "";
             var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
             _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+            _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+            if (!string.IsNullOrEmpty(_detectedTk5Dir) && string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory))
+                _editConfig.BundledHerculesDirectory = _detectedTk5Dir;
             ComputerRoomUiState.SetPanelOpen(true);
         }
 
@@ -889,16 +898,35 @@ namespace ComputerRoom.UI
 
         private void DrawFirstRunWizard()
         {
-            float w = Mathf.Min(760, Screen.width - 50);
-            float h = Mathf.Min(540, Screen.height - 80);
+            float w = Mathf.Min(780, Screen.width - 50);
+            float h = Mathf.Min(620, Screen.height - 60);
             var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.Label("Welcome to IBM System/370 Computer Room — First-Time Setup", _headerStyle);
+            GUILayout.Space(4);
+
+            bool hasTk5 = !string.IsNullOrEmpty(_detectedTk5Dir);
+            if (hasTk5)
+            {
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.Label($"Bundled MVS 3.8j TK5 Detected: {_detectedTk5Dir}", _subHeaderStyle);
+                GUILayout.Label("Start Hercules MVS TK5 automatically with zero manual configuration (HTTP 127.0.0.1:8038, TN3270 :3270).");
+                GUILayout.Space(4);
+                GUI.enabled = !_isStartingTk5;
+                GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
+                if (GUILayout.Button(_isStartingTk5 ? "Starting MVS TK5 Hercules..." : "Start Bundled MVS TK5 & Enter Room (Recommended)", GUILayout.Height(38)))
+                {
+                    _ = StartBundledTk5AndConnectAsync(_detectedTk5Dir, closeWizard: true);
+                }
+                GUI.backgroundColor = Color.white;
+                GUI.enabled = true;
+                GUILayout.EndVertical();
+                GUILayout.Space(8);
+            }
+
+            GUILayout.Label("Or connect to an existing Hercules HTTP server below (leave optional services like Flashback blank if unused):");
             GUILayout.Space(6);
-            GUILayout.Label("Enter your Hercules HTTP server details below (or skip to explore in Offline Simulation mode).");
-            GUILayout.Label("Optional services like Flashback can be left blank if not installed. You can change these anytime with F10.");
-            GUILayout.Space(12);
 
             _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
             _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
@@ -909,13 +937,20 @@ namespace ComputerRoom.UI
             _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
             _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
 
-            GUILayout.Space(8);
+            GUILayout.Space(6);
             _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 3279 terminals on startup");
 
-            GUILayout.Space(16);
+            if (!string.IsNullOrEmpty(_actionFeedback))
+            {
+                GUILayout.Space(6);
+                GUILayout.Label(_actionFeedback, _subHeaderStyle);
+            }
+
+            GUILayout.Space(10);
+            GUI.enabled = !_isStartingTk5;
             GUILayout.BeginHorizontal();
-            GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-            if (GUILayout.Button("Connect & Enter Computer Room", GUILayout.Height(38)))
+            GUI.backgroundColor = hasTk5 ? new Color(0.28f, 0.55f, 0.85f) : new Color(0.22f, 0.72f, 0.35f);
+            if (GUILayout.Button("Connect to Custom Hercules", GUILayout.Height(36)))
             {
                 _editConfig.FirstRunCompleted = true;
                 _editConfig.UseOfflineSimulation = string.IsNullOrWhiteSpace(_editConfig.HerculesBaseUrl);
@@ -927,7 +962,7 @@ namespace ComputerRoom.UI
             }
             GUI.backgroundColor = Color.white;
 
-            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(235), GUILayout.Height(38)))
+            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(235), GUILayout.Height(36)))
             {
                 _editConfig.FirstRunCompleted = true;
                 _editConfig.UseOfflineSimulation = true;
@@ -938,15 +973,16 @@ namespace ComputerRoom.UI
                 _ = SyncHerculesNowAsync();
             }
             GUILayout.EndHorizontal();
+            GUI.enabled = true;
 
             GUILayout.EndArea();
         }
 
         private void DrawSettingsWindow()
         {
-            float w = Mathf.Min(740, Screen.width - 60);
-            float h = Mathf.Min(560, Screen.height - 90);
-            var rect = new Rect((Screen.width - w) * 0.5f, 70, w, h);
+            float w = Mathf.Min(760, Screen.width - 60);
+            float h = Mathf.Min(620, Screen.height - 70);
+            var rect = new Rect((Screen.width - w) * 0.5f, 60, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
@@ -956,11 +992,12 @@ namespace ComputerRoom.UI
                 CloseAllPanels();
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(10);
+            GUILayout.Space(8);
 
             _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
             _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
             _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
+            _editConfig.BundledHerculesDirectory = LabeledField("Bundled MVS TK5 Dir:", _editConfig.BundledHerculesDirectory);
             _editConfig.TapeDirectory = LabeledField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory);
             _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
             _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
@@ -974,13 +1011,29 @@ namespace ComputerRoom.UI
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
             _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
 
-            GUILayout.Space(14);
+            GUILayout.Space(10);
+            string tk5Candidate = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+            if (!string.IsNullOrEmpty(tk5Candidate))
+            {
+                GUI.enabled = !_isStartingTk5;
+                GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
+                if (GUILayout.Button(_isStartingTk5 ? "Starting MVS TK5 Hercules..." : "Start & Switch to Bundled MVS TK5 (127.0.0.1:8038)", GUILayout.Height(32)))
+                {
+                    _ = StartBundledTk5AndConnectAsync(tk5Candidate, closeWizard: false);
+                }
+                GUI.backgroundColor = Color.white;
+                GUI.enabled = true;
+                GUILayout.Space(6);
+            }
+
             GUILayout.BeginHorizontal();
+            GUI.enabled = !_isStartingTk5;
             if (GUILayout.Button("Save & Discover Devices from Hercules", GUILayout.Height(34)))
             {
                 RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
                 _ = SyncHerculesNowAsync();
             }
+            GUI.enabled = true;
             if (GUILayout.Button("Cancel", GUILayout.Width(95), GUILayout.Height(34)))
                 CloseAllPanels();
             GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
@@ -994,7 +1047,7 @@ namespace ComputerRoom.UI
 
             if (!string.IsNullOrEmpty(_actionFeedback))
             {
-                GUILayout.Space(10);
+                GUILayout.Space(8);
                 GUILayout.Label(_actionFeedback, _subHeaderStyle);
             }
 
@@ -1033,6 +1086,44 @@ namespace ComputerRoom.UI
             {
                 _selectedPrintoutIdx = 0;
                 LoadSelectedPrintout(_printoutFiles[0]);
+            }
+        }
+
+        private async System.Threading.Tasks.Task StartBundledTk5AndConnectAsync(string tk5Dir, bool closeWizard)
+        {
+            if (_isStartingTk5) return;
+            _isStartingTk5 = true;
+            try
+            {
+                BundledTk5Launcher.ApplyTk5ConfigDefaults(_editConfig, tk5Dir);
+                _editConfig.FirstRunCompleted = true;
+                _editConfig.EnsurePlatformDefaults();
+
+                var launch = await BundledTk5Launcher.StartAndWaitReadyAsync(
+                    tk5Dir,
+                    progress => _actionFeedback = progress,
+                    maxWaitSeconds: 35);
+
+                _actionFeedback = launch.Message;
+                if (!launch.Success)
+                    return;
+
+                RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
+                if (closeWizard)
+                {
+                    _showFirstRunWizard = false;
+                    ComputerRoomUiState.SetPanelOpen(false);
+                }
+
+                await SyncHerculesNowAsync();
+            }
+            catch (Exception ex)
+            {
+                _actionFeedback = $"Bundled TK5 start error: {ex.Message}";
+            }
+            finally
+            {
+                _isStartingTk5 = false;
             }
         }
 

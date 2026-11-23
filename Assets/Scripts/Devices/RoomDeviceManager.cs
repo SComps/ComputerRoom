@@ -65,7 +65,25 @@ namespace ComputerRoom.Devices
             }
 
             if (Config.FirstRunCompleted && Config.AutoSyncHerculesOnStart)
+            {
+                // If user configured bundled MVS TK5 on localhost and it isn't running yet, auto-start it.
+                string host = Config.GetHerculesHost();
+                bool isLocal = host == "127.0.0.1" || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
+                if (!Config.UseOfflineSimulation && isLocal && BundledTk5Launcher.IsValidTk5Directory(Config.BundledHerculesDirectory))
+                {
+                    bool alreadyUp = await BundledTk5Launcher.IsPortListeningAsync("127.0.0.1", Config.GetHerculesPort(), 500);
+                    if (!alreadyUp)
+                    {
+                        StatusMessageChanged?.Invoke("Starting bundled MVS TK5 Hercules...");
+                        await BundledTk5Launcher.StartAndWaitReadyAsync(
+                            Config.BundledHerculesDirectory,
+                            msg => StatusMessageChanged?.Invoke(msg),
+                            maxWaitSeconds: 35);
+                    }
+                }
+
                 await DiscoverAndSyncDevicesAsync();
+            }
         }
 
         private void Update()

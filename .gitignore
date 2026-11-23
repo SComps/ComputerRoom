@@ -41,6 +41,10 @@
 sysinfo.txt
 *.log
 
+# Bundled MVS TK5 distribution (large DASD images & binaries)
+/mvs-tk5/
+/ExternalData/
+
 # OS files
 .DS_Store
 Thumbs.db

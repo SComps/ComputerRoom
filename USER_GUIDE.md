@@ -4,6 +4,21 @@ Welcome to the **IBM System/370 Computer Room** interactive raised-floor data ce
 
 ---
 
+## 0. Quick Start (Bundled MVS TK5 & First-Time Setup)
+
+On first launch, Computer Room opens the **First-Time Setup Wizard**:
+- **Bundled MVS 3.8j TK5 (Zero-Config Recommended)**: If an `mvs-tk5` folder is present alongside Computer Room (containing `mvs.bat` / `mvs` and `conf/tk5.cnf`), click **Start Bundled MVS TK5 & Enter Room**. Computer Room will automatically:
+  1. Launch `mvs.bat` (Windows) or `./mvs` (Linux/macOS) in the background so MVS 3.8j TK5 IPLs on `0390`.
+  2. Configure Hercules HTTP (`http://127.0.0.1:8038`), TN3270 (`:3270`), and the local `tape`, `jcl`, `pch`, and `prt` folders.
+  3. Sync all discovered TK5 DASD, 3420 tape, 3505/3525 card, 1403 printer, `0009` console, and `00C0`–`00C6` VTAM 3279 terminals.
+  - On future launches, if Bundled MVS TK5 is configured and not yet running, Computer Room starts it automatically.
+  - You can also switch to or launch Bundled MVS TK5 anytime via **`F10` Settings**.
+- **Custom / External Hercules**: Enter your existing Hercules HTTP URL (e.g., `http://10.10.10.101:8038`), optional HTTP auth, and optional Flashback URL, then click **Connect to Custom Hercules**.
+- **Offline Simulation**: Click **Run Without Hercules (Offline)** to explore the computer room without a Hercules backend.
+- **Note**: Exiting Computer Room (via the **Exit Door** or `F10`) closes only the 3D viewer — your Hercules instance remains running.
+
+---
+
 ## 1. Controls & Navigation
 
 ### Walking & Looking
