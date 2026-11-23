@@ -339,9 +339,11 @@ namespace ComputerRoom.UI
 
         private void DrawDeviceWindow(BaseDeviceUnit unit)
         {
-            float w = Mathf.Min(860, Screen.width - 60);
-            float h = Mathf.Min(600, Screen.height - 110);
-            var rect = new Rect((Screen.width - w) * 0.5f, 80, w, h);
+            bool isTerm = unit is Terminal3279Unit;
+            float top = isTerm ? 68f : 80f;
+            float w = Mathf.Min(isTerm ? 940f : 860f, Screen.width - (isTerm ? 40f : 60f));
+            float h = Mathf.Min(isTerm ? 700f : 600f, Screen.height - (top + 14f));
+            var rect = new Rect((Screen.width - w) * 0.5f, top, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
@@ -372,7 +374,7 @@ namespace ComputerRoom.UI
 
             if (!string.IsNullOrEmpty(_actionFeedback))
             {
-                GUILayout.FlexibleSpace();
+                if (!isTerm) GUILayout.FlexibleSpace();
                 GUILayout.Label($"Status: {_actionFeedback}", _subHeaderStyle);
             }
 
@@ -875,20 +877,21 @@ namespace ComputerRoom.UI
             {
                 HandleJ3270KeyboardInput(term);
 
-                var crtRect = GUILayoutUtility.GetRect(780, 365, GUILayout.ExpandWidth(true));
+                // Dynamically fill all available vertical space so the entire 24x80 CRT and AID/PF key bar are never clipped
+                var crtRect = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true), GUILayout.MinHeight(180f));
                 GUI.DrawTexture(crtRect, term.BuiltInScreenTexture, ScaleMode.ScaleToFit);
 
                 GUILayout.Space(4);
                 // 3270 AID Key Bar (Enter, Clear, Tab, PA1-PA2, PF1-PF12)
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Enter", GUILayout.Width(58))) term.BuiltInSession.SendEnter();
-                if (GUILayout.Button("Clear", GUILayout.Width(54))) term.BuiltInSession.SendClear();
-                if (GUILayout.Button("Tab", GUILayout.Width(44))) term.BuiltInSession.Screen.TabNext();
-                if (GUILayout.Button("PA1", GUILayout.Width(44))) term.BuiltInSession.SendPa(1);
-                if (GUILayout.Button("PA2", GUILayout.Width(44))) term.BuiltInSession.SendPa(2);
+                if (GUILayout.Button("Enter", GUILayout.MinWidth(46))) term.BuiltInSession.SendEnter();
+                if (GUILayout.Button("Clear", GUILayout.MinWidth(44))) term.BuiltInSession.SendClear();
+                if (GUILayout.Button("Tab", GUILayout.MinWidth(34))) term.BuiltInSession.Screen.TabNext();
+                if (GUILayout.Button("PA1", GUILayout.MinWidth(34))) term.BuiltInSession.SendPa(1);
+                if (GUILayout.Button("PA2", GUILayout.MinWidth(34))) term.BuiltInSession.SendPa(2);
                 for (int pf = 1; pf <= 12; pf++)
                 {
-                    if (GUILayout.Button($"PF{pf}", GUILayout.Width(42)))
+                    if (GUILayout.Button($"PF{pf}", GUILayout.MinWidth(32)))
                         term.BuiltInSession.SendPf(pf);
                 }
                 GUILayout.EndHorizontal();
