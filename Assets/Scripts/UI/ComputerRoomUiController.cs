@@ -32,6 +32,7 @@ namespace ComputerRoom.UI
         private string _consoleLog = "Click 'Refresh Syslog' to fetch Hercules console output.";
         private string _consoleCmdInput = "";
         private Vector2 _consoleScroll;
+        private bool _scrollConsoleToBottom;
         private bool _consoleAutoRefresh = true;
         private float _consoleRefreshTimer;
         private readonly List<string> _consoleHistory = new List<string>();
@@ -43,6 +44,7 @@ namespace ComputerRoom.UI
         private string _printoutText = "(select a printout file to view 132-column greenbar output)";
         private Vector2 _printerListScroll;
         private Vector2 _printerTextScroll;
+        private bool _scrollPrinterToBottom;
 
         // Tape drive state
         private List<TapeFileInfo> _tapeFiles = new List<TapeFileInfo>();
@@ -135,7 +137,7 @@ namespace ComputerRoom.UI
             else if (unit is OperatorConsoleUnit)
             {
                 _consoleRefreshTimer = 0f;
-                _ = RefreshConsoleSyslogAsync();
+                _ = RefreshConsoleSyslogAsync(scrollToBottom: true);
             }
             else if (unit is MainframeUnit mf)
                 _iplAddressInput = mf.DefaultIplAddress;
@@ -501,7 +503,7 @@ namespace ComputerRoom.UI
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Syslog", GUILayout.Width(115)))
-                _ = RefreshConsoleSyslogAsync();
+                _ = RefreshConsoleSyslogAsync(scrollToBottom: true);
             _consoleAutoRefresh = GUILayout.Toggle(_consoleAutoRefresh, " Live Auto-Refresh (2s)", GUILayout.Width(165));
             if (GUILayout.Button("devlist", GUILayout.Width(68)))
                 _ = SendConsoleCmdAsync("devlist");
@@ -518,6 +520,12 @@ namespace ComputerRoom.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Space(6);
+            if (_scrollConsoleToBottom)
+            {
+                _consoleScroll.y = 1e7f;
+                if (Event.current.type == EventType.Repaint)
+                    _scrollConsoleToBottom = false;
+            }
             _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.Height(355));
             GUILayout.TextArea(_consoleLog, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
@@ -625,6 +633,12 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndScrollView();
 
+            if (_scrollPrinterToBottom)
+            {
+                _printerTextScroll.y = 1e7f;
+                if (Event.current.type == EventType.Repaint)
+                    _scrollPrinterToBottom = false;
+            }
             _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true));
             GUILayout.TextArea(_printoutText, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
@@ -636,10 +650,13 @@ namespace ComputerRoom.UI
             if (file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
             {
                 _printoutText = $"[PDF Printout Selected]\n\nFile: {file.FullPath}\nSize: {file.SizeBytes:N0} bytes\n\nClick 'Open PDF in Viewer' above to view this Flashback PDF printout.";
+                _printerTextScroll = Vector2.zero;
+                _scrollPrinterToBottom = false;
             }
             else
             {
                 _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(file.FullPath, 140);
+                _scrollPrinterToBottom = true;
             }
         }
 
@@ -1352,11 +1369,13 @@ namespace ComputerRoom.UI
             }
         }
 
-        private async System.Threading.Tasks.Task RefreshConsoleSyslogAsync()
+        private async System.Threading.Tasks.Task RefreshConsoleSyslogAsync(bool scrollToBottom = false)
         {
             try
             {
                 _consoleLog = await RoomDeviceManager.Instance.Client.GetSyslogAsync(100);
+                if (scrollToBottom)
+                    _scrollConsoleToBottom = true;
             }
             catch (Exception ex)
             {
@@ -1369,9 +1388,14 @@ namespace ComputerRoom.UI
             var res = await RoomDeviceManager.Instance.Client.SendCommandAsync(cmd);
             _actionFeedback = res.Success ? $"Sent: {cmd}" : $"Error: {res.ErrorMessage}";
             if (res.Success && !string.IsNullOrEmpty(res.Output))
+            {
                 _consoleLog += $"\n> {cmd}\n{res.Output}";
+                _scrollConsoleToBottom = true;
+            }
             else
-                await RefreshConsoleSyslogAsync();
+            {
+                await RefreshConsoleSyslogAsync(scrollToBottom: true);
+            }
         }
 
         private async System.Threading.Tasks.Task MountSelectedTapeAsync(TapeDriveUnit tape, TapeFileInfo file)
