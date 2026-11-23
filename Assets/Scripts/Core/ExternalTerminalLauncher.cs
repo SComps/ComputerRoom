@@ -65,7 +65,14 @@ namespace ComputerRoom.Core
 
             try
             {
-                var formattedArgs = FormatArguments(config.ExternalTerminalArgs, config, cuuAddress);
+                var argTemplate = config.ExternalTerminalArgs;
+                if (string.IsNullOrWhiteSpace(argTemplate) &&
+                    Path.GetFileName(path).IndexOf("LizTerm", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    argTemplate = "{host}:{port}";
+                }
+
+                var formattedArgs = FormatArguments(argTemplate, config, cuuAddress);
                 var ext = Path.GetExtension(path);
 
                 ProcessStartInfo psi;

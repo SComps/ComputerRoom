@@ -88,7 +88,7 @@ Press **`F10`** (or **`Start`** on an Xbox controller) at any time to configure:
 - **Card Reader Dir / Card Punch Dir**: Default `E:\ComputerRoom\ExternalData\Cards\Reader` & `...\Punch`.
 - **Printer Output Dir**: Default `E:\ComputerRoom\ExternalData\Printers`.
 - **Flashback Web URL**: Default `https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1` (clear this field if you do not use Flashback).
-- **Terminal App (`.exe`/`.jar`)**: Default `C:\Program Files\LizTerm\LizTerm.App.exe` (supports `.exe`, Java `.jar`, or `.bat` with optional `{host}`, `{port}`, `{cuu}` argument placeholders).
+- **Terminal App (`.exe`/`.jar`)**: Default `C:\Program Files\LizTerm\LizTerm.App.exe` with default args `{host}:{port}` (automatically connects LizTerm to `10.10.10.101:3270`; also supports Java `.jar` or `.bat` with `{host}`, `{port}`, `{cuu}` placeholders).
 - **Auto-Mirror Terminal to 3D CRT**: Automatically projects the live LizTerm window onto the 3D 3279 CRT monitor when launched or focused.
 - **Force Offline Simulation Mode**: Explore and test all device panels without connecting to a live Hercules server.
 - **Keep showcase cabinets visible**: Keeps empty showcase cabinets visible even when Hercules reports fewer devices.
