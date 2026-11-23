@@ -9,7 +9,24 @@ namespace ComputerRoom.Devices
     /// </summary>
     public class ComputerRoomCat : MonoBehaviour
     {
-        private enum CatState { Hidden, Strolling, Pausing }
+        private enum CatState { Hidden, Strolling, Pausing, JumpingUp, Napping, JumpingDown }
+
+        private struct NapSpot
+        {
+            public Vector3 FloorTakeoff;
+            public Vector3 CabinetTop;
+            public float NapYaw;
+        }
+
+        // Warm cabinet tops paired with their adjacent open-aisle takeoff/landing positions
+        private static readonly NapSpot[] CabinetNapSpots =
+        {
+            new NapSpot { FloorTakeoff = new Vector3(-1.6f, 0f, -3.0f), CabinetTop = new Vector3(-1.6f, 1.39f, -1.70f), NapYaw = 165f }, // IBM 1403 Printer hood
+            new NapSpot { FloorTakeoff = new Vector3( 1.8f, 0f, -2.9f), CabinetTop = new Vector3( 1.8f, 1.16f, -1.60f), NapYaw = 195f }, // IBM 2540 Card Reader/Punch top
+            new NapSpot { FloorTakeoff = new Vector3( 0.0f, 0f,  2.5f), CabinetTop = new Vector3( 0.8f, 1.92f,  3.80f), NapYaw = 175f }, // IBM System/370 warm top
+            new NapSpot { FloorTakeoff = new Vector3(-2.6f, 0f,  5.1f), CabinetTop = new Vector3(-2.6f, 1.36f,  6.40f), NapYaw = 180f }, // IBM 3350 DASD cabinet top
+            new NapSpot { FloorTakeoff = new Vector3(-3.8f, 0f,  0.1f), CabinetTop = new Vector3(-5.1f, 0.77f,  0.10f), NapYaw =  95f }  // IBM 3279 Workstation desk
+        };
 
         // Connected open-aisle perimeter loop around the raised-floor walkways
         // (adjacent nodes have clear line-of-sight with no cabinets in between)
@@ -35,6 +52,12 @@ namespace ComputerRoom.Devices
         private Vector3 _targetPos;
         private float _walkPhase;
         private float _walkSpeed = 0.85f;
+        private bool _nappedThisVisit;
+        private NapSpot _activeNapSpot;
+        private Vector3 _jumpStart;
+        private Vector3 _jumpEnd;
+        private float _jumpProgress;
+        private float _jumpDuration = 0.65f;
 
         private Transform _visualRoot;
         private Transform _legFL, _legFR, _legBL, _legBR;
@@ -67,6 +90,18 @@ namespace ComputerRoom.Devices
                 case CatState.Pausing:
                     UpdatePausing();
                     break;
+
+                case CatState.JumpingUp:
+                    UpdateJump(CatState.Napping);
+                    break;
+
+                case CatState.Napping:
+                    UpdateNapping();
+                    break;
+
+                case CatState.JumpingDown:
+                    UpdateJump(CatState.Strolling);
+                    break;
             }
         }
 
@@ -74,6 +109,7 @@ namespace ComputerRoom.Devices
         {
             _currentNodeIdx = Random.Range(0, AisleLoop.Length);
             _loopDirection = Random.value > 0.5f ? 1 : -1;
+            _nappedThisVisit = false;
             transform.position = AisleLoop[_currentNodeIdx];
             AdvanceToNextLoopNode();
             _stopsRemaining = Random.Range(4, 8);
@@ -102,6 +138,14 @@ namespace ComputerRoom.Devices
                     SetVisible(false);
                     _state = CatState.Hidden;
                     _stateTimer = Random.Range(25f, 55f);
+                    return;
+                }
+
+                // Occasionally jump up onto a nearby warm cabinet to take a nap!
+                if (!_nappedThisVisit && TryFindNearbyNapSpot(out _activeNapSpot))
+                {
+                    _nappedThisVisit = true;
+                    StartJump(transform.position, _activeNapSpot.CabinetTop, CatState.JumpingUp);
                     return;
                 }
 
@@ -163,6 +207,96 @@ namespace ComputerRoom.Devices
             _loopDirection = -_loopDirection;
             AdvanceToNextLoopNode();
             return -desiredDir;
+        }
+
+        private bool TryFindNearbyNapSpot(out NapSpot chosen)
+        {
+            for (int i = 0; i < CabinetNapSpots.Length; i++)
+            {
+                if (Vector3.Distance(transform.position, CabinetNapSpots[i].FloorTakeoff) < 3.6f && Random.value < 0.55f)
+                {
+                    chosen = CabinetNapSpots[i];
+                    return true;
+                }
+            }
+            chosen = default;
+            return false;
+        }
+
+        private void StartJump(Vector3 from, Vector3 to, CatState jumpState)
+        {
+            _jumpStart = from;
+            _jumpEnd = to;
+            _jumpProgress = 0f;
+            _jumpDuration = 0.65f;
+            _state = jumpState;
+
+            Vector3 flatDir = to - from;
+            flatDir.y = 0f;
+            if (flatDir.sqrMagnitude > 0.001f)
+                transform.rotation = Quaternion.LookRotation(flatDir.normalized, Vector3.up);
+        }
+
+        private void UpdateJump(CatState nextState)
+        {
+            _jumpProgress += Time.deltaTime / _jumpDuration;
+            float t = Mathf.Clamp01(_jumpProgress);
+
+            Vector3 pos = Vector3.Lerp(_jumpStart, _jumpEnd, t);
+            float peakBoost = Mathf.Max(_jumpStart.y, _jumpEnd.y) + 0.55f - Mathf.Lerp(_jumpStart.y, _jumpEnd.y, 0.5f);
+            pos.y += Mathf.Sin(t * Mathf.PI) * Mathf.Max(0.45f, peakBoost);
+            transform.position = pos;
+
+            // Mid-air stretched leap pose
+            float legStretch = Mathf.Sin(t * Mathf.PI) * 42f;
+            if (_legFL != null) _legFL.localRotation = Quaternion.Euler(-legStretch, 0f, 0f);
+            if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-legStretch, 0f, 0f);
+            if (_legBL != null) _legBL.localRotation = Quaternion.Euler(legStretch, 0f, 0f);
+            if (_legBR != null) _legBR.localRotation = Quaternion.Euler(legStretch, 0f, 0f);
+            if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-25f, 0f, 0f);
+
+            if (t >= 1f)
+            {
+                transform.position = _jumpEnd;
+                ResetLimbs();
+                if (nextState == CatState.Napping)
+                {
+                    transform.rotation = Quaternion.Euler(0f, _activeNapSpot.NapYaw, 0f);
+                    _stateTimer = Random.Range(8f, 16f);
+                    _state = CatState.Napping;
+                }
+                else
+                {
+                    if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                    AdvanceToNextLoopNode();
+                    _state = CatState.Strolling;
+                }
+            }
+        }
+
+        private void UpdateNapping()
+        {
+            _stateTimer -= Time.deltaTime;
+            _walkPhase += Time.deltaTime * 1.8f;
+
+            // Cozy loaf/curled nap pose on top of the warm cabinet with gentle breathing
+            float breath = Mathf.Sin(_walkPhase) * 0.008f;
+            if (_visualRoot != null)
+                _visualRoot.localPosition = new Vector3(0f, -0.11f + breath, 0f);
+
+            if (_legFL != null) _legFL.localRotation = Quaternion.Euler(78f, 0f, 0f);
+            if (_legFR != null) _legFR.localRotation = Quaternion.Euler(78f, 0f, 0f);
+            if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-78f, 0f, 0f);
+            if (_legBR != null) _legBR.localRotation = Quaternion.Euler(-78f, 0f, 0f);
+            if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(22f, 18f, 12f);
+            if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-85f, 55f, 10f);
+
+            if (_stateTimer <= 0f)
+            {
+                if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                ResetLimbs();
+                StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown);
+            }
         }
 
         private void UpdatePausing()
