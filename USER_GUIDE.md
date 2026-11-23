@@ -73,8 +73,9 @@ Aim the small center-screen reticle at any cabinet or workstation within reach (
 - Each dual-spindle cabinet displays its bound Hercules DASD volumes (CUU address, model, backing image path, online status, and total I/O count) plus a `/d u,dasd,online` quick button.
 - When syncing with a Hercules instance that has more DASD volumes than the default 6 cabinets, the room **automatically spawns additional cabinets and enlarges the raised floor, walls, and ceiling** to fit.
 
-### IBM 3279 Color Display Terminals (`0400`+)
-- Displays the terminal's CUU address, group, and Hercules host/port info (ready for Phase 2 live TN3270 integration).
+### IBM 3279 Color Display Terminals (`0400`+) — LizTerm Integration
+- **Launch / Focus LizTerm**: Opens `C:\Program Files\LizTerm\LizTerm.App.exe` (or brings an already-running LizTerm window to the front). You can also launch additional windows with **New LizTerm Window**, or configure any other `.exe` or Java `.jar` terminal in `F10` Settings.
+- **Live 3D CRT Screen Mirroring**: Click **Mirror Live Screen to 3D CRT** (enabled automatically on launch when *Auto-Mirror* is checked in `F10` Settings) to capture the live LizTerm window and project it directly onto the glowing 3D IBM 3279 monitor inside the room—as well as a live preview inside the 3279 panel. *(Keep LizTerm un-minimized, e.g., behind the Unity window or on a second monitor, so Windows can capture live frames.)*
 
 ---
 
@@ -87,6 +88,8 @@ Press **`F10`** (or **`Start`** on an Xbox controller) at any time to configure:
 - **Card Reader Dir / Card Punch Dir**: Default `E:\ComputerRoom\ExternalData\Cards\Reader` & `...\Punch`.
 - **Printer Output Dir**: Default `E:\ComputerRoom\ExternalData\Printers`.
 - **Flashback Web URL**: Default `https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1` (clear this field if you do not use Flashback).
+- **Terminal App (`.exe`/`.jar`)**: Default `C:\Program Files\LizTerm\LizTerm.App.exe` (supports `.exe`, Java `.jar`, or `.bat` with optional `{host}`, `{port}`, `{cuu}` argument placeholders).
+- **Auto-Mirror Terminal to 3D CRT**: Automatically projects the live LizTerm window onto the 3D 3279 CRT monitor when launched or focused.
 - **Force Offline Simulation Mode**: Explore and test all device panels without connecting to a live Hercules server.
 - **Keep showcase cabinets visible**: Keeps empty showcase cabinets visible even when Hercules reports fewer devices.
 

@@ -699,26 +699,56 @@ namespace ComputerRoom.UI
 
         private void DrawTerminal3279Body(Terminal3279Unit term)
         {
+            var cfg = RoomDeviceManager.Instance?.Config;
             GUILayout.Label($"IBM 3279 Color Display Terminal — CUU {term.CuuAddress}", _subHeaderStyle);
+            GUILayout.Label($"Hercules Host: {cfg?.GetHerculesHost()}:{cfg?.Tn3270Port}   |   Terminal App: {cfg?.ExternalTerminalPath}");
             GUILayout.Space(6);
-            GUILayout.Label($"Status: {term.StatusSummary}");
-            GUILayout.Label($"Hercules Host: {RoomDeviceManager.Instance?.Config.GetHerculesHost()} (TN3270 Port: 3270)");
-            GUILayout.Space(12);
-            GUILayout.TextArea(
-                "  MVS/CE 3.8J — IBM 3279-S2B COLOR DISPLAY STATION\n" +
-                "  ================================================\n" +
-                "  Device CUU : " + term.CuuAddress + "\n" +
-                "  Group      : " + term.TerminalGroup + "\n\n" +
-                "  Phase 2 Ready: Connect a live TN3270 session (c3270 / x3270 / built-in TN3270 client)\n" +
-                "  directly onto this 3279 workstation screen.",
-                _monoStyle, GUILayout.Height(260));
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Launch / Focus LizTerm", GUILayout.Width(175), GUILayout.Height(30)))
+                _actionFeedback = term.LaunchOrFocusTerminal(cfg, false);
+            if (GUILayout.Button("New LizTerm Window", GUILayout.Width(155), GUILayout.Height(30)))
+                _actionFeedback = term.LaunchOrFocusTerminal(cfg, true);
+
+            var mirrorLabel = term.IsMirroring ? "Stop 3D CRT Mirror" : "Mirror Live Screen to 3D CRT";
+            if (GUILayout.Button(mirrorLabel, GUILayout.Width(210), GUILayout.Height(30)))
+            {
+                term.SetMirroring(!term.IsMirroring);
+                _actionFeedback = term.IsMirroring
+                    ? "Mirroring live LizTerm window onto this 3D 3279 CRT monitor."
+                    : "Stopped 3D CRT mirroring (restored default MVS/CE screen).";
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8);
+            if (term.IsMirroring && term.HasLiveFrame && term.LiveScreenTexture != null)
+            {
+                GUILayout.Label("Live LizTerm Display Preview (also projected onto the 3D 3279 monitor in the room):", _subHeaderStyle);
+                var previewRect = GUILayoutUtility.GetRect(780, 320, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                GUI.DrawTexture(previewRect, term.LiveScreenTexture, ScaleMode.ScaleToFit);
+            }
+            else
+            {
+                GUILayout.TextArea(
+                    "  MVS/CE 3.8J — IBM 3279-S2B COLOR DISPLAY STATION\n" +
+                    "  ================================================\n" +
+                    $"  Device CUU : {term.CuuAddress}\n" +
+                    $"  Group      : {term.TerminalGroup}\n" +
+                    $"  Status     : {term.StatusSummary}\n\n" +
+                    "  • Click 'Launch / Focus LizTerm' above to open or switch to LizTerm.\n" +
+                    "  • Keep LizTerm un-minimized (e.g., on a second monitor or behind the window)\n" +
+                    "    and click 'Mirror Live Screen to 3D CRT' to project its live display\n" +
+                    "    directly onto this 3D 3279 monitor in the computer room!\n" +
+                    "  • You can also configure any other .exe or Java .jar terminal in F10 Settings.",
+                    _monoStyle, GUILayout.Height(300));
+            }
         }
 
         private void DrawSettingsWindow()
         {
-            float w = Mathf.Min(700, Screen.width - 60);
-            float h = Mathf.Min(470, Screen.height - 110);
-            var rect = new Rect((Screen.width - w) * 0.5f, 80, w, h);
+            float w = Mathf.Min(740, Screen.width - 60);
+            float h = Mathf.Min(560, Screen.height - 90);
+            var rect = new Rect((Screen.width - w) * 0.5f, 70, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
@@ -738,8 +768,11 @@ namespace ComputerRoom.UI
             _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
             _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
             _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
+            _editConfig.ExternalTerminalPath = LabeledField("Terminal App (.exe/.jar):", _editConfig.ExternalTerminalPath);
+            _editConfig.ExternalTerminalArgs = LabeledField("Terminal Args (opt):", _editConfig.ExternalTerminalArgs);
 
             GUILayout.Space(6);
+            _editConfig.AutoMirrorTerminalToCrt = GUILayout.Toggle(_editConfig.AutoMirrorTerminalToCrt, " Automatically mirror live LizTerm / terminal window onto 3D 3279 CRT screen");
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
             _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
 
