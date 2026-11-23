@@ -255,7 +255,7 @@ namespace ComputerRoom.UI
 
             if (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.StartupFailed)
             {
-                if (!ComputerRoomUiState.IsAnyPanelOpen)
+                if (!ComputerRoomUiState.IsPanelOpen)
                     ComputerRoomUiState.SetPanelOpen(true);
                 DrawStartupFailedModal();
                 return;
