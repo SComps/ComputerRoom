@@ -464,9 +464,9 @@ namespace ComputerRoom.Devices
 
             var telemetry = await Client.GetSilentTelemetryAsync();
             bool isOpen = false;
-            if (telemetry.Success && telemetry.DeviceStates != null)
+            if (telemetry.Success && telemetry.Devices != null)
             {
-                foreach (var st in telemetry.DeviceStates)
+                foreach (var st in telemetry.Devices)
                 {
                     if (string.Equals(st.CuuAddress, cuu, StringComparison.OrdinalIgnoreCase) && st.IsOpen)
                     {
