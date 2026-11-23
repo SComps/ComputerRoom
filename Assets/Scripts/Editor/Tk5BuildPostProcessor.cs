@@ -154,4 +154,38 @@ namespace ComputerRoom.Editor
             }
         }
     }
+
+    /// <summary>
+    /// CLI entrypoint for automated headless Windows x64 builds via PowerShell packaging script:
+    /// Unity.exe -batchmode -quit -projectPath E:\ComputerRoom -executeMethod ComputerRoom.Editor.ComputerRoomBuildCli.BuildWindows64
+    /// </summary>
+    public static class ComputerRoomBuildCli
+    {
+        public static void BuildWindows64()
+        {
+            string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? ".";
+            string outputDir = Path.Combine(projectRoot, "Builds", "Windows");
+            Directory.CreateDirectory(outputDir);
+            string exePath = Path.Combine(outputDir, "ComputerRoom.exe");
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/ComputerRoom.unity" },
+                locationPathName = exePath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None
+            };
+
+            Debug.Log($"[ComputerRoomBuildCli] Starting StandaloneWindows64 build -> {exePath}");
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+            {
+                Debug.LogError($"[ComputerRoomBuildCli] Build failed: {report.summary.result} ({report.summary.totalErrors} error(s))");
+                EditorApplication.Exit(1);
+                return;
+            }
+
+            Debug.Log($"[ComputerRoomBuildCli] Build succeeded ({report.summary.totalSize / (1024f * 1024f):F1} MB) -> {exePath}");
+        }
+    }
 }

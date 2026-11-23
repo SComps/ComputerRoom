@@ -8,11 +8,12 @@ Welcome to the **IBM System/370 Computer Room** interactive raised-floor data ce
 
 On first launch, Computer Room opens the **First-Time Setup Wizard**:
 - **Bundled MVS 3.8j TK5 (Zero-Config Recommended)**: If an `mvs-tk5` folder is present alongside Computer Room (containing `mvs.bat` / `mvs` and `conf/tk5.cnf`), click **Start Bundled MVS TK5 & Enter Room**. Computer Room will automatically:
-  1. Launch `mvs.bat` (Windows) or `./mvs` (Linux/macOS) in the background so MVS 3.8j TK5 IPLs on `0390`.
-  2. Configure Hercules HTTP (`http://127.0.0.1:8038`), TN3270 (`:3270`), and the local `tape`, `jcl`, `pch`, and `prt` folders.
-  3. Sync all discovered TK5 DASD, 3420 tape, 3505/3525 card, 1403 printer, `0009` console, and `00C0`–`00C6` VTAM 3279 terminals.
+  1. Check whether Hercules is already running (via both HTTP port `8038` and process check so it never launches a duplicate instance).
+  2. Launch `mvs.bat` (Windows, minimized console window) or `./mvs` (Linux/macOS) if not already running, and wait until Hercules HTTP is ready while MVS 3.8j TK5 IPLs on `0390`.
+  3. Configure Hercules HTTP (`http://127.0.0.1:8038`), TN3270 (`:3270`), and the local `tape`, `jcl`, `pch`, and `prt` folders.
+  4. Sync all discovered TK5 DASD, 3420 tape, 3505/3525 card, 1403 printer, `0009` console, `0010` MVS Master Console (`LU=CONSOLE` via `local_conf/01`), and `00C0`–`00C6` VTAM 3279 terminals.
   - On future launches, if Bundled MVS TK5 is configured and not yet running, Computer Room starts it automatically.
-  - You can also switch to or launch Bundled MVS TK5 anytime via **`F10` Settings**.
+  - You can also switch live between external Hercules and Bundled MVS TK5 anytime via **`F10` Settings** without restarting Computer Room.
 - **Custom / External Hercules**: Enter your existing Hercules HTTP URL (e.g., `http://10.10.10.101:8038`), optional HTTP auth, and optional Flashback URL, then click **Connect to Custom Hercules**.
 - **Offline Simulation**: Click **Run Without Hercules (Offline)** to explore the computer room without a Hercules backend.
 - **Note**: Exiting Computer Room (via the **Exit Door** or `F10`) closes only the 3D viewer — your Hercules instance remains running.
@@ -55,8 +56,9 @@ Aim the small center-screen reticle at any cabinet or workstation within reach (
 
 ### IBM System/370 Mainframe
 - **System/370 Control Panel Tab**:
-  - Displays the active Era Profile, live Hercules architecture mode (`S/370`, `ESA/390`, or `z/Arch`), and running state.
-  - Enter an IPL CUU address (e.g., `0150`) and click **IPL**, or use **Start CPU**, **Stop CPU**, and **Discover & Sync Devices**.
+  - Displays the active Era Profile, live Hercules architecture mode (`S/370`, `ESA/390`, or `z/Arch`), live PSW wait/active state, and running state.
+  - Enter an IPL CUU address (e.g., `0390` for TK5 or `0150` for MVS/CE) and click **IPL**, or use **Start CPU**, **Stop CPU**, and **Discover & Sync Devices**.
+  - **System Shutdown (MVS TK5 / Hercules)**: Click **Shutdown MVS (TK5)...** and confirm to run either TK5's full graceful MVS shutdown (`script scripts/shutdown`, ~30–60s) or an immediate Hercules `exit` without leaving the room.
 - **Discovered Hercules Device Inventory Tab**:
   - Lists **every** device returned by Hercules `devlist` (Consoles, Tape Drives, Card Readers/Punches, Printers, Terminals, DASD) with a real-time filter box by CUU, device type, category, or attached filename.
 
@@ -113,18 +115,44 @@ Press **`F10`** (or **`Start`** on an Xbox controller) at any time to configure:
 Click **Save & Discover Devices from Hercules** to persist changes and immediately re-sync the room. Settings are saved to:
 `%USERPROFILE%\AppData\LocalLow\<CompanyName>\ComputerRoom\computer_room_config.json`
 
+### Room Details, Cabinet Labels, Audio & Patch the Computer Room Cat
+- **Dymo Embossed Cabinet Labels**: Every mainframe and peripheral cabinet carries a 3D Dymo embossed labeler tape strip on its front bezel that dynamically displays its live Hercules CUU address and model (crimson red for the `0010` MVS Master Console, IBM blue for DASD cabinets, and classic black for consoles, terminals, tape drives, card units, and printers).
+- **Spatialized Hardware Audio**: Listen for the low S/370 mainframe hum, 1403 line printer chain clatter, 2540 card reader feed, whisper-quiet 3420 tape reels, and DASD seek rattle when devices perform real Hercules I/O.
+- **Patch (Resident Computer Room Cat)**: Keep an eye out for Patch roaming the aisles, meowing politely when he stops in front of you, or hopping onto warm cabinets (like the 1403 printer or 2540 card unit) for a nap — if the printer or card reader activates while he's sleeping on it, he'll jump up, yowl in surprise, and sprint away!
+
 ---
 
-## 4. Building Standalone Applications (Windows & Linux)
+## 4. Building & Packaging (Windows Installer & Linux)
 
-### Windows (`x86_64`)
-1. In Unity Editor, ensure `Assets/Scenes/ComputerRoom.unity` is up to date (run **Tools → Computer Room → Rebuild All Prefabs & Scene** if you made script changes).
-2. Open **File → Build Profiles** (or `Ctrl+Shift+B`).
-3. Select **Windows** (Architecture: **Intel 64-bit / x86_64**) and confirm `Assets/Scenes/ComputerRoom.unity` is checked in the Scene List.
-4. Click **Build** (or **Build And Run**), choose an output folder (e.g., `E:\ComputerRoom\Build`), and launch `ComputerRoom.exe`.
+### Automatic Post-Build Packaging
+Whenever you build in Unity (**File → Build Profiles → Build**), `Tk5BuildPostProcessor` automatically copies `mvs-tk5/` (incrementally, skipping unchanged DASD files) and `USER_GUIDE.md` into the build output folder so every build is a complete, ready-to-run package. You can toggle this via **Tools → Computer Room → Include Bundled MVS TK5 in Builds**.
+
+### One-Command Windows Build & Installer (`Packaging/`)
+The project includes a complete Windows build and **Inno Setup 6** installer pipeline in `Packaging/`:
+- `Packaging/ComputerRoom.iss` — Inno Setup 6 installer script producing `Releases/ComputerRoom-Setup.exe` (installs `ComputerRoom.exe`, `USER_GUIDE.md`, optional/default **Bundled MVS 3.8j TK5** with user-writable permissions on `mvs-tk5/`, Start Menu & Desktop shortcuts, and clean uninstaller).
+- `Packaging/Build-And-Package-Windows.ps1` — PowerShell automation script that builds Windows x64 via Unity (or reuses your latest build with `-SkipUnityBuild`), verifies `mvs-tk5/`, creates `Releases/ComputerRoom-Windows-Portable.zip`, and compiles `Releases/ComputerRoom-Setup.exe`.
+
+**To install Inno Setup 6 (one-time prerequisite on Windows):**
+```powershell
+winget install --id JRSoftware.InnoSetup -e
+```
+
+**To build & package from PowerShell:**
+```powershell
+# Full automated build (close Unity Editor first if running batchmode):
+.\Packaging\Build-And-Package-Windows.ps1
+
+# Or package your already-built Unity output in Builds\Windows\:
+.\Packaging\Build-And-Package-Windows.ps1 -SkipUnityBuild
+```
+
+### Manual Windows Build (`x86_64`)
+1. In Unity Editor, run **Tools → Computer Room → Rebuild All Prefabs & Scene** if scene/prefabs changed.
+2. Open **File → Build Profiles** (`Ctrl+Shift+B`), select **Windows (Intel 64-bit / x86_64)**, and click **Build** into `E:\ComputerRoom\Builds\Windows`.
+3. Launch `ComputerRoom.exe` (or run `.\Packaging\Build-And-Package-Windows.ps1 -SkipUnityBuild` to generate the installer).
 
 ### Linux (`x86_64`)
 1. In **Unity Hub**, install **Linux Build Support (Mono)** under **Installs → `6000.6.10f1` → Add modules**.
-2. Open **File → Build Profiles → Linux (`x86_64`)** and click **Build**.
-3. On the target Linux machine (Vulkan or OpenGL 4.5+ GPU drivers), run `chmod +x ComputerRoom.x86_64` and launch `./ComputerRoom.x86_64`.
+2. Open **File → Build Profiles → Linux (`x86_64`)** and click **Build** into `E:\ComputerRoom\Builds\Linux`.
+3. On the target Linux machine (Vulkan or OpenGL 4.5+ GPU drivers), run `chmod +x ComputerRoom.x86_64 mvs-tk5/mvs mvs-tk5/mvs_ipl` and launch `./ComputerRoom.x86_64`.
 4. Config and default `ExternalData/` folders are automatically created under `~/.config/unity3d/ComputerRoom/ComputerRoom/` (customizable anytime via **`F10` Settings**).
