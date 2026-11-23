@@ -11,6 +11,8 @@ namespace ComputerRoom.Devices
     {
         [Header("3279 CRT Screen")]
         public string TerminalGroup = "TSO / VTAM";
+        public string LuName = "";
+        public bool IsMvsConsole = false;
         public Renderer ScreenRenderer;
         public float MirrorIntervalSeconds = 0.2f;
 
@@ -105,7 +107,9 @@ namespace ComputerRoom.Devices
 
             string host = ResolvedHerculesHost;
             int port = ResolvedHerculesPort;
-            string luName = BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : "";
+            string luName = !string.IsNullOrWhiteSpace(LuName)
+                ? LuName.Trim()
+                : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : "");
 
             bool ok = await BuiltInSession.ConnectAsync(host, port, luName);
             _lastRenderedVersion = -1;

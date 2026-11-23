@@ -18,6 +18,7 @@ namespace ComputerRoom.Devices
         public RoomArchitectureScaler RoomScaler;
         public MainframeUnit Mainframe;
         public OperatorConsoleUnit OperatorConsole;
+        public Terminal3279Unit MvsConsoleTerminal;
         public CardReaderPunchUnit CardUnit;
         public Printer1403Unit Printer1403;
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
@@ -119,13 +120,30 @@ namespace ComputerRoom.Devices
             if (Mainframe != null && !string.IsNullOrEmpty(snapshot.ArchMode))
                 Mainframe.ActiveArchMode = snapshot.ArchMode;
 
-            // Bind Console (3215 / 3270 GROUP=CONSOLE)
+            // Bind Hercules Console (3215) & MVS 3270 Master Console (0010 / GROUP=CONSOLE)
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
             if (OperatorConsole != null)
             {
                 OperatorConsole.BoundConsoles = consoles;
                 if (consoles.Count > 0)
                     OperatorConsole.BindHerculesDevice(consoles[0]);
+            }
+
+            if (MvsConsoleTerminal != null)
+            {
+                HerculesDeviceInfo mvsCon = null;
+                foreach (var c in consoles)
+                {
+                    if (c.CuuAddress == "0010" ||
+                        string.Equals(c.TerminalGroup, "CONSOLE", StringComparison.OrdinalIgnoreCase) ||
+                        c.DeviceType.StartsWith("3270"))
+                    {
+                        mvsCon = c;
+                        break;
+                    }
+                }
+                if (mvsCon != null)
+                    MvsConsoleTerminal.BindHerculesDevice(mvsCon);
             }
 
             // Bind 1403 / 3211 Printers
@@ -267,6 +285,12 @@ namespace ComputerRoom.Devices
 
         private async Task AutoConnectTerminalsAsync()
         {
+            if (MvsConsoleTerminal != null && MvsConsoleTerminal.gameObject.activeInHierarchy && !MvsConsoleTerminal.IsBuiltInConnected)
+            {
+                await MvsConsoleTerminal.ConnectBuiltInJ3270Async();
+                await Task.Delay(200);
+            }
+
             for (int i = 0; i < Terminals.Count; i++)
             {
                 var unit = Terminals[i];
@@ -280,6 +304,9 @@ namespace ComputerRoom.Devices
 
         public void ShutdownAllSessions()
         {
+            if (MvsConsoleTerminal != null)
+                MvsConsoleTerminal.DisconnectBuiltInJ3270();
+
             if (Terminals == null) return;
             foreach (var t in Terminals)
             {

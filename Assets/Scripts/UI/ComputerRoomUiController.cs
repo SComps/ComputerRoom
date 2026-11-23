@@ -247,7 +247,7 @@ namespace ComputerRoom.UI
             var hudRect = new Rect(14, 14, Mathf.Min(760, Screen.width - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
             GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
-            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-7 / D-Pad  •  Menu/Exit: F10 / Start");
+            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-8 / D-Pad  •  Menu/Exit: F10 / Start");
             GUILayout.EndArea();
 
             if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
@@ -704,7 +704,8 @@ namespace ComputerRoom.UI
         private void DrawTerminal3279Body(Terminal3279Unit term)
         {
             var cfg = RoomDeviceManager.Instance?.Config;
-            GUILayout.Label($"j3270 IBM 3279 Color Display Terminal — CUU {term.CuuAddress}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", _subHeaderStyle);
+            var luTag = !string.IsNullOrWhiteSpace(term.LuName) ? $"  [LU: {term.LuName}]" : "";
+            GUILayout.Label($"{term.UnitDisplayName} — CUU {term.CuuAddress}{luTag}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", _subHeaderStyle);
             GUILayout.Space(4);
 
             GUILayout.BeginHorizontal();

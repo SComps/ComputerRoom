@@ -202,6 +202,7 @@ namespace ComputerRoom.Player
                 else if (kb.digit5Key.wasPressedThisFrame) index = 4;
                 else if (kb.digit6Key.wasPressedThisFrame) index = 5;
                 else if (kb.digit7Key.wasPressedThisFrame) index = 6;
+                else if (kb.digit8Key.wasPressedThisFrame) index = 7;
             }
 
             if (index < 0 && pad != null)

@@ -114,14 +114,30 @@ namespace ComputerRoom.Editor
             mfGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             deviceMgr.Mainframe = mfGo.GetComponent<MainframeUnit>();
 
-            // Place Operator Console (in front-left of Mainframe)
+            // Place Operator Console (in front-left of Mainframe — Hercules Syslog Console 0009)
             var conGo = (GameObject)PrefabUtility.InstantiatePrefab(consolePrefab, scene);
-            conGo.name = "IBM_OperatorConsole_0009";
+            conGo.name = "IBM_HerculesConsole_0009";
             conGo.transform.position = new Vector3(-1.4f, 0f, 1.3f);
             conGo.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
             var conUnit = conGo.GetComponent<OperatorConsoleUnit>();
+            conUnit.UnitDisplayName = "Hercules Operator Console";
             conUnit.CuuAddress = "0009";
             deviceMgr.OperatorConsole = conUnit;
+
+            // Place Dedicated MVS Master Console 3279 (in front-right of Mainframe — Device 0010, LU=CONSOLE)
+            var mvsConGo = (GameObject)PrefabUtility.InstantiatePrefab(termPrefab, scene);
+            mvsConGo.name = "IBM_3279_MVS_Console_0010";
+            mvsConGo.transform.position = new Vector3(1.45f, 0f, 1.3f);
+            mvsConGo.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
+            var mvsConUnit = mvsConGo.GetComponent<Terminal3279Unit>();
+            mvsConUnit.UnitId = "MVS-CONSOLE-0010";
+            mvsConUnit.UnitDisplayName = "MVS Master Console (3279)";
+            mvsConUnit.CuuAddress = "0010";
+            mvsConUnit.DeviceModel = "3279";
+            mvsConUnit.TerminalGroup = "CONSOLE";
+            mvsConUnit.LuName = "CONSOLE";
+            mvsConUnit.IsMvsConsole = true;
+            deviceMgr.MvsConsoleTerminal = mvsConUnit;
 
             // Place 8x IBM 3420 Tape Drives along East wall (0100-0103 & 0310-0313)
             var tapeParent = new GameObject("IBM_3420_TapeBank");
@@ -239,7 +255,8 @@ namespace ComputerRoom.Editor
                 new StationBookmark { StationName = "4: 2540 Card Reader/Punch", Position = new Vector3(1.8f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },
                 new StationBookmark { StationName = "5: 3279 Terminals", Position = new Vector3(-2.8f, 0.05f, 0.1f), YawDegrees = -90f, PitchDegrees = 8f },
                 new StationBookmark { StationName = "6: 1403 Line Printer", Position = new Vector3(-1.6f, 0.05f, -3.6f), YawDegrees = 0f, PitchDegrees = 8f },
-                new StationBookmark { StationName = "7: DASD Storage Wing", Position = new Vector3(-1.8f, 0.05f, 4.9f), YawDegrees = 0f, PitchDegrees = 6f }
+                new StationBookmark { StationName = "7: DASD Storage Wing", Position = new Vector3(-1.8f, 0.05f, 4.9f), YawDegrees = 0f, PitchDegrees = 6f },
+                new StationBookmark { StationName = "8: MVS Master Console (0010)", Position = new Vector3(1.1f, 0.05f, -0.35f), YawDegrees = 15f, PitchDegrees = 12f }
             };
 
             var interact = player.AddComponent<InteractionController>();

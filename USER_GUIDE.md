@@ -29,7 +29,8 @@ Jump directly to any hardware station without walking:
 | **`4`** or **D-Pad Down** | **IBM 2540 / 3505+3525 Card Reader / Punch** |
 | **`5`** or **D-Pad Left** | **IBM 3279 Color Display Terminals** |
 | **`6`** | **IBM 1403 Model N1 Line Printer** |
-| **`7`** | **IBM 3350 / 3380 DASD Storage Wing** |
+| **`7`** | **IBM 3350 / 3380 / 3390 / 2314 DASD Storage Wing** |
+| **`8`** | **MVS Master Console 3279 (`0010`, LU=`CONSOLE`)** |
 
 ---
 
