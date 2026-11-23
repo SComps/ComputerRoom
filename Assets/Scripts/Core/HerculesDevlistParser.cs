@@ -173,7 +173,7 @@ namespace ComputerRoom.Core
                 return HerculesDeviceCategory.CardReader;
             }
 
-            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203") || devType.StartsWith("3287"))
+            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203"))
                 return HerculesDeviceCategory.Printer;
 
             if (devType.StartsWith("2311") || devType.StartsWith("2314") || devType.StartsWith("3330") ||
