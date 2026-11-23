@@ -41,7 +41,6 @@ namespace ComputerRoom.Devices
 
         private float _telemetryTimer;
         private bool _isPollingTelemetry;
-        private int _lastGlobalIoTotal = -1;
 
         private void Awake()
         {
@@ -58,7 +57,7 @@ namespace ComputerRoom.Devices
 
         private async void Start()
         {
-            if (FindFirstObjectByType<ComputerRoomCat>() == null)
+            if (FindAnyObjectByType<ComputerRoomCat>() == null)
             {
                 var catGo = new GameObject("Patch");
                 catGo.AddComponent<ComputerRoomCat>();
@@ -460,8 +459,22 @@ namespace ComputerRoom.Devices
             if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
                 return;
 
-            string cuu = string.IsNullOrWhiteSpace(MvsConsoleTerminal.CuuAddress) ? "0010" : MvsConsoleTerminal.CuuAddress;
-            bool isOpen = await Client.IsDeviceOpenNowAsync(cuu);
+            string cuu = (string.IsNullOrWhiteSpace(MvsConsoleTerminal.CuuAddress) ? "0010" : MvsConsoleTerminal.CuuAddress)
+                .ToUpperInvariant().PadLeft(4, '0');
+
+            var telemetry = await Client.GetSilentTelemetryAsync();
+            bool isOpen = false;
+            if (telemetry.Success && telemetry.DeviceStates != null)
+            {
+                foreach (var st in telemetry.DeviceStates)
+                {
+                    if (string.Equals(st.CuuAddress, cuu, StringComparison.OrdinalIgnoreCase) && st.IsOpen)
+                    {
+                        isOpen = true;
+                        break;
+                    }
+                }
+            }
             if (!isOpen)
                 return;
 
