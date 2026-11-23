@@ -71,7 +71,7 @@ namespace ComputerRoom.Devices
         private Transform _tailTipPivot;
         private Transform _headPivot;
         private AudioSource _meowSource;
-        private AudioClip _meowClip;
+        private AudioClip[] _meowClips;
         private AudioClip _yowlClip;
         private float _meowCooldown = 4f;
 
@@ -419,10 +419,11 @@ namespace ComputerRoom.Devices
             if (Vector3.Dot(cam.transform.forward, toCat / dist) > 0.65f)
             {
                 // He may (or may not) meow!
-                if (Random.value < 0.45f)
+                if (Random.value < 0.45f && _meowClips != null && _meowClips.Length > 0)
                 {
-                    _meowSource.pitch = Random.Range(0.92f, 1.12f);
-                    _meowSource.Play();
+                    _meowSource.pitch = Random.Range(0.94f, 1.07f);
+                    var clip = _meowClips[Random.Range(0, _meowClips.Length)];
+                    _meowSource.PlayOneShot(clip, 0.85f);
                 }
                 _meowCooldown = Random.Range(10f, 18f);
             }
@@ -432,81 +433,131 @@ namespace ComputerRoom.Devices
         {
             _meowSource = gameObject.AddComponent<AudioSource>();
             _meowSource.spatialBlend = 0.85f;
-            _meowSource.volume = 0.32f;
+            _meowSource.volume = 0.36f;
             _meowSource.minDistance = 1.0f;
             _meowSource.maxDistance = 12.0f;
             _meowSource.playOnAwake = false;
-            _meowClip = SynthesizeMeowClip();
-            _yowlClip = SynthesizeStartledYowlClip();
-            _meowSource.clip = _meowClip;
+            _meowClips = new[]
+            {
+                SynthesizeFormantMeow("PatchMeow_Classic", duration: 0.54f, f0Start: 485f, f0Peak: 745f, f0End: 430f, peakT: 0.38f, trillStrength: 0.28f, breathiness: 0.09f, seed: 101),
+                SynthesizeFormantMeow("PatchMeow_Curious", duration: 0.42f, f0Start: 455f, f0Peak: 635f, f0End: 780f, peakT: 0.55f, trillStrength: 0.32f, breathiness: 0.08f, seed: 202),
+                SynthesizeFormantMeow("PatchMeow_Chirp",   duration: 0.26f, f0Start: 410f, f0Peak: 770f, f0End: 690f, peakT: 0.72f, trillStrength: 0.45f, breathiness: 0.11f, seed: 303)
+            };
+            _yowlClip = SynthesizeFormantMeow("PatchStartledYowl", duration: 0.68f, f0Start: 620f, f0Peak: 1120f, f0End: 540f, peakT: 0.24f, trillStrength: 0.15f, breathiness: 0.14f, seed: 404, isYowl: true);
         }
 
-        private static AudioClip SynthesizeStartledYowlClip()
+        private struct FormantResonator
         {
-            // Dramatic startled cat yowl ("MRRROOOWW!"): sharp upward shriek + vibrato
-            const int sampleRate = 22050;
-            const float duration = 0.62f;
+            private float _y1, _y2;
+
+            public float Process(float x, float centerHz, float bandwidthHz, float sampleRate)
+            {
+                float r = Mathf.Exp(-Mathf.PI * bandwidthHz / sampleRate);
+                float c1 = 2f * r * Mathf.Cos(2f * Mathf.PI * centerHz / sampleRate);
+                float c2 = -r * r;
+                float gain = 1f - r;
+                float y = gain * x + c1 * _y1 + c2 * _y2;
+                _y2 = _y1;
+                _y1 = y;
+                return y;
+            }
+        }
+
+        /// <summary>
+        /// Synthesizes a lifelike feline vocalization at 48 kHz using a Rosenberg-style glottal pulse train,
+        /// breathy aspiration noise, nasal trill onset ("mrr-"), and 3 moving vocal-tract formants (m -> ee -> aa -> ow).
+        /// </summary>
+        private static AudioClip SynthesizeFormantMeow(
+            string clipName, float duration, float f0Start, float f0Peak, float f0End,
+            float peakT, float trillStrength, float breathiness, int seed, bool isYowl = false)
+        {
+            const int sampleRate = 48000;
             int totalSamples = Mathf.RoundToInt(sampleRate * duration);
             var samples = new float[totalSamples];
+            var rng = new System.Random(seed);
 
-            float p1 = 0f, p2 = 0f, p3 = 0f;
+            var r1 = new FormantResonator();
+            var r2 = new FormantResonator();
+            var r3 = new FormantResonator();
+
+            float phase = 0f;
+            float prevGlottal = 0f;
+            float jitterState = 0f;
+            float peakAmp = 0.001f;
+
             for (int i = 0; i < totalSamples; i++)
             {
                 float t = (float)i / totalSamples;
-                float vibrato = Mathf.Sin(t * 2f * Mathf.PI * 19f) * 35f;
-                float baseFreq = t < 0.22f
-                    ? Mathf.Lerp(680f, 1260f, t / 0.22f)
-                    : Mathf.Lerp(1260f, 610f, (t - 0.22f) / 0.78f);
-                float freq = baseFreq + vibrato;
 
-                p1 += 2f * Mathf.PI * freq / sampleRate;
-                p2 += 2f * Mathf.PI * (freq * 2f) / sampleRate;
-                p3 += 2f * Mathf.PI * (freq * 3f) / sampleRate;
+                // Smooth cat pitch contour with subtle organic vibrato & micro-jitter
+                float baseF0;
+                if (t < peakT)
+                {
+                    float u = Mathf.SmoothStep(0f, 1f, t / peakT);
+                    baseF0 = Mathf.Lerp(f0Start, f0Peak, u);
+                }
+                else
+                {
+                    float u = Mathf.SmoothStep(0f, 1f, (t - peakT) / (1f - peakT));
+                    baseF0 = Mathf.Lerp(f0Peak, f0End, u);
+                }
 
-                float env = t < 0.08f ? (t / 0.08f) : Mathf.Pow(1f - (t - 0.08f) / 0.92f, 0.7f);
-                float wave = Mathf.Sin(p1) * 0.52f + Mathf.Sin(p2) * 0.30f + Mathf.Sin(p3) * 0.18f;
-                samples[i] = wave * env * 0.85f;
+                float vibRate = isYowl ? 15f : 6.2f;
+                float vibDepth = isYowl ? 28f : 11f * Mathf.Sin(t * Mathf.PI);
+                jitterState = jitterState * 0.996f + ((float)rng.NextDouble() * 2f - 1f) * 0.004f;
+                float f0 = Mathf.Max(220f, baseF0 + Mathf.Sin(2f * Mathf.PI * vibRate * t * duration) * vibDepth + jitterState * 90f);
+
+                // Glottal pulse excitation (warm vocal-fold wave with natural harmonic rolloff)
+                phase += f0 / sampleRate;
+                if (phase >= 1f) phase -= 1f;
+                const float openQuota = 0.62f;
+                float glottal = phase < openQuota
+                    ? Mathf.Pow(Mathf.Sin(Mathf.PI * phase / openQuota), 1.5f)
+                    : -0.16f * Mathf.Sin(Mathf.PI * (phase - openQuota) / (1f - openQuota));
+
+                // Differentiate glottal wave (lip radiation tilt) + add subtle breathy aspiration
+                float rad = (glottal - prevGlottal) * 14f;
+                prevGlottal = glottal;
+                float noise = ((float)rng.NextDouble() * 2f - 1f) * breathiness * (1f + 0.7f * t);
+                float source = rad + noise;
+
+                // Soft feline "mrr-" trill at onset
+                float trillEnv = Mathf.Clamp01(1f - t / 0.24f);
+                float trill = 1f - trillStrength * trillEnv * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 27f * t * duration));
+                source *= trill;
+
+                // Moving feline vocal-tract formants: closed "m" -> open "ee/aa" -> rounded "oo/w"
+                float mouthOpen = Mathf.Sin(Mathf.Pow(t, 0.85f) * Mathf.PI);
+                float f1 = Mathf.Lerp(370f, isYowl ? 960f : 820f, mouthOpen);
+                float f2 = t < 0.45f
+                    ? Mathf.Lerp(1250f, isYowl ? 2550f : 2320f, Mathf.SmoothStep(0f, 1f, t / 0.45f))
+                    : Mathf.Lerp(isYowl ? 2550f : 2320f, 1020f, Mathf.SmoothStep(0f, 1f, (t - 0.45f) / 0.55f));
+                float f3 = Mathf.Lerp(2650f, 3450f, mouthOpen);
+
+                float y1 = r1.Process(source, f1, 110f, sampleRate);
+                float y2 = r2.Process(source, f2, 165f, sampleRate);
+                float y3 = r3.Process(source, f3, 240f, sampleRate);
+
+                float vocal = y1 * 0.56f + y2 * 0.31f + y3 * 0.13f;
+
+                // Natural amplitude envelope (soft onset, warm sustain, gentle breathy release)
+                float attack = Mathf.Clamp01(t / (isYowl ? 0.05f : 0.12f));
+                float release = Mathf.Clamp01((1f - t) / 0.24f);
+                float env = Mathf.SmoothStep(0f, 1f, attack) * Mathf.SmoothStep(0f, 1f, release);
+
+                float s = vocal * env;
+                samples[i] = s;
+                float a = Mathf.Abs(s);
+                if (a > peakAmp) peakAmp = a;
             }
 
-            var clip = AudioClip.Create("PatchStartledYowl", totalSamples, 1, sampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        private static AudioClip SynthesizeMeowClip()
-        {
-            const int sampleRate = 22050;
-            const float duration = 0.44f;
-            int totalSamples = Mathf.RoundToInt(sampleRate * duration);
-            var samples = new float[totalSamples];
-
-            float phase1 = 0f;
-            float phase2 = 0f;
-            float phase3 = 0f;
-
+            // Normalize to a clean, consistent loudness without clipping
+            float targetPeak = isYowl ? 0.86f : 0.72f;
+            float norm = targetPeak / peakAmp;
             for (int i = 0; i < totalSamples; i++)
-            {
-                float t = (float)i / totalSamples;
-                // Gentle cat meow pitch contour: rise from 520 Hz -> 790 Hz -> fall to 440 Hz
-                float freq = t < 0.35f
-                    ? Mathf.Lerp(520f, 790f, t / 0.35f)
-                    : Mathf.Lerp(790f, 440f, (t - 0.35f) / 0.65f);
+                samples[i] *= norm;
 
-                phase1 += 2f * Mathf.PI * freq / sampleRate;
-                phase2 += 2f * Mathf.PI * (freq * 2f) / sampleRate;
-                phase3 += 2f * Mathf.PI * (freq * 3f) / sampleRate;
-
-                float env = Mathf.Sin(t * Mathf.PI);
-                env = Mathf.Pow(env, 0.75f);
-
-                float wave = Mathf.Sin(phase1) * 0.62f
-                           + Mathf.Sin(phase2) * 0.26f
-                           + Mathf.Sin(phase3) * 0.12f;
-
-                samples[i] = wave * env * 0.65f;
-            }
-
-            var clip = AudioClip.Create("PatchMeow", totalSamples, 1, sampleRate, false);
+            var clip = AudioClip.Create(clipName, totalSamples, 1, sampleRate, false);
             clip.SetData(samples, 0);
             return clip;
         }
