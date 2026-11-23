@@ -76,6 +76,7 @@ namespace ComputerRoom.Editor
             var mat3380Front = CreateLitMaterial($"{MaterialsDir}/Ibm3380DasdFront.mat", Color.white, $"{TexturesDir}/ibm3380_dasd_front.png", Vector2.one, 0.16f, 0.46f, true, 0.14f);
             var mat3390Front = CreateLitMaterial($"{MaterialsDir}/Ibm3390DasdFront.mat", Color.white, $"{TexturesDir}/ibm3390_dasd_front.png", Vector2.one, 0.18f, 0.48f, true, 0.14f);
             var mat2314Front = CreateLitMaterial($"{MaterialsDir}/Ibm2314DasdFront.mat", Color.white, $"{TexturesDir}/ibm2314_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
+            var matExitSign = CreateLitMaterial($"{MaterialsDir}/ExitSign.mat", Color.white, $"{TexturesDir}/exit_sign.png", Vector2.one, 0.1f, 0.5f, true, 1.35f);
             var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", new Color(0.86f, 0.94f, 0.84f), null, Vector2.one, 0f, 0.15f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
@@ -98,7 +99,7 @@ namespace ComputerRoom.Editor
             RenderSettings.ambientEquatorColor = new Color(0.38f, 0.40f, 0.44f);
             RenderSettings.ambientGroundColor = new Color(0.22f, 0.23f, 0.25f);
 
-            var roomScaler = BuildArchitecture(matFloor, matCeiling, matWall, matIbmBlue, matCharcoal, matAluminum, matGlass, matTroffer);
+            var roomScaler = BuildArchitecture(matFloor, matCeiling, matWall, matIbmBlue, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matLed);
 
             // Managers root
             var managersGo = new GameObject("ComputerRoomManagers");
@@ -270,7 +271,8 @@ namespace ComputerRoom.Editor
 
         private static RoomArchitectureScaler BuildArchitecture(
             Material matFloor, Material matCeiling, Material matWall, Material matBlue,
-            Material matCharcoal, Material matAluminum, Material matGlass, Material matTroffer)
+            Material matCharcoal, Material matAluminum, Material matGlass, Material matTroffer,
+            Material matExitSign, Material matLed)
         {
             var root = new GameObject("RaisedFloorComputerCenter");
             var scaler = root.AddComponent<RoomArchitectureScaler>();
@@ -310,6 +312,37 @@ namespace ComputerRoom.Editor
             CreateBox("South_GlassWindow", southRoot.transform, new Vector3(0f, 1.95f, -0.08f), new Vector3(width - 0.4f, 1.9f, 0.04f), matGlass);
             for (float x = -8f; x <= 8f; x += 2f)
                 CreateBox($"South_Mullion_{x}", southRoot.transform, new Vector3(x, 1.95f, -0.06f), new Vector3(0.06f, 1.95f, 0.08f), matAluminum);
+
+            // Computer Room Entry / Exit Security Door (centered on South wall behind spawn)
+            var doorRoot = new GameObject("ComputerRoom_ExitDoor");
+            doorRoot.transform.SetParent(southRoot.transform, false);
+            doorRoot.transform.localPosition = new Vector3(0f, 0f, 0.06f);
+            var doorUnit = doorRoot.AddComponent<ExitDoorUnit>();
+            doorUnit.UnitId = "EXIT-DOOR";
+            doorUnit.UnitDisplayName = "Computer Room Entry / Exit Door";
+            doorUnit.CuuAddress = "EXIT";
+
+            var doorVis = new GameObject("VisualRoot");
+            doorVis.transform.SetParent(doorRoot.transform, false);
+            doorUnit.VisualRoot = doorVis.transform;
+
+            // Brushed aluminum door frame & steel-blue security door leaf
+            CreateBox("DoorFrameLeft", doorVis.transform, new Vector3(-0.62f, 1.12f, 0f), new Vector3(0.09f, 2.24f, 0.14f), matAluminum);
+            CreateBox("DoorFrameRight", doorVis.transform, new Vector3(0.62f, 1.12f, 0f), new Vector3(0.09f, 2.24f, 0.14f), matAluminum);
+            CreateBox("DoorFrameTop", doorVis.transform, new Vector3(0f, 2.26f, 0f), new Vector3(1.33f, 0.10f, 0.14f), matAluminum);
+            CreateBox("DoorLeaf", doorVis.transform, new Vector3(0f, 1.10f, -0.02f), new Vector3(1.14f, 2.18f, 0.06f), matCharcoal);
+            CreateBox("DoorWindowPane", doorVis.transform, new Vector3(0f, 1.56f, 0.015f), new Vector3(0.72f, 0.82f, 0.02f), matGlass, false);
+            CreateBox("PushBar", doorVis.transform, new Vector3(0f, 0.96f, 0.06f), new Vector3(0.92f, 0.08f, 0.06f), matAluminum, false);
+            CreateBox("BadgeReader", doorVis.transform, new Vector3(0.84f, 1.18f, 0.04f), new Vector3(0.14f, 0.22f, 0.05f), matCharcoal, false);
+            CreateBox("BadgeLed", doorVis.transform, new Vector3(0.84f, 1.24f, 0.07f), new Vector3(0.05f, 0.025f, 0.015f), matLed, false);
+            // Glowing red EXIT sign above doorframe
+            CreateBox("ExitSignBox", doorVis.transform, new Vector3(0f, 2.52f, 0.04f), new Vector3(0.56f, 0.22f, 0.07f), matCharcoal, false);
+            CreateBox("ExitSignFace", doorVis.transform, new Vector3(0f, 2.52f, 0.08f), new Vector3(0.52f, 0.19f, 0.01f), matExitSign, false);
+            doorUnit.HighlightIndicator = CreateBox("HighlightBar", doorVis.transform, new Vector3(0f, 2.26f, 0.08f), new Vector3(1.24f, 0.04f, 0.02f), matAluminum, false).GetComponent<Renderer>();
+
+            var doorCol = doorRoot.AddComponent<BoxCollider>();
+            doorCol.center = new Vector3(0f, 1.15f, 0.02f);
+            doorCol.size = new Vector3(1.36f, 2.32f, 0.22f);
 
             // Airflow Vent Tiles in front of Mainframe, Tape Drives, & DASD Wing
             CreateBox("VentGrille_Mainframe", root.transform, new Vector3(0f, 0.005f, 2.3f), new Vector3(3.2f, 0.01f, 0.6f), matCharcoal);

@@ -317,6 +317,8 @@ namespace ComputerRoom.UI
                 DrawPrinter1403Body(printer);
             else if (unit is DasdUnit dasd)
                 DrawDasdBody(dasd);
+            else if (unit is ExitDoorUnit)
+                DrawExitDoorBody();
             else if (unit is Terminal3279Unit term)
                 DrawTerminal3279Body(term);
 
@@ -705,6 +707,26 @@ namespace ComputerRoom.UI
                 GUILayout.EndVertical();
                 GUILayout.Space(4);
             }
+        }
+
+        private void DrawExitDoorBody()
+        {
+            GUILayout.Space(24);
+            GUILayout.Label("Leave the IBM System/370 Computer Room?", _headerStyle);
+            GUILayout.Space(10);
+            GUILayout.Label("Walking out the Exit Door will cleanly disconnect your local 3270 terminal sessions and close this application.");
+            GUILayout.Label("Your Hercules mainframe instance will keep running untouched (and Patch will stay behind to guard the warm cabinets).");
+            GUILayout.Space(24);
+
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Leave Computer Room (Exit Program)", GUILayout.Width(280), GUILayout.Height(40)))
+                ExitSimulationOnly();
+            GUI.backgroundColor = Color.white;
+            GUILayout.Space(12);
+            if (GUILayout.Button("Stay in Computer Room", GUILayout.Width(200), GUILayout.Height(40)))
+                CloseAllPanels();
+            GUILayout.EndHorizontal();
         }
 
         private void DrawTerminal3279Body(Terminal3279Unit term)
