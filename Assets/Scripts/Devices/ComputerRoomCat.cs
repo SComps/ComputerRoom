@@ -62,10 +62,13 @@ namespace ComputerRoom.Devices
         private Transform _legFL, _legFR, _legBL, _legBR;
         private Transform _tailPivot;
         private Transform _headPivot;
+        private AudioSource _meowSource;
+        private float _meowCooldown = 4f;
 
         private void Awake()
         {
             BuildCatModel();
+            SetupMeowAudio();
             SetVisible(true);
 
             // Patch is always physically in the room—start strolling right away
@@ -79,6 +82,8 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
+            CheckMaybeMeow();
+
             switch (_state)
             {
                 case CatState.Strolling:
@@ -311,6 +316,86 @@ namespace ComputerRoom.Devices
         {
             if (_visualRoot != null)
                 _visualRoot.gameObject.SetActive(visible);
+        }
+
+        private void CheckMaybeMeow()
+        {
+            if (_meowSource == null || _state == CatState.Napping)
+                return;
+
+            _meowCooldown -= Time.deltaTime;
+            if (_meowCooldown > 0f)
+                return;
+
+            var cam = Camera.main;
+            if (cam == null)
+                return;
+
+            Vector3 toCat = (transform.position + Vector3.up * 0.25f) - cam.transform.position;
+            float dist = toCat.magnitude;
+            if (dist > 3.6f || dist < 0.25f)
+                return;
+
+            // Check if Patch is roughly in front of the user
+            if (Vector3.Dot(cam.transform.forward, toCat / dist) > 0.65f)
+            {
+                // He may (or may not) meow!
+                if (Random.value < 0.45f)
+                {
+                    _meowSource.pitch = Random.Range(0.92f, 1.12f);
+                    _meowSource.Play();
+                }
+                _meowCooldown = Random.Range(10f, 18f);
+            }
+        }
+
+        private void SetupMeowAudio()
+        {
+            _meowSource = gameObject.AddComponent<AudioSource>();
+            _meowSource.spatialBlend = 0.85f;
+            _meowSource.volume = 0.32f;
+            _meowSource.minDistance = 1.0f;
+            _meowSource.maxDistance = 10.0f;
+            _meowSource.playOnAwake = false;
+            _meowSource.clip = SynthesizeMeowClip();
+        }
+
+        private static AudioClip SynthesizeMeowClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.44f;
+            int totalSamples = Mathf.RoundToInt(sampleRate * duration);
+            var samples = new float[totalSamples];
+
+            float phase1 = 0f;
+            float phase2 = 0f;
+            float phase3 = 0f;
+
+            for (int i = 0; i < totalSamples; i++)
+            {
+                float t = (float)i / totalSamples;
+                // Gentle cat meow pitch contour: rise from 520 Hz -> 790 Hz -> fall to 440 Hz
+                float freq = t < 0.35f
+                    ? Mathf.Lerp(520f, 790f, t / 0.35f)
+                    : Mathf.Lerp(790f, 440f, (t - 0.35f) / 0.65f);
+
+                phase1 += 2f * Mathf.PI * freq / sampleRate;
+                phase2 += 2f * Mathf.PI * (freq * 2f) / sampleRate;
+                phase3 += 2f * Mathf.PI * (freq * 3f) / sampleRate;
+
+                float env = Mathf.Sin(t * Mathf.PI);
+                env = Mathf.Pow(env, 0.75f);
+
+                float wave = Mathf.Sin(phase1) * 0.62f
+                           + Mathf.Sin(phase2) * 0.26f
+                           + Mathf.Sin(phase3) * 0.12f;
+
+                samples[i] = wave * env * 0.65f;
+            }
+
+            var clip = AudioClip.Create("PatchMeow", totalSamples, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         private void BuildCatModel()
