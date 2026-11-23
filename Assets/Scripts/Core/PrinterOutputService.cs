@@ -42,14 +42,21 @@ namespace ComputerRoom.Core
                 if (!SupportedExtensions.Contains(ext))
                     continue;
 
-                var fi = new FileInfo(file);
-                results.Add(new PrintoutFileInfo
+                try
                 {
-                    FileName = fi.Name,
-                    FullPath = fi.FullName,
-                    SizeBytes = fi.Length,
-                    LastModifiedUtc = fi.LastWriteTimeUtc
-                });
+                    var fi = new FileInfo(file);
+                    results.Add(new PrintoutFileInfo
+                    {
+                        FileName = fi.Name,
+                        FullPath = fi.FullName,
+                        SizeBytes = fi.Exists ? fi.Length : 0,
+                        LastModifiedUtc = fi.Exists ? fi.LastWriteTimeUtc : DateTime.UtcNow
+                    });
+                }
+                catch
+                {
+                    // Ignore transient lock or access issues during enumeration
+                }
             }
 
             return results;
@@ -62,9 +69,33 @@ namespace ComputerRoom.Core
 
             try
             {
-                var lines = File.ReadAllLines(filePath);
-                int start = Math.Max(0, lines.Length - maxLines);
-                return string.Join("\n", lines, start, lines.Length - start);
+                var lines = new List<string>();
+                // Open with FileShare.ReadWrite so active spool files written by Hercules can be read without sharing violations
+                using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    const long maxBytes = 256 * 1024;
+                    if (stream.Length > maxBytes)
+                    {
+                        stream.Seek(-maxBytes, SeekOrigin.End);
+                    }
+
+                    using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8, true))
+                    {
+                        if (stream.Position > 0)
+                        {
+                            reader.ReadLine(); // discard partial first line if we jumped into mid-file
+                        }
+
+                        string line;
+                        while ((line = reader.ReadLine()) != null)
+                        {
+                            lines.Add(line);
+                        }
+                    }
+                }
+
+                int start = Math.Max(0, lines.Count - maxLines);
+                return string.Join("\n", lines.GetRange(start, lines.Count - start));
             }
             catch (Exception ex)
             {

@@ -94,6 +94,12 @@ namespace ComputerRoom.Editor
                 (skippedLocked > 0 ? $", skipped {skippedLocked} locked/in-use file(s)." : "."));
         }
 
+        private static readonly System.Collections.Generic.HashSet<string> RuntimeSpoolDirs =
+            new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "prt", "pch", "log", "rdr"
+            };
+
         private static void CopyDirectoryIncremental(
             string sourceDir,
             string destDir,
@@ -102,6 +108,9 @@ namespace ComputerRoom.Editor
             ref int skippedLocked)
         {
             Directory.CreateDirectory(destDir);
+
+            string dirName = Path.GetFileName(destDir);
+            bool isRuntimeSpoolDir = RuntimeSpoolDirs.Contains(dirName);
 
             foreach (var filePath in Directory.GetFiles(sourceDir))
             {
@@ -113,6 +122,14 @@ namespace ComputerRoom.Editor
                     var srcInfo = new FileInfo(filePath);
                     if (File.Exists(destFile))
                     {
+                        // Active runtime output directories (prt, pch, log) in the build should be preserved,
+                        // never overwritten by source templates or collided with while Hercules runs.
+                        if (isRuntimeSpoolDir)
+                        {
+                            skippedUnchanged++;
+                            continue;
+                        }
+
                         var dstInfo = new FileInfo(destFile);
                         if (dstInfo.Length == srcInfo.Length &&
                             Math.Abs((dstInfo.LastWriteTimeUtc - srcInfo.LastWriteTimeUtc).TotalSeconds) < 2.0)
@@ -122,7 +139,7 @@ namespace ComputerRoom.Editor
                         }
                     }
 
-                    // Use FileShare.ReadWrite so even if Hercules has a file open for reading, we can still copy it cleanly.
+                    // Use FileShare.ReadWrite so even if Hercules has a file open for reading/writing, we can still copy it cleanly.
                     using (var inStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                     using (var outStream = new FileStream(destFile, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
@@ -134,7 +151,9 @@ namespace ComputerRoom.Editor
                 catch (IOException ex)
                 {
                     skippedLocked++;
-                    Debug.LogWarning($"[Tk5BuildPostProcessor] Skipped in-use file '{filePath}': {ex.Message}");
+                    // Running Hercules processes lock active DASD volumes, spool files, and logs.
+                    // Preserving existing running files is normal and expected during rebuilds.
+                    Debug.Log($"[Tk5BuildPostProcessor] Preserved running file '{fileName}' (in-use: {ex.Message})");
                 }
                 catch (Exception ex)
                 {
