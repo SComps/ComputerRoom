@@ -15,12 +15,18 @@ namespace ComputerRoom.Devices
         public static RoomDeviceManager Instance { get; private set; }
 
         [Header("Scene Device References")]
+        public RoomArchitectureScaler RoomScaler;
         public MainframeUnit Mainframe;
         public OperatorConsoleUnit OperatorConsole;
         public CardReaderPunchUnit CardUnit;
         public Printer1403Unit Printer1403;
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
         public List<Terminal3279Unit> Terminals = new List<Terminal3279Unit>();
+        public List<DasdUnit> DasdUnits = new List<DasdUnit>();
+
+        [Header("Dynamic Expansion Prefabs")]
+        public GameObject DasdCabinetPrefab;
+        public Transform DasdBankParent;
 
         public RoomConfig Config { get; private set; }
         public IHerculesClient Client { get; private set; }
@@ -171,6 +177,60 @@ namespace ComputerRoom.Devices
                 {
                     unit.gameObject.SetActive(true);
                     unit.BindHerculesDevice(terms[i]);
+                }
+                else
+                {
+                    unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
+                }
+            }
+
+            // Bind DASD Volumes (2 volumes per dual-spindle cabinet) & dynamically enlarge room if needed
+            var dasdVolumes = snapshot.GetByCategory(HerculesDeviceCategory.Dasd);
+            int neededCabinets = Mathf.CeilToInt(dasdVolumes.Count / 2f);
+
+            while (DasdUnits.Count < neededCabinets && DasdCabinetPrefab != null)
+            {
+                int idx = DasdUnits.Count;
+                int row = idx / 6;
+                int col = idx % 6;
+                float x = -5.5f + col * 1.45f;
+                float z = 6.4f + row * 2.1f;
+
+                var go = Instantiate(DasdCabinetPrefab, new Vector3(x, 0f, z), Quaternion.Euler(0f, 180f, 0f), DasdBankParent);
+                go.name = $"IBM_DASD_Cabinet_{idx + 1:00}";
+                var unit = go.GetComponent<DasdUnit>();
+                if (unit != null)
+                {
+                    unit.UnitId = $"DASD-{idx + 1:00}";
+                    DasdUnits.Add(unit);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (RoomScaler != null && neededCabinets > 0)
+            {
+                int rows = Mathf.CeilToInt(neededCabinets / 6f);
+                float reqDepth = Mathf.Max(16f, 14f + rows * 2.4f);
+                float reqWidth = Mathf.Max(18f, 18f);
+                RoomScaler.EnsureMinimumSize(reqWidth, reqDepth);
+            }
+
+            for (int i = 0; i < DasdUnits.Count; i++)
+            {
+                var unit = DasdUnits[i];
+                if (unit == null) continue;
+
+                int volStart = i * 2;
+                if (volStart < dasdVolumes.Count)
+                {
+                    unit.gameObject.SetActive(true);
+                    var pair = new List<HerculesDeviceInfo> { dasdVolumes[volStart] };
+                    if (volStart + 1 < dasdVolumes.Count)
+                        pair.Add(dasdVolumes[volStart + 1]);
+                    unit.BindVolumes(pair);
                 }
                 else
                 {

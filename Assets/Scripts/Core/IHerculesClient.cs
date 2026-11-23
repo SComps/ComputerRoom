@@ -284,6 +284,13 @@ namespace ComputerRoom.Core
                 "HHC02279I 0:0102 3420 * IO[6] maxsize=0 eotmargin=128K deonirq=N\n" +
                 "HHC02279I 0:0103 3420 * IO[6] maxsize=0 eotmargin=128K deonirq=N\n" +
                 "HHC02279I 0:0150 3350 DASD/mvsres.3350 [cu 3830] [560 cyls] IO[2612] open\n" +
+                "HHC02279I 0:0151 3350 DASD/mvs000.3350 [cu 3830] [560 cyls] IO[214] open\n" +
+                "HHC02279I 0:0152 3350 DASD/page00.3350 [cu 3830] [560 cyls] IO[448] open\n" +
+                "HHC02279I 0:0153 3350 DASD/spool1.3350 [cu 3830] [560 cyls] IO[450] open\n" +
+                "HHC02279I 0:0180 3380 DASD/pub000.3380 [cu 3880] [886 cyls] IO[1] open\n" +
+                "HHC02279I 0:0190 3390 DASD/pub001.3390 [cu 3880] [1114 cyls] IO[1] open\n" +
+                "HHC02279I 0:0220 2314 DASD/sortw1.2314 [cu 2314] [203 cyls] IO[3] open\n" +
+                "HHC02279I 0:0221 2314 DASD/sortw2.2314 [cu 2314] [203 cyls] IO[3] open\n" +
                 "HHC02279I 0:0400 3270 * IO[6]\n" +
                 "HHC02279I 0:0401 3270 * IO[6]\n" +
                 "HHC02279I 0:0402 3270 * IO[6]";

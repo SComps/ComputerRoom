@@ -245,7 +245,7 @@ namespace ComputerRoom.UI
             var hudRect = new Rect(14, 14, Mathf.Min(760, Screen.width - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
             GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
-            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-6 / D-Pad  •  Settings: F10 / Start");
+            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-7 / D-Pad  •  Settings: F10 / Start");
             GUILayout.EndArea();
         }
 
@@ -292,6 +292,8 @@ namespace ComputerRoom.UI
                 DrawCardUnitBody(card);
             else if (unit is Printer1403Unit printer)
                 DrawPrinter1403Body(printer);
+            else if (unit is DasdUnit dasd)
+                DrawDasdBody(dasd);
             else if (unit is Terminal3279Unit term)
                 DrawTerminal3279Body(term);
 
@@ -643,6 +645,37 @@ namespace ComputerRoom.UI
             GUILayout.EndScrollView();
 
             GUILayout.EndHorizontal();
+        }
+
+        private void DrawDasdBody(DasdUnit dasd)
+        {
+            GUILayout.Label($"Direct Access Storage Facility — {dasd.DisplayName}", _subHeaderStyle);
+            GUILayout.Space(6);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Query MVS DASD (/d u,dasd,online)", GUILayout.Width(240)))
+                _ = SendMainframeCmdAsync("/d u,dasd,online");
+            if (GUILayout.Button("Refresh Devices from Hercules", GUILayout.Width(210)))
+                _ = SyncHerculesNowAsync();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8);
+            if (dasd.BoundVolumes == null || dasd.BoundVolumes.Count == 0)
+            {
+                GUILayout.Label("No Hercules DASD volumes currently bound to this cabinet.");
+                return;
+            }
+
+            foreach (var v in dasd.BoundVolumes)
+            {
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.Label($"Spindle CUU: {v.CuuAddress}   |   Model: IBM {v.DeviceType}   |   State: {(v.IsOpen ? "ONLINE / OPEN" : "OFFLINE")}", _subHeaderStyle);
+                GUILayout.Label($"Backing Volume Image: {v.AttachedResource}");
+                GUILayout.Label($"Total I/O Count: {v.IoCount:N0}");
+                GUILayout.Label($"Hercules devlist: {v.RawLine}");
+                GUILayout.EndVertical();
+                GUILayout.Space(4);
+            }
         }
 
         private void DrawTerminal3279Body(Terminal3279Unit term)

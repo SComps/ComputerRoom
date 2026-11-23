@@ -57,8 +57,8 @@ namespace ComputerRoom.Editor
                 "Modern IBM Z enterprise mainframe cabinet profile (future phase swap option).");
 
             // 2. URP PBR Materials
-            var matFloor = CreateLitMaterial($"{MaterialsDir}/RaisedFloor.mat", Color.white, $"{TexturesDir}/raised_floor_tile.png", new Vector2(7f, 6f), 0.1f, 0.38f);
-            var matCeiling = CreateLitMaterial($"{MaterialsDir}/AcousticCeiling.mat", Color.white, $"{TexturesDir}/acoustic_ceiling_tile.png", new Vector2(14f, 12f), 0f, 0.12f);
+            var matFloor = CreateLitMaterial($"{MaterialsDir}/RaisedFloor.mat", Color.white, $"{TexturesDir}/raised_floor_tile.png", new Vector2(9f, 8f), 0.1f, 0.38f);
+            var matCeiling = CreateLitMaterial($"{MaterialsDir}/AcousticCeiling.mat", Color.white, $"{TexturesDir}/acoustic_ceiling_tile.png", new Vector2(18f, 16f), 0f, 0.12f);
             var matWall = CreateLitMaterial($"{MaterialsDir}/RoomWall.mat", new Color(0.86f, 0.87f, 0.85f), null, Vector2.one, 0f, 0.2f);
             var matIbmBlue = CreateLitMaterial($"{MaterialsDir}/IbmClassicBlue.mat", new Color(0.106f, 0.369f, 0.620f), null, Vector2.one, 0.25f, 0.55f);
             var matOffWhite = CreateLitMaterial($"{MaterialsDir}/IbmOffWhite.mat", new Color(0.90f, 0.89f, 0.86f), null, Vector2.one, 0.12f, 0.45f);
@@ -72,6 +72,7 @@ namespace ComputerRoom.Editor
             var mat3420Front = CreateLitMaterial($"{MaterialsDir}/Ibm3420Front.mat", Color.white, $"{TexturesDir}/ibm3420_tape_front.jpg", Vector2.one, 0.22f, 0.52f, true, 0.12f);
             var mat2540Front = CreateLitMaterial($"{MaterialsDir}/Ibm2540Front.mat", Color.white, $"{TexturesDir}/ibm2540_card_front.jpg", Vector2.one, 0.16f, 0.45f, true, 0.08f);
             var mat1403Front = CreateLitMaterial($"{MaterialsDir}/Ibm1403Front.mat", Color.white, $"{TexturesDir}/ibm1403_printer_front.jpg", Vector2.one, 0.18f, 0.48f, true, 0.10f);
+            var mat3350Front = CreateLitMaterial($"{MaterialsDir}/Ibm3350DasdFront.mat", Color.white, $"{TexturesDir}/ibm3350_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
             var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", new Color(0.86f, 0.94f, 0.84f), null, Vector2.one, 0f, 0.15f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
@@ -83,6 +84,7 @@ namespace ComputerRoom.Editor
             var tapePrefab = BuildTapeDrivePrefab(matIbmBlue, matCharcoal, matAluminum, mat3420Front, matReel, matLed);
             var cardPrefab = BuildCardUnitPrefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat2540Front, matLed);
             var printerPrefab = BuildPrinter1403Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat1403Front, matGreenbar, matLed);
+            var dasdPrefab = BuildDasd3350Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat3350Front, matLed);
             var termPrefab = BuildTerminal3279Prefab(matDesk, matOffWhite, matCharcoal, mat3279Screen, matLed);
             AssetDatabase.SaveAssets();
 
@@ -93,11 +95,13 @@ namespace ComputerRoom.Editor
             RenderSettings.ambientEquatorColor = new Color(0.38f, 0.40f, 0.44f);
             RenderSettings.ambientGroundColor = new Color(0.22f, 0.23f, 0.25f);
 
-            BuildArchitecture(matFloor, matCeiling, matWall, matIbmBlue, matCharcoal, matAluminum, matGlass, matTroffer);
+            var roomScaler = BuildArchitecture(matFloor, matCeiling, matWall, matIbmBlue, matCharcoal, matAluminum, matGlass, matTroffer);
 
             // Managers root
             var managersGo = new GameObject("ComputerRoomManagers");
             var deviceMgr = managersGo.AddComponent<RoomDeviceManager>();
+            deviceMgr.RoomScaler = roomScaler;
+            deviceMgr.DasdCabinetPrefab = dasdPrefab;
             var uiController = managersGo.AddComponent<ComputerRoomUiController>();
 
             // Place Mainframe (North Center, facing South toward player)
@@ -166,6 +170,25 @@ namespace ComputerRoom.Editor
                 deviceMgr.Terminals.Add(tmUnit);
             }
 
+            // Place 6x IBM 3350/3380 DASD Cabinets in the North DASD Storage Wing (expandable dynamically)
+            var dasdParent = new GameObject("IBM_DASD_StorageWing");
+            deviceMgr.DasdBankParent = dasdParent.transform;
+            string[] defaultDasdCuus = { "0150", "0152", "0180", "0190", "0220", "0250" };
+            for (int i = 0; i < defaultDasdCuus.Length; i++)
+            {
+                var dGo = (GameObject)PrefabUtility.InstantiatePrefab(dasdPrefab, scene);
+                dGo.name = $"IBM_DASD_Cabinet_{i + 1:00}";
+                dGo.transform.SetParent(dasdParent.transform, false);
+                float x = -5.5f + i * 1.45f;
+                dGo.transform.position = new Vector3(x, 0f, 6.4f);
+                dGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                var dUnit = dGo.GetComponent<DasdUnit>();
+                dUnit.UnitId = $"DASD-{i + 1:00}";
+                dUnit.CuuAddress = defaultDasdCuus[i];
+                dUnit.DeviceModel = "3350";
+                deviceMgr.DasdUnits.Add(dUnit);
+            }
+
             // Build PlayerRig with FirstPersonController, Camera, and Quick-Station Bookmarks
             var playerGo = BuildPlayerRig();
             uiController.Interaction = playerGo.GetComponent<InteractionController>();
@@ -210,7 +233,8 @@ namespace ComputerRoom.Editor
                 new StationBookmark { StationName = "3: 3420 Tape Drives", Position = new Vector3(2.9f, 0.05f, 0.4f), YawDegrees = 90f, PitchDegrees = 4f },
                 new StationBookmark { StationName = "4: 2540 Card Reader/Punch", Position = new Vector3(1.8f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },
                 new StationBookmark { StationName = "5: 3279 Terminals", Position = new Vector3(-2.8f, 0.05f, 0.1f), YawDegrees = -90f, PitchDegrees = 8f },
-                new StationBookmark { StationName = "6: 1403 Line Printer", Position = new Vector3(-1.6f, 0.05f, -3.6f), YawDegrees = 0f, PitchDegrees = 8f }
+                new StationBookmark { StationName = "6: 1403 Line Printer", Position = new Vector3(-1.6f, 0.05f, -3.6f), YawDegrees = 0f, PitchDegrees = 8f },
+                new StationBookmark { StationName = "7: DASD Storage Wing", Position = new Vector3(-1.8f, 0.05f, 4.9f), YawDegrees = 0f, PitchDegrees = 6f }
             };
 
             var interact = player.AddComponent<InteractionController>();
@@ -219,48 +243,59 @@ namespace ComputerRoom.Editor
             return player;
         }
 
-        private static void BuildArchitecture(
+        private static RoomArchitectureScaler BuildArchitecture(
             Material matFloor, Material matCeiling, Material matWall, Material matBlue,
             Material matCharcoal, Material matAluminum, Material matGlass, Material matTroffer)
         {
             var root = new GameObject("RaisedFloorComputerCenter");
-            float width = 14f;
-            float depth = 12f;
+            var scaler = root.AddComponent<RoomArchitectureScaler>();
+            float width = 18f;
+            float depth = 16f;
             float height = 3.4f;
+            scaler.CurrentWidth = width;
+            scaler.CurrentDepth = depth;
+            scaler.RoomHeight = height;
 
             // Raised Floor Deck
             var floor = CreateBox("RaisedFloorDeck", root.transform, new Vector3(0f, -0.15f, 0f), new Vector3(width, 0.3f, depth), matFloor);
-            floor.isStatic = true;
+            scaler.FloorDeck = floor.transform;
 
             // Acoustic Ceiling
-            CreateBox("AcousticCeiling", root.transform, new Vector3(0f, height + 0.1f, 0f), new Vector3(width, 0.2f, depth), matCeiling).isStatic = true;
+            var ceiling = CreateBox("AcousticCeiling", root.transform, new Vector3(0f, height + 0.1f, 0f), new Vector3(width, 0.2f, depth), matCeiling);
+            scaler.CeilingDeck = ceiling.transform;
 
             // Perimeter Walls (North, East, West, South with Glass Observation Window)
-            CreateBox("Wall_North", root.transform, new Vector3(0f, height * 0.5f, depth * 0.5f + 0.1f), new Vector3(width + 0.4f, height, 0.2f), matWall).isStatic = true;
-            CreateBox("Wall_East", root.transform, new Vector3(width * 0.5f + 0.1f, height * 0.5f, 0f), new Vector3(0.2f, height, depth), matWall).isStatic = true;
-            CreateBox("Wall_West", root.transform, new Vector3(-width * 0.5f - 0.1f, height * 0.5f, 0f), new Vector3(0.2f, height, depth), matWall).isStatic = true;
+            scaler.WallNorth = CreateBox("Wall_North", root.transform, new Vector3(0f, height * 0.5f, depth * 0.5f + 0.1f), new Vector3(width + 0.4f, height, 0.2f), matWall).transform;
+            scaler.WallEast = CreateBox("Wall_East", root.transform, new Vector3(width * 0.5f + 0.1f, height * 0.5f, 0f), new Vector3(0.2f, height, depth), matWall).transform;
+            scaler.WallWest = CreateBox("Wall_West", root.transform, new Vector3(-width * 0.5f - 0.1f, height * 0.5f, 0f), new Vector3(0.2f, height, depth), matWall).transform;
 
             // IBM Blue Wall Accent Stripes
-            CreateBox("BlueStripe_North", root.transform, new Vector3(0f, 1.05f, depth * 0.5f - 0.01f), new Vector3(width, 0.12f, 0.02f), matBlue);
-            CreateBox("BlueStripe_East", root.transform, new Vector3(width * 0.5f - 0.01f, 1.05f, 0f), new Vector3(0.02f, 0.12f, depth), matBlue);
-            CreateBox("BlueStripe_West", root.transform, new Vector3(-width * 0.5f + 0.01f, 1.05f, 0f), new Vector3(0.02f, 0.12f, depth), matBlue);
+            scaler.StripeNorth = CreateBox("BlueStripe_North", root.transform, new Vector3(0f, 1.05f, depth * 0.5f - 0.01f), new Vector3(width, 0.12f, 0.02f), matBlue).transform;
+            scaler.StripeEast = CreateBox("BlueStripe_East", root.transform, new Vector3(width * 0.5f - 0.01f, 1.05f, 0f), new Vector3(0.02f, 0.12f, depth), matBlue).transform;
+            scaler.StripeWest = CreateBox("BlueStripe_West", root.transform, new Vector3(-width * 0.5f + 0.01f, 1.05f, 0f), new Vector3(0.02f, 0.12f, depth), matBlue).transform;
 
             // South Observation Glass Wall (lower pony wall + header + glass panes + aluminum mullions)
-            CreateBox("South_LowerWall", root.transform, new Vector3(0f, 0.5f, -depth * 0.5f - 0.1f), new Vector3(width, 1.0f, 0.2f), matWall);
-            CreateBox("South_UpperHeader", root.transform, new Vector3(0f, height - 0.25f, -depth * 0.5f - 0.1f), new Vector3(width, 0.5f, 0.2f), matWall);
-            CreateBox("South_GlassWindow", root.transform, new Vector3(0f, 1.95f, -depth * 0.5f - 0.08f), new Vector3(width - 0.4f, 1.9f, 0.04f), matGlass);
-            for (float x = -6f; x <= 6f; x += 2f)
-                CreateBox($"South_Mullion_{x}", root.transform, new Vector3(x, 1.95f, -depth * 0.5f - 0.06f), new Vector3(0.06f, 1.95f, 0.08f), matAluminum);
+            var southRoot = new GameObject("SouthObservationWall");
+            southRoot.transform.SetParent(root.transform, false);
+            southRoot.transform.position = new Vector3(0f, 0f, -depth * 0.5f);
+            scaler.SouthWallRoot = southRoot.transform;
 
-            // Airflow Vent Tiles in front of Mainframe & Tape Drives
+            CreateBox("South_LowerWall", southRoot.transform, new Vector3(0f, 0.5f, -0.1f), new Vector3(width, 1.0f, 0.2f), matWall);
+            CreateBox("South_UpperHeader", southRoot.transform, new Vector3(0f, height - 0.25f, -0.1f), new Vector3(width, 0.5f, 0.2f), matWall);
+            CreateBox("South_GlassWindow", southRoot.transform, new Vector3(0f, 1.95f, -0.08f), new Vector3(width - 0.4f, 1.9f, 0.04f), matGlass);
+            for (float x = -8f; x <= 8f; x += 2f)
+                CreateBox($"South_Mullion_{x}", southRoot.transform, new Vector3(x, 1.95f, -0.06f), new Vector3(0.06f, 1.95f, 0.08f), matAluminum);
+
+            // Airflow Vent Tiles in front of Mainframe, Tape Drives, & DASD Wing
             CreateBox("VentGrille_Mainframe", root.transform, new Vector3(0f, 0.005f, 2.3f), new Vector3(3.2f, 0.01f, 0.6f), matCharcoal);
             CreateBox("VentGrille_Tapes", root.transform, new Vector3(4.5f, 0.005f, 0.0f), new Vector3(0.6f, 0.01f, 7.2f), matCharcoal);
+            CreateBox("VentGrille_Dasd", root.transform, new Vector3(-1.8f, 0.005f, 5.4f), new Vector3(8.5f, 0.01f, 0.6f), matCharcoal);
 
-            // Recessed Fluorescent Troffers + Ceiling Lights (3x3 grid)
+            // Recessed Fluorescent Troffers + Ceiling Lights (4x3 grid)
             var lightsRoot = new GameObject("CeilingLighting");
             lightsRoot.transform.SetParent(root.transform, false);
-            float[] xs = { -4.0f, 0f, 4.0f };
-            float[] zs = { -3.5f, 0f, 3.5f };
+            float[] xs = { -6.0f, -2.0f, 2.0f, 6.0f };
+            float[] zs = { -5.0f, 0f, 5.0f };
 
             foreach (float x in xs)
             {
@@ -273,9 +308,9 @@ namespace ComputerRoom.Editor
                     var l = lightGo.AddComponent<Light>();
                     l.type = LightType.Point;
                     l.color = new Color(0.96f, 0.98f, 1.0f);
-                    l.intensity = 11f;
-                    l.range = 10.5f;
-                    l.shadows = (Mathf.Approximately(x, 0f) && Mathf.Approximately(z, 0f)) ? LightShadows.Soft : LightShadows.None;
+                    l.intensity = 12f;
+                    l.range = 11.5f;
+                    l.shadows = (Mathf.Approximately(x, -2.0f) && Mathf.Approximately(z, 0f)) ? LightShadows.Soft : LightShadows.None;
                 }
             }
 
@@ -287,6 +322,9 @@ namespace ComputerRoom.Editor
             probe.size = new Vector3(width, height, depth);
             probe.mode = ReflectionProbeMode.Realtime;
             probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            scaler.RoomProbe = probe;
+
+            return scaler;
         }
 
         private static GameObject BuildMainframePrefab(
@@ -484,6 +522,41 @@ namespace ComputerRoom.Editor
             col.size = new Vector3(1.52f, 1.44f, 1.20f);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_1403_Printer.prefab");
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static GameObject BuildDasd3350Prefab(
+            Material matBlue, Material matOffWhite, Material matCharcoal,
+            Material matAluminum, Material matFront, Material matLed)
+        {
+            var root = new GameObject("IBM_3350_DASD");
+            var unit = root.AddComponent<DasdUnit>();
+            unit.UnitId = "DASD-01";
+            unit.UnitDisplayName = "IBM 3350 Direct Access Storage";
+            unit.CuuAddress = "0150";
+            unit.DeviceModel = "3350";
+
+            var vis = new GameObject("VisualRoot");
+            vis.transform.SetParent(root.transform, false);
+            unit.VisualRoot = vis.transform;
+
+            CreateBox("Plinth", vis.transform, new Vector3(0f, 0.06f, 0f), new Vector3(1.22f, 0.12f, 0.88f), matCharcoal);
+            CreateBox("CabinetBody", vis.transform, new Vector3(0f, 0.72f, 0f), new Vector3(1.26f, 1.20f, 0.90f), matOffWhite);
+            CreateBox("SideTrimLeft", vis.transform, new Vector3(-0.64f, 0.72f, 0f), new Vector3(0.03f, 1.20f, 0.88f), matBlue, false);
+            CreateBox("SideTrimRight", vis.transform, new Vector3(0.64f, 0.72f, 0f), new Vector3(0.03f, 1.20f, 0.88f), matBlue, false);
+            CreateBox("TopTrim", vis.transform, new Vector3(0f, 1.34f, 0f), new Vector3(1.28f, 0.04f, 0.92f), matAluminum);
+            CreateBox("FrontFacade", vis.transform, new Vector3(0f, 0.72f, 0.456f), new Vector3(1.20f, 1.16f, 0.015f), matFront, false);
+
+            var ledObj = CreateBox("ActivityLed", vis.transform, new Vector3(-0.46f, 1.24f, 0.468f), new Vector3(0.10f, 0.035f, 0.015f), matLed, false);
+            unit.ActivityLedRenderer = ledObj.GetComponent<Renderer>();
+            unit.HighlightIndicator = CreateBox("HighlightBar", vis.transform, new Vector3(0f, 1.34f, 0.465f), new Vector3(1.22f, 0.03f, 0.02f), matAluminum, false).GetComponent<Renderer>();
+
+            var col = root.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 0.68f, 0f);
+            col.size = new Vector3(1.30f, 1.38f, 0.96f);
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_3350_DASD.prefab");
             Object.DestroyImmediate(root);
             return prefab;
         }
