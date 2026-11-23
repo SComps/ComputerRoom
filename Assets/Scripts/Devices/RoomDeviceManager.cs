@@ -89,45 +89,50 @@ namespace ComputerRoom.Devices
             _isPollingTelemetry = true;
             try
             {
-                var res = await Client.SendCommandAsync("devlist");
-                if (!res.Success)
+                // Uses Hercules' silent /cgi-bin/registers/psw and /cgi-bin/debug/device/list endpoints
+                // so zero lines are written to the 0009 Hercules console syslog!
+                var telemetry = await Client.GetSilentTelemetryAsync();
+                if (!telemetry.Success)
                     return;
 
-                var devices = HerculesDevlistParser.ParseDevlist(res.Output);
-                if (devices.Count == 0)
-                    return;
+                var byCuu = new Dictionary<string, HerculesSilentDeviceState>(telemetry.Devices.Count);
+                bool anyDeviceBusy = false;
+                bool anyPrinterBusy = false;
 
-                var byCuu = new Dictionary<string, HerculesDeviceInfo>(devices.Count);
-                var printers = new List<HerculesDeviceInfo>();
-                int globalIo = 0;
-
-                foreach (var d in devices)
+                foreach (var d in telemetry.Devices)
                 {
                     byCuu[d.CuuAddress] = d;
-                    globalIo += d.IoCount;
-                    if (d.Category == HerculesDeviceCategory.Printer)
-                        printers.Add(d);
+                    if (d.IsBusy)
+                    {
+                        anyDeviceBusy = true;
+                        if (d.DeviceClass == "PRT")
+                            anyPrinterBusy = true;
+                    }
                 }
 
-                int globalDelta = _lastGlobalIoTotal >= 0 ? Mathf.Max(0, globalIo - _lastGlobalIoTotal) : 0;
-                _lastGlobalIoTotal = globalIo;
-
                 if (Mainframe != null)
-                    Mainframe.ReportHerculesIoDelta(globalDelta);
+                    Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy);
 
-                if (Printer1403 != null)
-                    Printer1403.UpdateLiveTelemetry(printers);
+                if (Printer1403 != null && anyPrinterBusy)
+                    Printer1403.TriggerPrintActivity(2.2f);
 
                 foreach (var td in TapeDrives)
                 {
-                    if (td != null && byCuu.TryGetValue(td.CuuAddress, out var info))
-                        td.UpdateLiveTelemetry(info);
+                    if (td != null && byCuu.TryGetValue(td.CuuAddress, out var st) && st.IsBusy)
+                        td.TriggerActivity(2.2f);
                 }
 
                 foreach (var dasd in DasdUnits)
                 {
-                    if (dasd != null)
-                        dasd.UpdateLiveTelemetry(byCuu);
+                    if (dasd == null || dasd.BoundVolumes == null) continue;
+                    foreach (var v in dasd.BoundVolumes)
+                    {
+                        if (byCuu.TryGetValue(v.CuuAddress, out var st) && st.IsBusy)
+                        {
+                            dasd.TriggerActivity(1.8f);
+                            break;
+                        }
+                    }
                 }
             }
             catch

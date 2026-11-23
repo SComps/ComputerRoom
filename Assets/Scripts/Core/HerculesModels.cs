@@ -74,4 +74,25 @@ namespace ComputerRoom.Core
         public string Output = "";
         public string ErrorMessage = "";
     }
+
+    [Serializable]
+    public class HerculesSilentDeviceState
+    {
+        public string CuuAddress = "";
+        public string DeviceClass = "";
+        public string DeviceType = "";
+        public string StatusFlags = "";
+        public bool IsOpen;
+        public bool IsBusy;
+    }
+
+    [Serializable]
+    public class HerculesSilentTelemetry
+    {
+        public bool Success;
+        public string PswText = "";
+        public bool IsCpuWait;
+        public ulong PswBits;
+        public List<HerculesSilentDeviceState> Devices = new List<HerculesSilentDeviceState>();
+    }
 }

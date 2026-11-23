@@ -14,7 +14,8 @@ namespace ComputerRoom.Devices
 
         private float _blinkTimer;
         private float _ioActivityRemaining;
-        private int _lastIoDelta;
+        private string _lastPswText = "";
+        private bool _isCpuWait = true;
         private uint _activityMask = 0x555u;
 
         public override string DisplayName => EraProfile != null
@@ -23,16 +24,21 @@ namespace ComputerRoom.Devices
 
         public override string StatusSummary =>
             IsRunning
-                ? $"{(_ioActivityRemaining > 0f ? "ACTIVE" : "WAIT")} • Arch: {ActiveArchMode} • IPL: {DefaultIplAddress}"
+                ? $"{(_ioActivityRemaining > 0f || !_isCpuWait ? "ACTIVE" : "WAIT")} • Arch: {ActiveArchMode}" +
+                  (string.IsNullOrEmpty(_lastPswText) ? "" : $" • PSW: {_lastPswText}")
                 : $"Stopped • Arch: {ActiveArchMode}";
 
-        public void ReportHerculesIoDelta(int totalIoDelta)
+        public void ReportSilentPsw(string pswText, ulong pswBits, bool isCpuWait, bool anyDeviceBusy)
         {
-            _lastIoDelta = totalIoDelta;
-            if (totalIoDelta > 0)
+            bool pswChanged = !string.IsNullOrEmpty(pswText) && pswText != _lastPswText;
+            _lastPswText = pswText ?? "";
+            _isCpuWait = isCpuWait;
+
+            if (pswChanged || !isCpuWait || anyDeviceBusy)
             {
                 _ioActivityRemaining = 2.0f;
-                _activityMask ^= (uint)(totalIoDelta * 2654435761u);
+                _activityMask = (uint)(pswBits ^ (pswBits >> 12) ^ (pswBits >> 24));
+                if (_activityMask == 0) _activityMask = 0x555u;
             }
         }
 

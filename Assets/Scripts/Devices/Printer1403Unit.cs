@@ -45,6 +45,11 @@ namespace ComputerRoom.Devices
             _lastTotalIo = totalIo;
         }
 
+        public void TriggerPrintActivity(float durationSeconds = 2.4f)
+        {
+            _printActivityTimer = Mathf.Max(_printActivityTimer, durationSeconds);
+        }
+
         private void Update()
         {
             if (_printActivityTimer > 0f)

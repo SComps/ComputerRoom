@@ -83,6 +83,11 @@ namespace ComputerRoom.Devices
             _lastTotalIo = totalIo;
         }
 
+        public void TriggerActivity(float durationSeconds = 1.8f)
+        {
+            _activityTimer = Mathf.Max(_activityTimer, durationSeconds);
+        }
+
         public void ApplyModelAppearance(string model)
         {
             if (FrontFacadeRenderer == null && VisualRoot != null)

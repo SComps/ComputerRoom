@@ -16,6 +16,7 @@ namespace ComputerRoom.Core
         Task<HerculesCommandResult> SendCommandAsync(string command, CancellationToken ct = default);
         Task<string> GetSyslogAsync(int maxLines = 80, CancellationToken ct = default);
         Task<HerculesSystemSnapshot> DiscoverConfigurationAsync(CancellationToken ct = default);
+        Task<HerculesSilentTelemetry> GetSilentTelemetryAsync(CancellationToken ct = default);
         Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default);
     }
 
@@ -151,6 +152,59 @@ namespace ComputerRoom.Core
                 snapshot.VersionText = verRes.Output;
 
             return snapshot;
+        }
+
+        public async Task<HerculesSilentTelemetry> GetSilentTelemetryAsync(CancellationToken ct = default)
+        {
+            var telemetry = new HerculesSilentTelemetry();
+            try
+            {
+                var pswHtml = await HttpGetRawAsync("/cgi-bin/registers/psw", ct);
+                var pswMatch = System.Text.RegularExpressions.Regex.Match(
+                    pswHtml, @"PSW=([0-9A-Fa-f]{8})\s+([0-9A-Fa-f]{8})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (pswMatch.Success)
+                {
+                    var w1Hex = pswMatch.Groups[1].Value.ToUpperInvariant();
+                    var w2Hex = pswMatch.Groups[2].Value.ToUpperInvariant();
+                    telemetry.PswText = $"{w1Hex} {w2Hex}";
+                    if (uint.TryParse(w1Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w1) &&
+                        uint.TryParse(w2Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w2))
+                    {
+                        telemetry.PswBits = ((ulong)w1 << 32) | w2;
+                        telemetry.IsCpuWait = (w1 & 0x00020000u) != 0; // IBM S/370 PSW Wait bit (bit 14)
+                    }
+                }
+
+                var devHtml = await HttpGetRawAsync("/cgi-bin/debug/device/list", ct);
+                var rowMatches = System.Text.RegularExpressions.Regex.Matches(
+                    devHtml,
+                    @"<tr><td>([0-9A-Fa-f]{3,4})</td><td>.*?</td><td>([^<]*)</td><td>([^<]*)</td><td>([^<]*)</td></tr>",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+                foreach (System.Text.RegularExpressions.Match m in rowMatches)
+                {
+                    var flags = m.Groups[4].Value.Trim();
+                    telemetry.Devices.Add(new HerculesSilentDeviceState
+                    {
+                        CuuAddress = m.Groups[1].Value.ToUpperInvariant().PadLeft(4, '0'),
+                        DeviceClass = m.Groups[2].Value.Trim().ToUpperInvariant(),
+                        DeviceType = m.Groups[3].Value.Trim().ToUpperInvariant(),
+                        StatusFlags = flags,
+                        IsOpen = flags.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0,
+                        IsBusy = flags.IndexOf("busy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 flags.IndexOf("pending", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 flags.IndexOf("active", StringComparison.OrdinalIgnoreCase) >= 0
+                    });
+                }
+
+                telemetry.Success = true;
+            }
+            catch
+            {
+                telemetry.Success = false;
+            }
+
+            return telemetry;
         }
 
         public async Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default)
@@ -370,6 +424,9 @@ namespace ComputerRoom.Core
             _snapshot.TimestampUtc = DateTime.UtcNow.ToString("O");
             return Task.FromResult(_snapshot);
         }
+
+        public Task<HerculesSilentTelemetry> GetSilentTelemetryAsync(CancellationToken ct = default) =>
+            Task.FromResult(new HerculesSilentTelemetry { Success = true, PswText = "070E0000 00000000", IsCpuWait = true });
 
         public Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default)
         {
