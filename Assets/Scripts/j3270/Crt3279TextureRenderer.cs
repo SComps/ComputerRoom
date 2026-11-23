@@ -213,6 +213,16 @@ namespace j3270
             }
         }
 
+        /// <summary>
+        /// Returns the 5x7 column-major glyph bitmap (LSB = top row) for a printable ASCII char, or null.
+        /// Shared with other in-world text (e.g. Dymo cabinet labels) so everything uses one font.
+        /// </summary>
+        public static byte[] GetGlyphColumns(char ch)
+        {
+            int idx = ch - 32;
+            return idx >= 0 && idx < Font5x7.Length ? Font5x7[idx] : null;
+        }
+
         // Compact 5x7 ASCII bitmap font (chars 32..126, column-major LSB=top)
         private static readonly byte[][] Font5x7 =
         {

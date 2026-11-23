@@ -36,13 +36,10 @@ namespace ComputerRoom.Devices
         private bool _cachedHighlightColor;
 
         // Dymo embossed plastic labeler tape on the front bezel
-        private GameObject _dymoRoot;
-        private TextMesh _dymoText;
-        private Renderer _dymoTapeRenderer;
+        private DymoLabel _dymoLabel;
 
         protected virtual bool ShowDymoLabel => true;
         protected virtual Vector3 DymoLabelLocalPosition => new Vector3(0f, 1.25f, 0.46f);
-        protected virtual float DymoLabelWidth => 0.28f;
         protected virtual Color DymoTapeColor => new Color(0.07f, 0.07f, 0.08f, 1f);
         protected virtual string DymoLabelText =>
             string.IsNullOrWhiteSpace(CuuAddress)
@@ -70,76 +67,23 @@ namespace ComputerRoom.Devices
             if (!ShowDymoLabel)
                 return;
 
-            EnsureDymoLabel();
-            if (_dymoRoot == null || _dymoText == null)
-                return;
-
-            string text = DymoLabelText;
-            _dymoText.text = text;
-
-            // Size tape cleanly to fit embossed label text
-            float width = Mathf.Max(DymoLabelWidth, text.Length * 0.0175f + 0.045f);
-            float parentScaleY = _dymoRoot.transform.parent != null ? Mathf.Max(0.25f, _dymoRoot.transform.parent.localScale.y) : 1f;
-            _dymoRoot.transform.localPosition = DymoLabelLocalPosition;
-            _dymoRoot.transform.localScale = new Vector3(1f, 1f / parentScaleY, 1f);
-
-            var tape = _dymoRoot.transform.Find("DymoTapeStrip");
-            if (tape != null)
-                tape.localScale = new Vector3(width, 0.042f, 0.006f);
-
-            if (_dymoTapeRenderer != null && _dymoTapeRenderer.material != null)
+            if (_dymoLabel == null)
             {
-                var mat = _dymoTapeRenderer.material;
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", DymoTapeColor);
-                else if (mat.HasProperty("_Color")) mat.SetColor("_Color", DymoTapeColor);
-            }
-        }
-
-        private void EnsureDymoLabel()
-        {
-            if (_dymoRoot != null)
-                return;
-
-            Transform parent = VisualRoot != null ? VisualRoot : transform;
-            _dymoRoot = new GameObject("DymoDeviceLabel");
-            _dymoRoot.transform.SetParent(parent, false);
-            _dymoRoot.transform.localPosition = DymoLabelLocalPosition;
-            _dymoRoot.transform.localRotation = Quaternion.identity;
-
-            // Glossy Dymo embossed vinyl tape backing
-            var tapeGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tapeGo.name = "DymoTapeStrip";
-            tapeGo.transform.SetParent(_dymoRoot.transform, false);
-            tapeGo.transform.localPosition = Vector3.zero;
-            tapeGo.transform.localScale = new Vector3(DymoLabelWidth, 0.042f, 0.006f);
-            var col = tapeGo.GetComponent<Collider>();
-            if (col != null) Destroy(col);
-
-            _dymoTapeRenderer = tapeGo.GetComponent<Renderer>();
-            if (_dymoTapeRenderer != null)
-            {
-                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                var mat = new Material(shader);
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", DymoTapeColor);
-                else if (mat.HasProperty("_Color")) mat.SetColor("_Color", DymoTapeColor);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.65f);
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.05f);
-                _dymoTapeRenderer.material = mat;
+                Transform parent = VisualRoot != null ? VisualRoot : transform;
+                _dymoLabel = DymoLabel.Create(parent, "DymoDeviceLabel");
             }
 
-            // Embossed white Dymo lettering facing +Z (outward toward operator)
-            var textGo = new GameObject("DymoEmbossedText");
-            textGo.transform.SetParent(_dymoRoot.transform, false);
-            textGo.transform.localPosition = new Vector3(0f, 0f, 0.0045f);
-            textGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            // Counter any non-uniform VisualRoot scaling (e.g. taller 3380/3390 DASD cabinets)
+            var t = _dymoLabel.transform;
+            Vector3 ps = t.parent != null ? t.parent.localScale : Vector3.one;
+            t.localPosition = DymoLabelLocalPosition;
+            t.localRotation = Quaternion.identity;
+            t.localScale = new Vector3(
+                1f / Mathf.Max(0.01f, ps.x),
+                1f / Mathf.Max(0.01f, ps.y),
+                1f / Mathf.Max(0.01f, ps.z));
 
-            _dymoText = textGo.AddComponent<TextMesh>();
-            _dymoText.anchor = TextAnchor.MiddleCenter;
-            _dymoText.alignment = TextAlignment.Center;
-            _dymoText.fontSize = 64;
-            _dymoText.characterSize = 0.0042f;
-            _dymoText.fontStyle = FontStyle.Bold;
-            _dymoText.color = new Color(0.96f, 0.96f, 0.94f, 1f);
+            _dymoLabel.SetLabel(DymoLabelText, DymoTapeColor);
         }
 
         public virtual void OnInteract()
