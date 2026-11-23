@@ -73,6 +73,9 @@ namespace ComputerRoom.Editor
             var mat2540Front = CreateLitMaterial($"{MaterialsDir}/Ibm2540Front.mat", Color.white, $"{TexturesDir}/ibm2540_card_front.jpg", Vector2.one, 0.16f, 0.45f, true, 0.08f);
             var mat1403Front = CreateLitMaterial($"{MaterialsDir}/Ibm1403Front.mat", Color.white, $"{TexturesDir}/ibm1403_printer_front.jpg", Vector2.one, 0.18f, 0.48f, true, 0.10f);
             var mat3350Front = CreateLitMaterial($"{MaterialsDir}/Ibm3350DasdFront.mat", Color.white, $"{TexturesDir}/ibm3350_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
+            var mat3380Front = CreateLitMaterial($"{MaterialsDir}/Ibm3380DasdFront.mat", Color.white, $"{TexturesDir}/ibm3380_dasd_front.png", Vector2.one, 0.16f, 0.46f, true, 0.14f);
+            var mat3390Front = CreateLitMaterial($"{MaterialsDir}/Ibm3390DasdFront.mat", Color.white, $"{TexturesDir}/ibm3390_dasd_front.png", Vector2.one, 0.18f, 0.48f, true, 0.14f);
+            var mat2314Front = CreateLitMaterial($"{MaterialsDir}/Ibm2314DasdFront.mat", Color.white, $"{TexturesDir}/ibm2314_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
             var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", new Color(0.86f, 0.94f, 0.84f), null, Vector2.one, 0f, 0.15f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
@@ -84,7 +87,7 @@ namespace ComputerRoom.Editor
             var tapePrefab = BuildTapeDrivePrefab(matIbmBlue, matCharcoal, matAluminum, mat3420Front, matReel, matLed);
             var cardPrefab = BuildCardUnitPrefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat2540Front, matLed);
             var printerPrefab = BuildPrinter1403Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat1403Front, matGreenbar, matLed);
-            var dasdPrefab = BuildDasd3350Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat3350Front, matLed);
+            var dasdPrefab = BuildDasd3350Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat3350Front, mat3380Front, mat3390Front, mat2314Front, matLed);
             var termPrefab = BuildTerminal3279Prefab(matDesk, matOffWhite, matCharcoal, mat3279Screen, matLed);
             AssetDatabase.SaveAssets();
 
@@ -174,10 +177,11 @@ namespace ComputerRoom.Editor
             var dasdParent = new GameObject("IBM_DASD_StorageWing");
             deviceMgr.DasdBankParent = dasdParent.transform;
             string[] defaultDasdCuus = { "0150", "0152", "0180", "0190", "0220", "0250" };
+            string[] defaultDasdModels = { "3350", "3350", "3380", "3390", "2314", "3350" };
             for (int i = 0; i < defaultDasdCuus.Length; i++)
             {
                 var dGo = (GameObject)PrefabUtility.InstantiatePrefab(dasdPrefab, scene);
-                dGo.name = $"IBM_DASD_Cabinet_{i + 1:00}";
+                dGo.name = $"IBM_{defaultDasdModels[i]}_DASD_{defaultDasdCuus[i]}";
                 dGo.transform.SetParent(dasdParent.transform, false);
                 float x = -5.5f + i * 1.45f;
                 dGo.transform.position = new Vector3(x, 0f, 6.4f);
@@ -185,7 +189,8 @@ namespace ComputerRoom.Editor
                 var dUnit = dGo.GetComponent<DasdUnit>();
                 dUnit.UnitId = $"DASD-{i + 1:00}";
                 dUnit.CuuAddress = defaultDasdCuus[i];
-                dUnit.DeviceModel = "3350";
+                dUnit.DeviceModel = defaultDasdModels[i];
+                dUnit.ApplyModelAppearance(defaultDasdModels[i]);
                 deviceMgr.DasdUnits.Add(dUnit);
             }
 
@@ -528,7 +533,7 @@ namespace ComputerRoom.Editor
 
         private static GameObject BuildDasd3350Prefab(
             Material matBlue, Material matOffWhite, Material matCharcoal,
-            Material matAluminum, Material matFront, Material matLed)
+            Material matAluminum, Material mat3350, Material mat3380, Material mat3390, Material mat2314, Material matLed)
         {
             var root = new GameObject("IBM_3350_DASD");
             var unit = root.AddComponent<DasdUnit>();
@@ -536,6 +541,10 @@ namespace ComputerRoom.Editor
             unit.UnitDisplayName = "IBM 3350 Direct Access Storage";
             unit.CuuAddress = "0150";
             unit.DeviceModel = "3350";
+            unit.Mat3350 = mat3350;
+            unit.Mat3380 = mat3380;
+            unit.Mat3390 = mat3390;
+            unit.Mat2314 = mat2314;
 
             var vis = new GameObject("VisualRoot");
             vis.transform.SetParent(root.transform, false);
@@ -546,7 +555,8 @@ namespace ComputerRoom.Editor
             CreateBox("SideTrimLeft", vis.transform, new Vector3(-0.64f, 0.72f, 0f), new Vector3(0.03f, 1.20f, 0.88f), matBlue, false);
             CreateBox("SideTrimRight", vis.transform, new Vector3(0.64f, 0.72f, 0f), new Vector3(0.03f, 1.20f, 0.88f), matBlue, false);
             CreateBox("TopTrim", vis.transform, new Vector3(0f, 1.34f, 0f), new Vector3(1.28f, 0.04f, 0.92f), matAluminum);
-            CreateBox("FrontFacade", vis.transform, new Vector3(0f, 0.72f, 0.456f), new Vector3(1.20f, 1.16f, 0.015f), matFront, false);
+            var facade = CreateBox("FrontFacade", vis.transform, new Vector3(0f, 0.72f, 0.456f), new Vector3(1.20f, 1.16f, 0.015f), mat3350, false);
+            unit.FrontFacadeRenderer = facade.GetComponent<Renderer>();
 
             var ledObj = CreateBox("ActivityLed", vis.transform, new Vector3(-0.46f, 1.24f, 0.468f), new Vector3(0.10f, 0.035f, 0.015f), matLed, false);
             unit.ActivityLedRenderer = ledObj.GetComponent<Renderer>();

@@ -12,6 +12,11 @@ namespace ComputerRoom.Devices
     {
         [Header("IBM DASD Visuals")]
         public Renderer ActivityLedRenderer;
+        public Renderer FrontFacadeRenderer;
+        public Material Mat3350;
+        public Material Mat3380;
+        public Material Mat3390;
+        public Material Mat2314;
         public List<HerculesDeviceInfo> BoundVolumes = new List<HerculesDeviceInfo>();
 
         private float _ledTimer;
@@ -49,7 +54,43 @@ namespace ComputerRoom.Devices
             if (BoundVolumes.Count > 0)
             {
                 BindHerculesDevice(BoundVolumes[0]);
+                ApplyModelAppearance(BoundVolumes[0].DeviceType);
             }
+        }
+
+        public void ApplyModelAppearance(string model)
+        {
+            if (FrontFacadeRenderer == null && VisualRoot != null)
+            {
+                var f = VisualRoot.Find("FrontFacade");
+                if (f != null) FrontFacadeRenderer = f.GetComponent<Renderer>();
+            }
+
+            string m = (model ?? "3350").ToUpperInvariant();
+            Material targetMat = Mat3350;
+            float heightScale = 1.0f;
+
+            if (m.StartsWith("3380"))
+            {
+                targetMat = Mat3380 != null ? Mat3380 : Mat3350;
+                heightScale = 1.28f;
+            }
+            else if (m.StartsWith("3390") || m.StartsWith("9345"))
+            {
+                targetMat = Mat3390 != null ? Mat3390 : Mat3350;
+                heightScale = 1.32f;
+            }
+            else if (m.StartsWith("2314") || m.StartsWith("2311"))
+            {
+                targetMat = Mat2314 != null ? Mat2314 : Mat3350;
+                heightScale = 0.84f;
+            }
+
+            if (FrontFacadeRenderer != null && targetMat != null)
+                FrontFacadeRenderer.sharedMaterial = targetMat;
+
+            if (VisualRoot != null)
+                VisualRoot.localScale = new Vector3(1f, heightScale, 1f);
         }
 
         private void Update()

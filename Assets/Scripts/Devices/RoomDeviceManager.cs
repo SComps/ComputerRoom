@@ -187,9 +187,36 @@ namespace ComputerRoom.Devices
             if (Config.AutoConnectJ3270OnStart && snapshot.Connected && !snapshot.IsSimulated)
                 _ = AutoConnectTerminalsAsync();
 
-            // Bind DASD Volumes (2 volumes per dual-spindle cabinet) & dynamically enlarge room if needed
+            // Group DASD volumes by DeviceType (3350, 3380, 3390, 2314, etc.) so each model gets its own authentic cabinet!
             var dasdVolumes = snapshot.GetByCategory(HerculesDeviceCategory.Dasd);
-            int neededCabinets = Mathf.CeilToInt(dasdVolumes.Count / 2f);
+            var cabinetGroups = new List<List<HerculesDeviceInfo>>();
+            var byModel = new Dictionary<string, List<HerculesDeviceInfo>>();
+            var modelOrder = new List<string>();
+            foreach (var v in dasdVolumes)
+            {
+                var key = string.IsNullOrEmpty(v.DeviceType) ? "3350" : v.DeviceType.ToUpperInvariant();
+                if (!byModel.TryGetValue(key, out var list))
+                {
+                    list = new List<HerculesDeviceInfo>();
+                    byModel[key] = list;
+                    modelOrder.Add(key);
+                }
+                list.Add(v);
+            }
+
+            foreach (var modelKey in modelOrder)
+            {
+                var vols = byModel[modelKey];
+                for (int j = 0; j < vols.Count; j += 2)
+                {
+                    var pair = new List<HerculesDeviceInfo> { vols[j] };
+                    if (j + 1 < vols.Count)
+                        pair.Add(vols[j + 1]);
+                    cabinetGroups.Add(pair);
+                }
+            }
+
+            int neededCabinets = cabinetGroups.Count;
 
             while (DasdUnits.Count < neededCabinets && DasdCabinetPrefab != null)
             {
@@ -226,14 +253,10 @@ namespace ComputerRoom.Devices
                 var unit = DasdUnits[i];
                 if (unit == null) continue;
 
-                int volStart = i * 2;
-                if (volStart < dasdVolumes.Count)
+                if (i < cabinetGroups.Count)
                 {
                     unit.gameObject.SetActive(true);
-                    var pair = new List<HerculesDeviceInfo> { dasdVolumes[volStart] };
-                    if (volStart + 1 < dasdVolumes.Count)
-                        pair.Add(dasdVolumes[volStart + 1]);
-                    unit.BindVolumes(pair);
+                    unit.BindVolumes(cabinetGroups[i]);
                 }
                 else
                 {
