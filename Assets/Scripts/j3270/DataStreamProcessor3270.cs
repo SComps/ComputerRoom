@@ -51,11 +51,24 @@ namespace j3270
                     _screen.KeyboardLocked = false;
                     break;
 
+                case DS3270Constants.CMD_RB:
+                case DS3270Constants.SNA_CMD_RB:
+                    {
+                        byte aid = _screen.LastAid != 0 ? _screen.LastAid : DS3270Constants.AID_NO;
+                        _screen.LastAid = DS3270Constants.AID_NO;
+                        _sendOutbound?.Invoke(_screen.BuildReadBuffer(aid));
+                    }
+                    break;
+
                 case DS3270Constants.CMD_RM:
                 case DS3270Constants.SNA_CMD_RM:
                 case DS3270Constants.CMD_RMA:
                 case DS3270Constants.SNA_CMD_RMA:
-                    _sendOutbound?.Invoke(_screen.BuildReadModified(DS3270Constants.AID_NO));
+                    {
+                        byte aid = _screen.LastAid != 0 ? _screen.LastAid : DS3270Constants.AID_NO;
+                        _screen.LastAid = DS3270Constants.AID_NO;
+                        _sendOutbound?.Invoke(_screen.BuildReadModified(aid));
+                    }
                     break;
 
                 case DS3270Constants.CMD_WSF:

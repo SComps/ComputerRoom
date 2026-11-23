@@ -30,6 +30,7 @@ namespace j3270
         public int CursorPos { get; set; }
         public int BufferPos { get; set; }
         public bool KeyboardLocked { get; set; }
+        public byte LastAid { get; set; } = DS3270Constants.AID_NO;
         public int Version { get; private set; }
 
         private readonly Cell3270[] _cells;
@@ -289,6 +290,36 @@ namespace j3270
                     {
                         if (_cells[i].EbcdicChar != 0x00)
                             outBytes.Add(_cells[i].EbcdicChar);
+                    }
+                }
+
+                return outBytes.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Builds a standard 3270 Read Buffer (CMD_RB / SNA_CMD_RB) inbound stream:
+        /// AID + 2-byte Cursor Address + full screen buffer (0x1D + FA for field starts, EBCDIC byte for data).
+        /// </summary>
+        public byte[] BuildReadBuffer(byte aid)
+        {
+            lock (_sync)
+            {
+                var outBytes = new List<byte>(_cells.Length + 64) { aid };
+                DS3270Constants.EncodeBufferAddress12(CursorPos, out byte c1, out byte c2);
+                outBytes.Add(c1);
+                outBytes.Add(c2);
+
+                for (int i = 0; i < _cells.Length; i++)
+                {
+                    if (_cells[i].IsFieldStart)
+                    {
+                        outBytes.Add(DS3270Constants.ORDER_SF);
+                        outBytes.Add(_cells[i].FieldAttribute);
+                    }
+                    else
+                    {
+                        outBytes.Add(_cells[i].EbcdicChar);
                     }
                 }
 

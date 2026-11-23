@@ -96,6 +96,7 @@ namespace j3270
         public void SendAid(byte aid)
         {
             if (!IsConnected) return;
+            Screen.LastAid = aid;
             Screen.KeyboardLocked = true;
             Screen.Touch();
             var payload = Screen.BuildReadModified(aid);
