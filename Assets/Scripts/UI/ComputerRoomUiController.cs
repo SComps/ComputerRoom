@@ -769,7 +769,7 @@ namespace ComputerRoom.UI
                         term.BuiltInSession.SendPf(pf);
                 }
                 GUILayout.EndHorizontal();
-                GUILayout.Label("j3270 live session (mirrored onto this 3D 3279 monitor) — Type directly, Tab/Arrows/Backspace, Enter, or F1-F12.");
+                GUILayout.Label("j3270 live session (mirrored onto this 3D 3279 monitor) — Type directly, Tab/Arrows/Backspace, Enter or Right Ctrl, or F1-F12.");
             }
             else
             {
@@ -802,6 +802,7 @@ namespace ComputerRoom.UI
             {
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter:
+                case KeyCode.RightControl:
                     session.SendEnter();
                     e.Use();
                     return;

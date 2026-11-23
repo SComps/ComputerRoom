@@ -77,7 +77,7 @@ Aim the small center-screen reticle at any cabinet or workstation within reach (
 ### IBM 3279 Color Display Terminals (`0400`+) — Built-in `j3270`
 - **Live on Startup**: When connected to Hercules, each 3279 workstation automatically starts its built-in `j3270` session (connecting to Hercules' IP and auto-discovered `cnslport` / device port, e.g., `10.10.10.101:3270`) and displays the live 24×80 7-color MVS/CE screen directly on the 3D CRT monitors as soon as you enter the room.
 - **Instant Terminal Interaction**: Press **`E`** / **Left-Click** / Xbox **`A`** on any 3279 workstation to open directly into the live `j3270` terminal window (auto-connecting immediately if not already connected).
-- **Keyboard & 3270 AID Keys**: Type directly on your keyboard (`Tab`, `Backspace`, Arrow Keys, `Enter`, `F1`–`F12`) or click the on-screen **`Enter`**, **`Clear`**, **`Tab`**, **`PA1`**, **`PA2`**, and **`PF1`–`PF12`** buttons. *(Ported from `j3270` / `lib3270j` under the Unlicense.)*
+- **Keyboard & 3270 AID Keys**: Type directly on your keyboard (`Tab`, `Backspace`, Arrow Keys, `Enter` or `Right Ctrl` for 3270 ENTER, `F1`–`F12`) or click the on-screen **`Enter`**, **`Clear`**, **`Tab`**, **`PA1`**, **`PA2`**, and **`PF1`–`PF12`** buttons. *(Ported from `j3270` / `lib3270j` under the Unlicense.)*
 
 ---
 
