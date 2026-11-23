@@ -3,8 +3,8 @@ using UnityEngine;
 namespace ComputerRoom.Devices
 {
     /// <summary>
-    /// A white computer-room cat with a black patch over its right eye & right ear
-    /// and a black tail with a white tip. Occasionally wanders through the raised-floor
+    /// Patch — the computer room's resident white cat with a black patch over her/his right eye
+    /// & right ear and a black tail with a white tip. Occasionally wanders through the raised-floor
     /// aisles, pauses briefly to stare at nothing in particular, and ignores everyone.
     /// </summary>
     public class ComputerRoomCat : MonoBehaviour

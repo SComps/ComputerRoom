@@ -56,7 +56,7 @@ namespace ComputerRoom.Devices
         {
             if (FindFirstObjectByType<ComputerRoomCat>() == null)
             {
-                var catGo = new GameObject("ComputerRoomCat");
+                var catGo = new GameObject("Patch");
                 catGo.AddComponent<ComputerRoomCat>();
             }
 
