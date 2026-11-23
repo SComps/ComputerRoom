@@ -1,0 +1,157 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+namespace ComputerRoom.Editor
+{
+    /// <summary>
+    /// Automatically copies the bundled MVS 3.8j TK5 installation (mvs-tk5/) and USER_GUIDE.md
+    /// into the build output directory so standalone builds are a complete, ready-to-run package.
+    /// Uses incremental copy (skips unchanged files by size & timestamp) for fast rebuilds.
+    /// </summary>
+    public class Tk5BuildPostProcessor : IPostprocessBuildWithReport
+    {
+        private const string PrefKey = "ComputerRoom_IncludeBundledTk5InBuilds";
+        private const string MenuPath = "Tools/Computer Room/Include Bundled MVS TK5 in Builds";
+
+        public int callbackOrder => 100;
+
+        public static bool IncludeTk5InBuilds
+        {
+            get => EditorPrefs.GetBool(PrefKey, true);
+            set => EditorPrefs.SetBool(PrefKey, value);
+        }
+
+        [MenuItem(MenuPath, false, 40)]
+        private static void ToggleIncludeTk5InBuilds()
+        {
+            IncludeTk5InBuilds = !IncludeTk5InBuilds;
+            Debug.Log($"[Tk5BuildPostProcessor] Include Bundled MVS TK5 in Builds = {IncludeTk5InBuilds}");
+        }
+
+        [MenuItem(MenuPath, true)]
+        private static bool ToggleIncludeTk5InBuildsValidate()
+        {
+            Menu.SetChecked(MenuPath, IncludeTk5InBuilds);
+            return true;
+        }
+
+        public void OnPostprocessBuild(BuildReport report)
+        {
+            if (report.summary.result != BuildResult.Succeeded)
+                return;
+
+            string projectRoot = Directory.GetParent(Application.dataPath)?.FullName;
+            if (string.IsNullOrEmpty(projectRoot))
+                return;
+
+            string buildDir = Path.GetDirectoryName(report.summary.outputPath);
+            if (string.IsNullOrEmpty(buildDir))
+                return;
+
+            // Always include USER_GUIDE.md alongside the executable
+            string userGuideSrc = Path.Combine(projectRoot, "USER_GUIDE.md");
+            if (File.Exists(userGuideSrc))
+            {
+                try
+                {
+                    File.Copy(userGuideSrc, Path.Combine(buildDir, "USER_GUIDE.md"), overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Tk5BuildPostProcessor] Could not copy USER_GUIDE.md: {ex.Message}");
+                }
+            }
+
+            if (!IncludeTk5InBuilds)
+            {
+                Debug.Log("[Tk5BuildPostProcessor] Skipping mvs-tk5 copy (disabled via Tools -> Computer Room menu).");
+                return;
+            }
+
+            string tk5Src = Path.Combine(projectRoot, "mvs-tk5");
+            if (!Directory.Exists(tk5Src))
+            {
+                Debug.LogWarning($"[Tk5BuildPostProcessor] Bundled mvs-tk5 folder not found at '{tk5Src}'. Skipping.");
+                return;
+            }
+
+            string tk5Dst = Path.Combine(buildDir, "mvs-tk5");
+            Debug.Log($"[Tk5BuildPostProcessor] Packaging bundled MVS TK5 into '{tk5Dst}'...");
+
+            int copied = 0;
+            int skippedUnchanged = 0;
+            int skippedLocked = 0;
+
+            CopyDirectoryIncremental(tk5Src, tk5Dst, ref copied, ref skippedUnchanged, ref skippedLocked);
+
+            Debug.Log(
+                $"[Tk5BuildPostProcessor] Complete! Copied {copied} file(s), " +
+                $"kept {skippedUnchanged} unchanged file(s)" +
+                (skippedLocked > 0 ? $", skipped {skippedLocked} locked/in-use file(s)." : "."));
+        }
+
+        private static void CopyDirectoryIncremental(
+            string sourceDir,
+            string destDir,
+            ref int copied,
+            ref int skippedUnchanged,
+            ref int skippedLocked)
+        {
+            Directory.CreateDirectory(destDir);
+
+            foreach (var filePath in Directory.GetFiles(sourceDir))
+            {
+                string fileName = Path.GetFileName(filePath);
+                string destFile = Path.Combine(destDir, fileName);
+
+                try
+                {
+                    var srcInfo = new FileInfo(filePath);
+                    if (File.Exists(destFile))
+                    {
+                        var dstInfo = new FileInfo(destFile);
+                        if (dstInfo.Length == srcInfo.Length &&
+                            Math.Abs((dstInfo.LastWriteTimeUtc - srcInfo.LastWriteTimeUtc).TotalSeconds) < 2.0)
+                        {
+                            skippedUnchanged++;
+                            continue;
+                        }
+                    }
+
+                    // Use FileShare.ReadWrite so even if Hercules has a file open for reading, we can still copy it cleanly.
+                    using (var inStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (var outStream = new FileStream(destFile, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        inStream.CopyTo(outStream);
+                    }
+                    File.SetLastWriteTimeUtc(destFile, srcInfo.LastWriteTimeUtc);
+                    copied++;
+                }
+                catch (IOException ex)
+                {
+                    skippedLocked++;
+                    Debug.LogWarning($"[Tk5BuildPostProcessor] Skipped in-use file '{filePath}': {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Tk5BuildPostProcessor] Failed to copy '{filePath}': {ex.Message}");
+                }
+            }
+
+            foreach (var subDir in Directory.GetDirectories(sourceDir))
+            {
+                string subName = Path.GetFileName(subDir);
+                CopyDirectoryIncremental(
+                    subDir,
+                    Path.Combine(destDir, subName),
+                    ref copied,
+                    ref skippedUnchanged,
+                    ref skippedLocked);
+            }
+        }
+    }
+}
