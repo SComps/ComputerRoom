@@ -36,6 +36,7 @@ namespace ComputerRoom.Devices
         private float _cursorBlinkTimer;
         private bool _cursorVisible = true;
         private int _lastRenderedVersion = -1;
+        private bool _isConnecting;
 
         public string ResolvedHerculesHost =>
             RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.Config != null
@@ -97,42 +98,62 @@ namespace ComputerRoom.Devices
 
         public async Task<string> ConnectBuiltInJ3270Async()
         {
-            SetMirroring(false);
-            EnsureScreenRenderer();
+            if (_isConnecting)
+                return "Connection already in progress...";
 
-            if (_crtRenderer == null)
-                _crtRenderer = new Crt3279TextureRenderer();
-            if (BuiltInSession == null)
-                BuiltInSession = new J3270Session(24, 80);
-
-            string host = ResolvedHerculesHost;
-            int port = ResolvedHerculesPort;
-            string luName = !string.IsNullOrWhiteSpace(LuName)
-                ? LuName.Trim()
-                : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : "");
-
-            bool ok = await BuiltInSession.ConnectAsync(host, port, luName);
-            _lastRenderedVersion = -1;
-            if (ok)
+            _isConnecting = true;
+            try
             {
-                _crtRenderer.Render(BuiltInSession, true);
-                ApplyLiveTexture(_crtRenderer.Texture);
+                SetMirroring(false);
+                EnsureScreenRenderer();
 
-                // For MVS 3270 Master Console (e.g. 0010), vary it online as an MVS console via 0009 syscons
-                // and issue /d t so MVS immediately paints the live Master Console screen.
-                if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
+                if (_crtRenderer == null)
+                    _crtRenderer = new Crt3279TextureRenderer();
+                if (BuiltInSession == null)
+                    BuiltInSession = new J3270Session(24, 80);
+
+                // If already connected, disconnect and wait briefly so Hercules releases the LU (e.g. 0010 CONSOLE)
+                if (BuiltInSession.IsConnected)
                 {
-                    await Task.Delay(500);
-                    string shortCuu = CuuAddress.Length == 4 && CuuAddress.StartsWith("0") ? CuuAddress.Substring(1) : CuuAddress;
-                    await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
-                    await Task.Delay(400);
-                    await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                    BuiltInSession.Disconnect();
+                    await Task.Delay(450);
                 }
 
-                return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");
-            }
+                string host = ResolvedHerculesHost;
+                int port = ResolvedHerculesPort;
+                string luName = IsMvsConsole
+                    ? (string.IsNullOrWhiteSpace(LuName) ? "CONSOLE" : LuName.Trim())
+                    : (!string.IsNullOrWhiteSpace(LuName)
+                        ? LuName.Trim()
+                        : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : ""));
 
-            return BuiltInSession.StatusMessage;
+                bool ok = await BuiltInSession.ConnectAsync(host, port, luName);
+                _lastRenderedVersion = -1;
+                if (ok)
+                {
+                    _crtRenderer.Render(BuiltInSession, true);
+                    ApplyLiveTexture(_crtRenderer.Texture);
+
+                    // For MVS 3270 Master Console (e.g. 0010), vary it online as an MVS console via 0009 syscons
+                    // and issue /d t so MVS immediately paints the live Master Console screen.
+                    if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
+                    {
+                        await Task.Delay(500);
+                        string shortCuu = CuuAddress.Length == 4 && CuuAddress.StartsWith("0") ? CuuAddress.Substring(1) : CuuAddress;
+                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+                        await Task.Delay(400);
+                        await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                    }
+
+                    return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");
+                }
+
+                return BuiltInSession.StatusMessage;
+            }
+            finally
+            {
+                _isConnecting = false;
+            }
         }
 
         public void DisconnectBuiltInJ3270()
