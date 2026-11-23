@@ -20,6 +20,7 @@ namespace j3270
         public ScreenBuffer3270 Screen { get; }
         public bool IsConnected { get; private set; }
         public bool IsTn3270E { get; private set; }
+        public bool HasReceivedFirst3270Record { get; private set; }
         public string ConnectedHost { get; private set; } = "";
         public int ConnectedPort { get; private set; }
         public string RequestedLuName { get; private set; } = "";
@@ -64,6 +65,7 @@ namespace j3270
                 _stream = _tcp.GetStream();
                 IsConnected = true;
                 IsTn3270E = false;
+                HasReceivedFirst3270Record = false;
                 _state = TelnetState.Data;
                 _recordBuf.Clear();
                 _sbBuf.Clear();
@@ -337,6 +339,7 @@ namespace j3270
 
             var record = _recordBuf.ToArray();
             _recordBuf.Clear();
+            HasReceivedFirst3270Record = true;
 
             if (IsTn3270E && record.Length >= DS3270Constants.TN3270E_HEADER_SIZE)
             {
