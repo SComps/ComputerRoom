@@ -55,6 +55,8 @@ namespace ComputerRoom.Devices
         private Vector3 _targetPos;
         private float _walkPhase;
         private float _walkSpeed = 0.85f;
+        private float _wanderSeed;
+        private float _currentTurnYawRate;
         private float _startledSprintTimer;
         private bool _isStartledJump;
         private NapSpot _activeNapSpot;
@@ -87,10 +89,15 @@ namespace ComputerRoom.Devices
             SetVisible(true);
 
             // Patch is always physically in the room—start strolling right away
+            _wanderSeed = Random.Range(1f, 999f);
             _currentNodeIdx = Random.Range(0, AisleLoop.Length);
             _loopDirection = Random.value > 0.5f ? 1 : -1;
             transform.position = AisleLoop[_currentNodeIdx];
             AdvanceToNextLoopNode();
+            Vector3 initDir = _targetPos - transform.position;
+            initDir.y = 0f;
+            if (initDir.sqrMagnitude > 0.001f)
+                transform.rotation = Quaternion.LookRotation(initDir.normalized, Vector3.up);
             _nodesUntilNapEligible = Random.Range(2, 5);
             _state = CatState.Strolling;
         }
@@ -126,7 +133,9 @@ namespace ComputerRoom.Devices
         private void AdvanceToNextLoopNode()
         {
             _currentNodeIdx = (_currentNodeIdx + _loopDirection + AisleLoop.Length) % AisleLoop.Length;
-            _targetPos = AisleLoop[_currentNodeIdx];
+            // Add subtle random lateral offset so Patch doesn't follow an identical rigid track
+            Vector2 jitter = Random.insideUnitCircle * 0.45f;
+            _targetPos = AisleLoop[_currentNodeIdx] + new Vector3(jitter.x, 0f, jitter.y);
         }
 
         private void UpdateStrolling()
@@ -139,9 +148,13 @@ namespace ComputerRoom.Devices
                 _startledSprintTimer -= Time.deltaTime;
 
             bool sprinting = _startledSprintTimer > 0f;
-            float speed = sprinting ? 2.65f : _walkSpeed;
+            // Natural pace variation (slight unhurried ebb and flow while strolling)
+            float paceMod = sprinting ? 1f : Mathf.Lerp(0.82f, 1.15f, Mathf.PerlinNoise(Time.time * 0.28f, _wanderSeed + 17f));
+            float speed = (sprinting ? 2.65f : _walkSpeed) * paceMod;
 
-            if (dist < 0.28f)
+            // Begin curving smoothly into the next waypoint early instead of waiting for a sharp 90° corner
+            float arrivalRadius = sprinting ? 0.55f : 0.95f;
+            if (dist < arrivalRadius)
             {
                 if (_nodesUntilNapEligible > 0)
                     _nodesUntilNapEligible--;
@@ -155,7 +168,7 @@ namespace ComputerRoom.Devices
                 }
 
                 // Occasionally pause briefly (like a cat judging a warm floor tile)
-                if (!sprinting && Random.value < 0.40f)
+                if (!sprinting && Random.value < 0.32f)
                 {
                     _state = CatState.Pausing;
                     _stateTimer = Random.Range(2.2f, 5.0f);
@@ -171,40 +184,57 @@ namespace ComputerRoom.Devices
             }
 
             Vector3 desiredDir = toTarget / dist;
+
+            // Gentle Perlin-noise meander so straightaways have a soft organic feline weave
+            if (!sprinting && dist > 1.2f)
+            {
+                float weaveAngle = (Mathf.PerlinNoise(Time.time * 0.42f, _wanderSeed) - 0.5f) * 32f;
+                desiredDir = Quaternion.Euler(0f, weaveAngle, 0f) * desiredDir;
+            }
+
             Vector3 moveDir = SteerAroundObstacles(desiredDir);
 
+            // Smooth arc steering: rotate gracefully toward moveDir and walk along transform.forward
             Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * (sprinting ? 10.0f : 5.0f));
-            transform.position += moveDir * (speed * Time.deltaTime);
+            float prevYaw = transform.eulerAngles.y;
+            float turnSpeed = sprinting ? 7.5f : 2.6f;
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * turnSpeed);
+            float deltaYaw = Mathf.DeltaAngle(prevYaw, transform.eulerAngles.y);
+            _currentTurnYawRate = Mathf.Lerp(_currentTurnYawRate, deltaYaw / Mathf.Max(0.001f, Time.deltaTime), Time.deltaTime * 6f);
 
-            // Cute 4-leg walking / startled sprinting cycle + swaying tail
-            _walkPhase += Time.deltaTime * (sprinting ? 22f : 9.5f);
+            // Slow slightly while turning tightly so turns look natural rather than sliding
+            float forwardAlign = Mathf.Clamp(Vector3.Dot(transform.forward, moveDir), 0.35f, 1f);
+            transform.position += transform.forward * (speed * forwardAlign * Time.deltaTime);
+
+            // 4-leg walking / startled sprinting cycle + swaying tail + curious head lead into turns
+            _walkPhase += Time.deltaTime * (sprinting ? 22f : 9.5f * paceMod);
             float swing = Mathf.Sin(_walkPhase) * (sprinting ? 44f : 26f);
             if (_legFL != null) _legFL.localRotation = Quaternion.Euler(swing, 0f, 0f);
             if (_legBR != null) _legBR.localRotation = Quaternion.Euler(swing, 0f, 0f);
             if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
             if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-swing, 0f, 0f);
 
+            float headLookYaw = Mathf.Clamp(_currentTurnYawRate * 0.28f, -24f, 24f);
             if (_tailPivot != null)
-                _tailPivot.localRotation = Quaternion.Euler(-52f, 0f, Mathf.Sin(_walkPhase * 0.6f) * 16f);
+                _tailPivot.localRotation = Quaternion.Euler(-52f, -headLookYaw * 0.5f, Mathf.Sin(_walkPhase * 0.6f) * 16f);
             if (_tailTipPivot != null)
-                _tailTipPivot.localRotation = Quaternion.Euler(28f, 0f, Mathf.Sin(_walkPhase * 0.6f - 0.8f) * 14f);
+                _tailTipPivot.localRotation = Quaternion.Euler(28f, -headLookYaw * 0.35f, Mathf.Sin(_walkPhase * 0.6f - 0.8f) * 14f);
 
             if (_headPivot != null)
-                _headPivot.localRotation = Quaternion.Euler(Mathf.Sin(_walkPhase * 0.5f) * 3f, 0f, 0f);
+                _headPivot.localRotation = Quaternion.Euler(Mathf.Sin(_walkPhase * 0.5f) * 3f, headLookYaw, 0f);
         }
 
         private Vector3 SteerAroundObstacles(Vector3 desiredDir)
         {
             Vector3 origin = transform.position + Vector3.up * 0.25f;
             const float radius = 0.20f;
-            const float lookAhead = 0.72f;
+            const float lookAhead = 0.85f;
 
             if (!Physics.SphereCast(origin, radius, desiredDir, out _, lookAhead, ~0, QueryTriggerInteraction.Ignore))
                 return desiredDir;
 
-            // Try steering left or right in 30/60/90 degree increments to walk cleanly around cabinets/player
-            float[] angles = { 30f, -30f, 60f, -60f, 90f, -90f };
+            // Try finer angle increments to curve smoothly around cabinets or the player
+            float[] angles = { 18f, -18f, 36f, -36f, 56f, -56f, 78f, -78f, 105f, -105f };
             foreach (float ang in angles)
             {
                 Vector3 candidate = Quaternion.Euler(0f, ang, 0f) * desiredDir;
