@@ -245,8 +245,27 @@ namespace ComputerRoom.UI
             var hudRect = new Rect(14, 14, Mathf.Min(760, Screen.width - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
             GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
-            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-7 / D-Pad  •  Settings: F10 / Start");
+            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-7 / D-Pad  •  Menu/Exit: F10 / Start");
             GUILayout.EndArea();
+
+            if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
+            {
+                var exitRect = new Rect(Screen.width - 174, 14, 160, 34);
+                GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+                if (GUI.Button(exitRect, "Exit Computer Room"))
+                    ExitSimulationOnly();
+                GUI.backgroundColor = Color.white;
+            }
+        }
+
+        private static void ExitSimulationOnly()
+        {
+            // Intentionally does NOT send any shutdown/quit command to Hercules.
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         private void DrawReticleAndPrompt()
@@ -731,9 +750,16 @@ namespace ComputerRoom.UI
                 RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
                 _ = SyncHerculesNowAsync();
             }
-            if (GUILayout.Button("Cancel", GUILayout.Width(110), GUILayout.Height(34)))
+            if (GUILayout.Button("Cancel", GUILayout.Width(95), GUILayout.Height(34)))
                 CloseAllPanels();
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Exit Computer Room", GUILayout.Width(165), GUILayout.Height(34)))
+                ExitSimulationOnly();
+            GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
+            GUILayout.Label("Note: Exiting closes this 3D viewer only — your Hercules instance remains running.");
 
             if (!string.IsNullOrEmpty(_actionFeedback))
             {

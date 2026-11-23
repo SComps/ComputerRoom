@@ -14,7 +14,8 @@ Welcome to the **IBM System/370 Computer Room** interactive raised-floor data ce
 | **Look Around** | Move **Mouse** | **Right Stick** |
 | **Interact with Device** | `E` or **Left Mouse Click** | **`A` Button** |
 | **Close Open Panel** | `Esc` | **`B` Button** |
-| **Open / Close Settings** | `F10` | **`Start` Button** |
+| **Open / Close Settings & Exit Menu** | `F10` | **`Start` Button** |
+| **Exit Computer Room** *(Hercules stays running)* | `F10` → **Exit Computer Room** (or `Esc` → top-right **Exit** button) | **`Start`** → **Exit Computer Room** |
 | **Free / Re-lock Mouse Cursor** | `Esc` (to free) / Left-Click viewport (to re-lock) | *(Not required)* |
 
 ### Quick-Teleport Station Hotkeys
