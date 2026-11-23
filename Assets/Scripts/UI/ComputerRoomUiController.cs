@@ -339,29 +339,20 @@ namespace ComputerRoom.UI
 
         private void DrawDeviceWindow(BaseDeviceUnit unit)
         {
-            bool isTerm = unit is Terminal3279Unit;
-            float top = isTerm ? 68f : 80f;
-            float w = Mathf.Min(isTerm ? 940f : 860f, Screen.width - (isTerm ? 40f : 60f));
-            float h = Mathf.Min(isTerm ? 700f : 600f, Screen.height - (top + 14f));
+            const float top = 68f;
+            float w = Mathf.Min(940f, Screen.width - 40f);
+            float h = Mathf.Min(700f, Screen.height - (top + 14f));
             var rect = new Rect((Screen.width - w) * 0.5f, top, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
-            if (unit is Terminal3279Unit headerTerm)
-            {
-                var luTag = !string.IsNullOrWhiteSpace(headerTerm.LuName) ? $"  [LU: {headerTerm.LuName}]" : "";
-                GUILayout.Label($"{headerTerm.UnitDisplayName} — CUU {headerTerm.CuuAddress}{luTag}  ({headerTerm.ResolvedHerculesHost}:{headerTerm.ResolvedHerculesPort})", _subHeaderStyle);
-            }
-            else
-            {
-                GUILayout.Label(unit.DisplayName, _headerStyle);
-            }
+            GUILayout.Label(GetDeviceWindowTitle(unit), _subHeaderStyle);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Close (Esc / B)", GUILayout.Width(130), GUILayout.Height(isTerm ? 24 : 28)))
+            if (GUILayout.Button("Close (Esc / B)", GUILayout.Width(130), GUILayout.Height(24)))
                 CloseAllPanels();
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(isTerm ? 4 : 6);
+            GUILayout.Space(4);
 
             if (unit is MainframeUnit mf)
                 DrawMainframeBody(mf);
@@ -382,11 +373,29 @@ namespace ComputerRoom.UI
 
             if (!string.IsNullOrEmpty(_actionFeedback))
             {
-                if (!isTerm) GUILayout.FlexibleSpace();
                 GUILayout.Label($"Status: {_actionFeedback}", _subHeaderStyle);
             }
 
             GUILayout.EndArea();
+        }
+
+        private static string GetDeviceWindowTitle(BaseDeviceUnit unit)
+        {
+            if (unit is Terminal3279Unit term)
+            {
+                var luTag = !string.IsNullOrWhiteSpace(term.LuName) ? $"  [LU: {term.LuName}]" : "";
+                return $"{term.UnitDisplayName} — CUU {term.CuuAddress}{luTag}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})";
+            }
+            if (unit is Printer1403Unit prt && prt.BoundDeviceInfo != null)
+            {
+                return $"{prt.DisplayName} — {prt.BoundDeviceInfo.AttachedResource}";
+            }
+            if (unit is TapeDriveUnit tape)
+            {
+                string mounted = tape.HasTapeMounted ? System.IO.Path.GetFileName(tape.MountedFilePath) : "(Empty)";
+                return $"{tape.DisplayName} — Mounted: {mounted}";
+            }
+            return unit.DisplayName;
         }
 
         private void DrawMainframeBody(MainframeUnit mf)
@@ -536,7 +545,7 @@ namespace ComputerRoom.UI
                 if (Event.current.type == EventType.Repaint)
                     _scrollConsoleToBottom = false;
             }
-            _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.Height(355));
+            _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.ExpandHeight(true));
             GUILayout.TextArea(_consoleLog, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
 
@@ -578,32 +587,19 @@ namespace ComputerRoom.UI
             var cfg = RoomDeviceManager.Instance?.Config;
             var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
 
-            if (printer.BoundPrinters != null && printer.BoundPrinters.Count > 0)
+            // Flashback External PDF Printer Web Portal (only show row if configured)
+            if (!string.IsNullOrWhiteSpace(flashbackUrl))
             {
-                string list = "Hercules Printers: ";
-                for (int i = 0; i < printer.BoundPrinters.Count; i++)
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"Flashback Web Printer: {flashbackUrl}");
+                if (GUILayout.Button("Open Flashback PDF Portal", GUILayout.Width(195), GUILayout.Height(24)))
                 {
-                    var p = printer.BoundPrinters[i];
-                    list += $"{p.CuuAddress} ({p.DeviceType}: {p.AttachedResource})";
-                    if (i < printer.BoundPrinters.Count - 1) list += "  |  ";
+                    Application.OpenURL(flashbackUrl);
+                    _actionFeedback = $"Opened Flashback printer portal: {flashbackUrl}";
                 }
-                GUILayout.Label(list, _subHeaderStyle);
+                GUILayout.EndHorizontal();
             }
 
-            // Flashback External PDF Printer Web Portal
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"Flashback Web Printer: {(string.IsNullOrWhiteSpace(flashbackUrl) ? "(not configured — set in F10 Settings)" : flashbackUrl)}");
-            if (!string.IsNullOrWhiteSpace(flashbackUrl) && GUILayout.Button("Open Flashback PDF Portal", GUILayout.Width(195), GUILayout.Height(26)))
-            {
-                Application.OpenURL(flashbackUrl);
-                _actionFeedback = $"Opened Flashback printer portal: {flashbackUrl}";
-            }
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(6);
-            GUILayout.Label($"Local Printer Output Directory (fallback / local files): {cfg?.PrinterOutputDirectory}");
-
-            GUILayout.Space(4);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Local Printouts", GUILayout.Width(165)))
                 RefreshPrintoutList(printer);
@@ -619,10 +615,12 @@ namespace ComputerRoom.UI
                     Application.OpenURL(uri);
                 }
             }
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"Dir: {cfg?.PrinterOutputDirectory}");
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(6);
-            GUILayout.BeginHorizontal(GUILayout.Height(330));
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
             _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(240));
             if (_printoutFiles.Count == 0)
             {
@@ -672,10 +670,6 @@ namespace ComputerRoom.UI
 
         private void DrawTapeDriveBody(TapeDriveUnit tape)
         {
-            GUILayout.Label($"Unit CUU: {tape.CuuAddress} ({tape.DeviceModel})   |   Mounted: {(tape.HasTapeMounted ? tape.MountedFilePath : "(Empty)")}", _subHeaderStyle);
-            GUILayout.Label($"Tape Library Directory: {RoomDeviceManager.Instance?.Config.TapeDirectory}");
-            GUILayout.Space(6);
-
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(170)))
                 RefreshTapeList();
@@ -683,10 +677,12 @@ namespace ComputerRoom.UI
                 _ = MountSelectedTapeAsync(tape, _tapeFiles[_selectedTapeIndex]);
             if (GUILayout.Button("Dismount / Unload", GUILayout.Width(150)))
                 _ = DismountTapeAsync(tape);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"Dir: {RoomDeviceManager.Instance?.Config.TapeDirectory}");
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(6);
-            _tapeScroll = GUILayout.BeginScrollView(_tapeScroll, GUILayout.Height(360));
+            GUILayout.Space(4);
+            _tapeScroll = GUILayout.BeginScrollView(_tapeScroll, GUILayout.ExpandHeight(true));
             if (_tapeFiles.Count == 0)
             {
                 GUILayout.Label("No .aws or .het tape files found in configured Tape Directory.");
@@ -759,7 +755,7 @@ namespace ComputerRoom.UI
         private void DrawCardSplitPane(List<CardDeckFileInfo> decks, ref int selectedIdx)
         {
             GUILayout.Space(4);
-            GUILayout.BeginHorizontal(GUILayout.Height(360));
+            GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
 
             _cardListScroll = GUILayout.BeginScrollView(_cardListScroll, GUILayout.Width(250));
             if (decks.Count == 0)
@@ -791,9 +787,6 @@ namespace ComputerRoom.UI
 
         private void DrawDasdBody(DasdUnit dasd)
         {
-            GUILayout.Label($"Direct Access Storage Facility — {dasd.DisplayName}", _subHeaderStyle);
-            GUILayout.Space(6);
-
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Query MVS DASD (/d u,dasd,online)", GUILayout.Width(240)))
                 _ = SendMainframeCmdAsync("/d u,dasd,online");
