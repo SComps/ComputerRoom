@@ -74,6 +74,7 @@ namespace ComputerRoom.UI
         private GUIStyle _monoStyle;
         private GUIStyle _promptStyle;
         private GUIStyle _hudBadgeStyle;
+        private Font _monoFont;
         private Texture2D _darkBgTex;
         private Texture2D _panelBgTex;
 
@@ -129,8 +130,8 @@ namespace ComputerRoom.UI
                 RefreshTapeList();
             else if (unit is CardReaderPunchUnit)
                 RefreshCardLists();
-            else if (unit is Printer1403Unit)
-                RefreshPrintoutList();
+            else if (unit is Printer1403Unit prt)
+                RefreshPrintoutList(prt);
             else if (unit is OperatorConsoleUnit)
             {
                 _consoleRefreshTimer = 0f;
@@ -196,8 +197,13 @@ namespace ComputerRoom.UI
                 normal = { textColor = new Color(0.85f, 0.92f, 0.98f) }
             };
 
+            _monoFont = Font.CreateDynamicFontFromOSFont(
+                new[] { "Consolas", "Cascadia Mono", "Lucida Console", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Courier New" },
+                12);
+
             _monoStyle = new GUIStyle(GUI.skin.textArea)
             {
+                font = _monoFont,
                 fontSize = 12,
                 wordWrap = false,
                 normal = { textColor = new Color(0.45f, 1f, 0.55f) }
@@ -582,7 +588,7 @@ namespace ComputerRoom.UI
             GUILayout.Space(4);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Local Printouts", GUILayout.Width(165)))
-                RefreshPrintoutList();
+                RefreshPrintoutList(printer);
             if (GUILayout.Button("Reload Selected Tail", GUILayout.Width(155)) && _selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count)
                 LoadSelectedPrintout(_printoutFiles[_selectedPrintoutIdx]);
             if (_selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count &&
@@ -1194,15 +1200,87 @@ namespace ComputerRoom.UI
             _punchDecks = RoomDeviceManager.Instance.CardService.ListPunchedDecks();
         }
 
-        private void RefreshPrintoutList()
+        private void RefreshPrintoutList(Printer1403Unit printer = null)
         {
             if (RoomDeviceManager.Instance == null) return;
             _printoutFiles = RoomDeviceManager.Instance.PrinterService.ListPrintouts();
-            if (_printoutFiles.Count > 0)
+            _selectedPrintoutIdx = -1;
+
+            string preferredFileName = null;
+            if (printer != null && printer.BoundDeviceInfo != null && printer.BoundDeviceInfo.HasMediaMounted)
             {
-                _selectedPrintoutIdx = 0;
-                LoadSelectedPrintout(_printoutFiles[0]);
+                string attached = printer.BoundDeviceInfo.AttachedResource;
+                preferredFileName = System.IO.Path.GetFileName(attached);
+
+                // If the printer's attached spool lives outside PrinterOutputDirectory (e.g. log/hardcopy.log in mvs-tk5),
+                // resolve it relative to BundledHerculesDirectory and include it in the list.
+                string resolvedPath = null;
+                if (System.IO.File.Exists(attached))
+                {
+                    resolvedPath = System.IO.Path.GetFullPath(attached);
+                }
+                else
+                {
+                    string tk5Dir = RoomDeviceManager.Instance.Config?.BundledHerculesDirectory;
+                    if (!string.IsNullOrWhiteSpace(tk5Dir))
+                    {
+                        string candidate = System.IO.Path.Combine(tk5Dir, attached.Replace('/', System.IO.Path.DirectorySeparatorChar));
+                        if (System.IO.File.Exists(candidate))
+                            resolvedPath = System.IO.Path.GetFullPath(candidate);
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(resolvedPath))
+                {
+                    bool existsInList = false;
+                    for (int i = 0; i < _printoutFiles.Count; i++)
+                    {
+                        if (string.Equals(_printoutFiles[i].FullPath, resolvedPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            existsInList = true;
+                            _selectedPrintoutIdx = i;
+                            break;
+                        }
+                    }
+
+                    if (!existsInList)
+                    {
+                        try
+                        {
+                            var fi = new System.IO.FileInfo(resolvedPath);
+                            _printoutFiles.Insert(0, new PrintoutFileInfo
+                            {
+                                FileName = fi.Name,
+                                FullPath = fi.FullName,
+                                SizeBytes = fi.Exists ? fi.Length : 0,
+                                LastModifiedUtc = fi.Exists ? fi.LastWriteTimeUtc : DateTime.UtcNow
+                            });
+                            _selectedPrintoutIdx = 0;
+                        }
+                        catch { }
+                    }
+                }
             }
+
+            if (_selectedPrintoutIdx < 0 && !string.IsNullOrEmpty(preferredFileName))
+            {
+                for (int i = 0; i < _printoutFiles.Count; i++)
+                {
+                    if (string.Equals(_printoutFiles[i].FileName, preferredFileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _selectedPrintoutIdx = i;
+                        break;
+                    }
+                }
+            }
+
+            if (_selectedPrintoutIdx < 0 && _printoutFiles.Count > 0)
+                _selectedPrintoutIdx = 0;
+
+            if (_selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count)
+                LoadSelectedPrintout(_printoutFiles[_selectedPrintoutIdx]);
+            else
+                _printoutText = "(no printout file available for this printer)";
         }
 
         private async System.Threading.Tasks.Task StartBundledTk5AndConnectAsync(string tk5Dir, bool closeWizard)

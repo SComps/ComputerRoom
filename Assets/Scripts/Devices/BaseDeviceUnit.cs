@@ -70,7 +70,10 @@ namespace ComputerRoom.Devices
             if (_dymoLabel == null)
             {
                 Transform parent = VisualRoot != null ? VisualRoot : transform;
-                _dymoLabel = DymoLabel.Create(parent, "DymoDeviceLabel");
+                var existing = parent.Find("DymoDeviceLabel");
+                _dymoLabel = existing != null ? existing.GetComponent<DymoLabel>() : null;
+                if (_dymoLabel == null)
+                    _dymoLabel = DymoLabel.Create(parent, "DymoDeviceLabel");
             }
 
             // Counter any non-uniform VisualRoot scaling (e.g. taller 3380/3390 DASD cabinets)

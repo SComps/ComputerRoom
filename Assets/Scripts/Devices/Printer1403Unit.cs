@@ -22,10 +22,39 @@ namespace ComputerRoom.Devices
         public bool IsPrinting => _printActivityTimer > 0f;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
 
-        public override string StatusSummary =>
-            BoundPrinters.Count > 0
-                ? $"{(IsPrinting ? "PRINTING" : "Online")} • {BoundPrinters.Count} printer(s) (Primary: {CuuAddress} {DeviceModel})"
-                : "IBM 1403 Line Printer — Click to inspect greenbar output & printer queues";
+        public override string StatusSummary
+        {
+            get
+            {
+                if (BoundDeviceInfo != null)
+                {
+                    string target = !string.IsNullOrWhiteSpace(BoundDeviceInfo.AttachedResource) && BoundDeviceInfo.AttachedResource != "*"
+                        ? System.IO.Path.GetFileName(BoundDeviceInfo.AttachedResource)
+                        : "Spool";
+                    return $"{(IsPrinting ? "PRINTING" : "Online")} • IBM {DeviceModel} ({target}) • Click to inspect output";
+                }
+                return "IBM 1403 Line Printer — Click to inspect greenbar output & printer queues";
+            }
+        }
+
+        public override void BindHerculesDevice(HerculesDeviceInfo info)
+        {
+            if (info != null)
+            {
+                string model = (info.DeviceType ?? "1403").ToUpperInvariant();
+                if (model.StartsWith("1403"))
+                    UnitDisplayName = "IBM 1403 Model N1 Line Printer";
+                else if (model.StartsWith("3211"))
+                    UnitDisplayName = "IBM 3211 Line Printer";
+                else if (model.StartsWith("3203"))
+                    UnitDisplayName = "IBM 3203 Line Printer";
+                else if (model.StartsWith("3287"))
+                    UnitDisplayName = "IBM 3287 Printer";
+                else
+                    UnitDisplayName = $"IBM {model} Printer";
+            }
+            base.BindHerculesDevice(info);
+        }
 
         private void Awake()
         {

@@ -21,6 +21,7 @@ namespace ComputerRoom.Devices
         public Terminal3279Unit MvsConsoleTerminal;
         public CardReaderPunchUnit CardUnit;
         public Printer1403Unit Printer1403;
+        public List<Printer1403Unit> Printers = new List<Printer1403Unit>();
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
         public List<Terminal3279Unit> Terminals = new List<Terminal3279Unit>();
         public List<DasdUnit> DasdUnits = new List<DasdUnit>();
@@ -56,6 +57,9 @@ namespace ComputerRoom.Devices
             }
             Instance = this;
             Application.runInBackground = true;
+
+            if (Printer1403 != null && !Printers.Contains(Printer1403))
+                Printers.Insert(0, Printer1403);
 
             Config = RoomConfigService.Load();
             RebuildServices();
@@ -169,8 +173,18 @@ namespace ComputerRoom.Devices
                 if (Mainframe != null)
                     Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy);
 
-                if (Printer1403 != null && anyPrinterBusy)
+                if (Printers != null && Printers.Count > 0)
+                {
+                    foreach (var prt in Printers)
+                    {
+                        if (prt != null && byCuu.TryGetValue(prt.CuuAddress, out var st) && st.IsBusy)
+                            prt.TriggerPrintActivity(2.2f);
+                    }
+                }
+                else if (Printer1403 != null && anyPrinterBusy)
+                {
                     Printer1403.TriggerPrintActivity(2.2f);
+                }
 
                 if (CardUnit != null && anyCardBusy)
                     CardUnit.PlayCardFeedSound();
@@ -329,13 +343,55 @@ namespace ComputerRoom.Devices
                     MvsConsoleTerminal.BindHerculesDevice(mvsCon);
             }
 
-            // Bind 1403 / 3211 Printers
+            // Bind Printers — prioritize 1403 (especially 000E) as the main printer, and give each printer its own cabinet
             var printers = snapshot.GetByCategory(HerculesDeviceCategory.Printer);
+            printers.Sort(ComparePrinterPriority);
+
+            if (Printer1403 != null && !Printers.Contains(Printer1403))
+                Printers.Insert(0, Printer1403);
+
             if (Printer1403 != null)
             {
-                Printer1403.BoundPrinters = printers;
-                if (printers.Count > 0)
-                    Printer1403.BindHerculesDevice(printers[0]);
+                while (Printers.Count < printers.Count)
+                {
+                    int extraIdx = Printers.Count - 1; // 0-based index for additional printer cabinets
+                    int row = extraIdx / 4;
+                    int col = extraIdx % 4;
+                    float x = -2.2f - col * 1.70f;
+                    float z = -5.8f + row * 1.95f;
+
+                    var cloneGo = Instantiate(Printer1403.gameObject, new Vector3(x, 0f, z), Quaternion.Euler(0f, 0f, 0f), Printer1403.transform.parent);
+                    var cloneUnit = cloneGo.GetComponent<Printer1403Unit>();
+                    if (cloneUnit != null)
+                    {
+                        cloneUnit.UnitId = $"PRINTER-{Printers.Count + 1:00}";
+                        Printers.Add(cloneUnit);
+                    }
+                    else
+                    {
+                        Destroy(cloneGo);
+                        break;
+                    }
+                }
+
+                for (int i = 0; i < Printers.Count; i++)
+                {
+                    var unit = Printers[i];
+                    if (unit == null) continue;
+
+                    if (i < printers.Count)
+                    {
+                        unit.gameObject.SetActive(true);
+                        unit.gameObject.name = $"IBM_{printers[i].DeviceType}_Printer_{printers[i].CuuAddress}";
+                        unit.UnitId = $"PRINTER-{printers[i].CuuAddress}";
+                        unit.BoundPrinters = new List<HerculesDeviceInfo> { printers[i] };
+                        unit.BindHerculesDevice(printers[i]);
+                    }
+                    else
+                    {
+                        unit.gameObject.SetActive(i == 0 && (printers.Count == 0 || Config.KeepShowcaseLayoutWhenSynced));
+                    }
+                }
             }
 
             // Bind Card Readers & Punches
@@ -465,6 +521,25 @@ namespace ComputerRoom.Devices
                     unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
                 }
             }
+        }
+
+        private static int ComparePrinterPriority(HerculesDeviceInfo a, HerculesDeviceInfo b)
+        {
+            int ra = GetPrinterSortRank(a);
+            int rb = GetPrinterSortRank(b);
+            if (ra != rb) return ra.CompareTo(rb);
+            return string.Compare(a?.CuuAddress, b?.CuuAddress, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int GetPrinterSortRank(HerculesDeviceInfo info)
+        {
+            if (info == null) return 99;
+            string type = (info.DeviceType ?? "").ToUpperInvariant();
+            if (type.StartsWith("1403"))
+                return string.Equals(info.CuuAddress, "000E", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+            if (type.StartsWith("3211") || type.StartsWith("3203"))
+                return 2;
+            return 3;
         }
 
         private async Task AutoConnectTerminalsAsync()
