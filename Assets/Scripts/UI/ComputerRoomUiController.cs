@@ -347,13 +347,21 @@ namespace ComputerRoom.UI
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(unit.DisplayName, _headerStyle);
+            if (unit is Terminal3279Unit headerTerm)
+            {
+                var luTag = !string.IsNullOrWhiteSpace(headerTerm.LuName) ? $"  [LU: {headerTerm.LuName}]" : "";
+                GUILayout.Label($"{headerTerm.UnitDisplayName} — CUU {headerTerm.CuuAddress}{luTag}  ({headerTerm.ResolvedHerculesHost}:{headerTerm.ResolvedHerculesPort})", _subHeaderStyle);
+            }
+            else
+            {
+                GUILayout.Label(unit.DisplayName, _headerStyle);
+            }
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Close (Esc / B)", GUILayout.Width(130), GUILayout.Height(28)))
+            if (GUILayout.Button("Close (Esc / B)", GUILayout.Width(130), GUILayout.Height(isTerm ? 24 : 28)))
                 CloseAllPanels();
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(6);
+            GUILayout.Space(isTerm ? 4 : 6);
 
             if (unit is MainframeUnit mf)
                 DrawMainframeBody(mf);
@@ -835,9 +843,6 @@ namespace ComputerRoom.UI
         private void DrawTerminal3279Body(Terminal3279Unit term)
         {
             var cfg = RoomDeviceManager.Instance?.Config;
-            var luTag = !string.IsNullOrWhiteSpace(term.LuName) ? $"  [LU: {term.LuName}]" : "";
-            GUILayout.Label($"{term.UnitDisplayName} — CUU {term.CuuAddress}{luTag}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", _subHeaderStyle);
-            GUILayout.Space(4);
 
             GUILayout.BeginHorizontal();
             if (!term.IsBuiltInConnected)
