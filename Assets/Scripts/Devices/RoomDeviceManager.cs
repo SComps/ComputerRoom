@@ -207,13 +207,30 @@ namespace ComputerRoom.Devices
             if (Mainframe != null && !string.IsNullOrEmpty(snapshot.ArchMode))
                 Mainframe.ActiveArchMode = snapshot.ArchMode;
 
-            // Bind Hercules Console (3215) & MVS 3270 Master Console (0010 / GROUP=CONSOLE)
+            // Bind Hercules Console (3215/1052, defaulting to 0009 if not explicitly defined)
+            // and MVS 3270 Master Console (0010 / GROUP=CONSOLE)
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
             if (OperatorConsole != null)
             {
                 OperatorConsole.BoundConsoles = consoles;
-                if (consoles.Count > 0)
-                    OperatorConsole.BindHerculesDevice(consoles[0]);
+                HerculesDeviceInfo syscons = null;
+                foreach (var c in consoles)
+                {
+                    if (c.CuuAddress == "0009" || c.DeviceType.StartsWith("3215") || c.DeviceType.StartsWith("1052"))
+                    {
+                        syscons = c;
+                        break;
+                    }
+                }
+                if (syscons != null)
+                {
+                    OperatorConsole.BindHerculesDevice(syscons);
+                }
+                else
+                {
+                    OperatorConsole.CuuAddress = "0009";
+                    OperatorConsole.DeviceModel = "SYSCONS";
+                }
             }
 
             if (MvsConsoleTerminal != null)
