@@ -59,6 +59,14 @@ namespace ComputerRoom.Core
                     ParseRemainder(dev, remainder);
                     dev.Category = ClassifyDevice(dev.DeviceType, remainder);
 
+                    // Ignore devices that cannot be represented as physical computer room cabinets
+                    // (e.g. CTCA/CTCT, QETH, LCS, OSA, 3705/2703 comms, 3287 end-user printers).
+                    if (dev.Category == HerculesDeviceCategory.Other)
+                    {
+                        current = null;
+                        continue;
+                    }
+
                     devices.Add(dev);
                     current = dev;
                 }
