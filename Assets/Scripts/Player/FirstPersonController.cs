@@ -6,6 +6,55 @@ using UnityEngine.InputSystem;
 
 namespace ComputerRoom.Player
 {
+    public enum ControllerFamily { None, Xbox, PlayStation, NintendoSwitch, GenericGamepad }
+
+    public static class GamepadPromptHelper
+    {
+        public static ControllerFamily DetectActiveController()
+        {
+            var pad = Gamepad.current;
+            if (pad == null)
+                return ControllerFamily.None;
+
+            string info = $"{pad.layout} {pad.displayName} {pad.description.manufacturer} {pad.description.product}".ToLowerInvariant();
+
+            if (info.Contains("dualshock") || info.Contains("dualsense") || info.Contains("sony") ||
+                info.Contains("playstation") || info.Contains("ps4") || info.Contains("ps5") ||
+                info.Contains("wireless controller"))
+                return ControllerFamily.PlayStation;
+
+            if (info.Contains("switch") || info.Contains("nintendo") || info.Contains("pro controller") || info.Contains("joy-con"))
+                return ControllerFamily.NintendoSwitch;
+
+            if (info.Contains("xbox") || info.Contains("xinput") || info.Contains("microsoft") || info.Contains("steam"))
+                return ControllerFamily.Xbox;
+
+            return ControllerFamily.GenericGamepad;
+        }
+
+        public static void GetControllerLabels(out string interactBtn, out string closeBtn, out string menuBtn, out bool hasPad)
+        {
+            switch (DetectActiveController())
+            {
+                case ControllerFamily.Xbox:
+                    hasPad = true; interactBtn = "A"; closeBtn = "B"; menuBtn = "Menu";
+                    return;
+                case ControllerFamily.PlayStation:
+                    hasPad = true; interactBtn = "Cross"; closeBtn = "Circle"; menuBtn = "Options";
+                    return;
+                case ControllerFamily.NintendoSwitch:
+                    hasPad = true; interactBtn = "B"; closeBtn = "A"; menuBtn = "+";
+                    return;
+                case ControllerFamily.GenericGamepad:
+                    hasPad = true; interactBtn = "A"; closeBtn = "B"; menuBtn = "Start";
+                    return;
+                default:
+                    hasPad = false; interactBtn = ""; closeBtn = ""; menuBtn = "";
+                    return;
+            }
+        }
+    }
+
     [Serializable]
     public class StationBookmark
     {
