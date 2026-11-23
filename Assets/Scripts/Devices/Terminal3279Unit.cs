@@ -147,6 +147,19 @@ namespace ComputerRoom.Devices
 
                 string host = ResolvedHerculesHost;
                 int port = ResolvedHerculesPort;
+                string targetCuu = string.IsNullOrWhiteSpace(CuuAddress) ? "0010" : CuuAddress.ToUpperInvariant().PadLeft(4, '0');
+
+                // Strict pre-check: if 0010 is already open by another client, refuse to connect
+                // so this workstation can NEVER be assigned to a different Hercules device.
+                if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
+                {
+                    if (await IsHerculesDeviceOpenNowAsync(targetCuu))
+                    {
+                        RestoreOriginalScreen();
+                        return $"Device {targetCuu} is already in use by another client — refusing to connect to any other device.";
+                    }
+                }
+
                 // MVS Master Console (0010) MUST ALWAYS request LU=CONSOLE.
                 string luName = IsMvsConsole
                     ? "CONSOLE"
@@ -171,15 +184,14 @@ namespace ComputerRoom.Devices
                             waitedMs += 100;
                         }
 
-                        // 2. Verify via Hercules' silent device list that 0010 is ACTUALLY attached (open).
-                        //    If 0010 is NOT open, something is wrong—disconnect and do NOT issue /v 010!
-                        string targetCuu = string.IsNullOrWhiteSpace(CuuAddress) ? "0010" : CuuAddress.ToUpperInvariant().PadLeft(4, '0');
+                        // 2. Post-check: verify via Hercules' silent device list that 0010 actually became open.
+                        //    If 0010 is NOT open, disconnect immediately and do NOT issue /v 010!
                         bool confirmed0010 = await VerifyHerculesDeviceOpenAsync(targetCuu, 3000);
                         if (!confirmed0010)
                         {
                             BuiltInSession.Disconnect();
                             RestoreOriginalScreen();
-                            return $"ERROR: Hercules did not attach device {targetCuu} with LU=CONSOLE (check if {targetCuu} is already in use).";
+                            return $"ERROR: Hercules did not attach device {targetCuu} (LU=CONSOLE) — disconnected to prevent using another device.";
                         }
 
                         // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online from 0009.
@@ -208,24 +220,31 @@ namespace ComputerRoom.Devices
             RestoreOriginalScreen();
         }
 
-        private static async Task<bool> VerifyHerculesDeviceOpenAsync(string targetCuu, int maxWaitMs)
+        private static async Task<bool> IsHerculesDeviceOpenNowAsync(string targetCuu)
         {
             var client = RoomDeviceManager.Instance?.Client;
             if (client == null || client.IsSimulated)
                 return false;
 
+            var telemetry = await client.GetSilentTelemetryAsync();
+            if (!telemetry.Success)
+                return false;
+
+            foreach (var d in telemetry.Devices)
+            {
+                if (d.CuuAddress == targetCuu && d.IsOpen)
+                    return true;
+            }
+            return false;
+        }
+
+        private static async Task<bool> VerifyHerculesDeviceOpenAsync(string targetCuu, int maxWaitMs)
+        {
             int elapsed = 0;
             while (elapsed <= maxWaitMs)
             {
-                var telemetry = await client.GetSilentTelemetryAsync();
-                if (telemetry.Success)
-                {
-                    foreach (var d in telemetry.Devices)
-                    {
-                        if (d.CuuAddress == targetCuu && d.IsOpen)
-                            return true;
-                    }
-                }
+                if (await IsHerculesDeviceOpenNowAsync(targetCuu))
+                    return true;
                 await Task.Delay(250);
                 elapsed += 250;
             }
