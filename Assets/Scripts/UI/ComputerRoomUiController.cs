@@ -1116,6 +1116,11 @@ namespace ComputerRoom.UI
                 }
 
                 await SyncHerculesNowAsync();
+
+                if (!closeWizard && _showSettings)
+                {
+                    CloseAllPanels();
+                }
             }
             catch (Exception ex)
             {

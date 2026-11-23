@@ -218,6 +218,9 @@ namespace ComputerRoom.Devices
 
         public void SaveAndApplyConfig(RoomConfig updated)
         {
+            // Disconnect any existing j3270 sockets from the previous Hercules host so
+            // switching instances (e.g. remote -> bundled TK5) reconnects live without restarting.
+            ShutdownAllSessions();
             Config = updated;
             RoomConfigService.Save(Config);
             RebuildServices();
