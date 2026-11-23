@@ -263,6 +263,8 @@ namespace ComputerRoom.UI
         private static void ExitSimulationOnly()
         {
             // Intentionally does NOT send any shutdown/quit command to Hercules.
+            // Cleanly close all local j3270 client sockets before quitting.
+            RoomDeviceManager.Instance?.ShutdownAllSessions();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else

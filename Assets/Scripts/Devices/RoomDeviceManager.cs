@@ -277,5 +277,20 @@ namespace ComputerRoom.Devices
                 await Task.Delay(180);
             }
         }
+
+        public void ShutdownAllSessions()
+        {
+            if (Terminals == null) return;
+            foreach (var t in Terminals)
+            {
+                if (t != null)
+                    t.DisconnectBuiltInJ3270();
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            ShutdownAllSessions();
+        }
     }
 }

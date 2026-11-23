@@ -103,11 +103,16 @@ namespace ComputerRoom.Player
                 return;
             }
 
-            // Cursor lock toggle with Escape / Left-Click when free
+            // Cursor lock toggle with Escape / Left-Click away from the top HUD bar
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 SetCursorLock(!_cursorLocked);
             else if (!_cursorLocked && mouse != null && mouse.leftButton.wasPressedThisFrame)
-                SetCursorLock(true);
+            {
+                var clickPos = mouse.position.ReadValue();
+                // Do not re-lock when clicking buttons in the top HUD bar (e.g., Exit Computer Room)
+                if (clickPos.y < Screen.height - 75f)
+                    SetCursorLock(true);
+            }
 
             HandleQuickStationTeleport(kb, pad);
             HandleLook(mouse, pad);
