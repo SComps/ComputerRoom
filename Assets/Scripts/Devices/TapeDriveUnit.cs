@@ -8,14 +8,18 @@ namespace ComputerRoom.Devices
         public Transform UpperReel;
         public Transform LowerReel;
         public Renderer ReadyLedRenderer;
-        public float ReelSpinSpeed = 140f;
+        public float IdleReelSpinSpeed = 0f;
+        public float ActiveReelSpinSpeed = 360f;
 
         public string MountedFilePath { get; private set; } = "";
         public bool HasTapeMounted => !string.IsNullOrEmpty(MountedFilePath) && MountedFilePath != "*";
-        public bool IsSpinning { get; set; }
+        public bool IsBusy => _activityTimer > 0f;
+
+        private int _lastIoCount = -1;
+        private float _activityTimer;
 
         public override string StatusSummary => HasTapeMounted
-            ? $"Ready • Mounted: {System.IO.Path.GetFileName(MountedFilePath)}"
+            ? $"{(IsBusy ? "ACTIVE I/O" : "Ready")} • Mounted: {System.IO.Path.GetFileName(MountedFilePath)}"
             : "Empty • Ready to mount .aws / .het tape";
 
         public override void BindHerculesDevice(Core.HerculesDeviceInfo info)
@@ -23,25 +27,56 @@ namespace ComputerRoom.Devices
             base.BindHerculesDevice(info);
             if (info != null)
             {
+                if (_lastIoCount >= 0 && info.IoCount > _lastIoCount)
+                    TriggerActivity(2.4f);
+                _lastIoCount = info.IoCount;
                 SetMountedTape(info.HasMediaMounted ? info.AttachedResource : "");
             }
         }
 
+        public void UpdateLiveTelemetry(Core.HerculesDeviceInfo info)
+        {
+            if (info == null) return;
+            BoundDeviceInfo = info;
+            if (_lastIoCount >= 0 && info.IoCount > _lastIoCount)
+                TriggerActivity(2.4f);
+            _lastIoCount = info.IoCount;
+
+            string newPath = info.HasMediaMounted ? info.AttachedResource : "";
+            if (newPath != MountedFilePath)
+                SetMountedTape(newPath);
+        }
+
+        public void TriggerActivity(float durationSeconds = 2.4f)
+        {
+            _activityTimer = Mathf.Max(_activityTimer, durationSeconds);
+        }
+
         public void SetMountedTape(string path)
         {
+            bool changed = MountedFilePath != (path ?? "");
             MountedFilePath = path ?? "";
-            IsSpinning = HasTapeMounted;
+            if (changed && HasTapeMounted)
+                TriggerActivity(1.8f); // Initial load-point spin!
             UpdateLed();
         }
 
         private void Update()
         {
-            if (!IsSpinning)
-                return;
+            bool wasBusy = _activityTimer > 0f;
+            if (_activityTimer > 0f)
+                _activityTimer -= Time.deltaTime;
 
-            float delta = ReelSpinSpeed * Time.deltaTime;
-            if (UpperReel != null) UpperReel.Rotate(Vector3.forward, delta, Space.Self);
-            if (LowerReel != null) LowerReel.Rotate(Vector3.forward, -delta * 0.85f, Space.Self);
+            float speed = _activityTimer > 0f ? ActiveReelSpinSpeed : (HasTapeMounted ? IdleReelSpinSpeed : 0f);
+            if (speed > 0.01f)
+            {
+                float delta = speed * Time.deltaTime;
+                if (UpperReel != null) UpperReel.Rotate(Vector3.forward, delta, Space.Self);
+                if (LowerReel != null) LowerReel.Rotate(Vector3.forward, -delta * 0.88f, Space.Self);
+            }
+
+            if (wasBusy != (_activityTimer > 0f) || _activityTimer > 0f)
+                UpdateLed();
         }
 
         private void UpdateLed()
@@ -49,10 +84,28 @@ namespace ComputerRoom.Devices
             if (ReadyLedRenderer == null)
                 return;
 
-            var c = HasTapeMounted ? new Color(0.15f, 0.95f, 0.35f) : new Color(0.95f, 0.65f, 0.1f);
+            Color c;
+            float intensity;
+            if (_activityTimer > 0f)
+            {
+                bool flash = (Time.time * 10f) % 1f < 0.6f;
+                c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(0.10f, 0.55f, 0.22f);
+                intensity = flash ? 2.8f : 1.0f;
+            }
+            else if (HasTapeMounted)
+            {
+                c = new Color(0.15f, 0.90f, 0.35f);
+                intensity = 1.8f;
+            }
+            else
+            {
+                c = new Color(0.95f, 0.65f, 0.1f);
+                intensity = 1.2f;
+            }
+
             var mat = ReadyLedRenderer.material;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * 2.0f);
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
         }
     }
 }

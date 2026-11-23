@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ComputerRoom.Core;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
@@ -7,13 +8,81 @@ namespace ComputerRoom.Devices
     {
         [Header("IBM 1403 Line Printer")]
         public Renderer ReadyLedRenderer;
-        public List<Core.HerculesDeviceInfo> BoundPrinters = new List<Core.HerculesDeviceInfo>();
+        public List<HerculesDeviceInfo> BoundPrinters = new List<HerculesDeviceInfo>();
 
+        private Transform _greenbarStack;
+        private Vector3 _greenbarBasePos;
+        private int _lastTotalIo = -1;
+        private float _printActivityTimer;
+
+        public bool IsPrinting => _printActivityTimer > 0f;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
 
         public override string StatusSummary =>
             BoundPrinters.Count > 0
-                ? $"Online • {BoundPrinters.Count} printer(s) configured (Primary: {CuuAddress} {DeviceModel})"
+                ? $"{(IsPrinting ? "PRINTING" : "Online")} • {BoundPrinters.Count} printer(s) (Primary: {CuuAddress} {DeviceModel})"
                 : "IBM 1403 Line Printer — Click to inspect greenbar output & printer queues";
+
+        private void Awake()
+        {
+            if (VisualRoot != null)
+            {
+                _greenbarStack = VisualRoot.Find("GreenbarStack");
+                if (_greenbarStack != null)
+                    _greenbarBasePos = _greenbarStack.localPosition;
+            }
+        }
+
+        public void UpdateLiveTelemetry(List<HerculesDeviceInfo> printers)
+        {
+            if (printers == null) return;
+            BoundPrinters = printers;
+            int totalIo = 0;
+            for (int i = 0; i < printers.Count; i++) totalIo += printers[i].IoCount;
+
+            if (_lastTotalIo >= 0 && totalIo > _lastTotalIo)
+                _printActivityTimer = 2.6f;
+            _lastTotalIo = totalIo;
+        }
+
+        private void Update()
+        {
+            if (_printActivityTimer > 0f)
+                _printActivityTimer -= Time.deltaTime;
+
+            if (_greenbarStack != null)
+            {
+                if (_printActivityTimer > 0f)
+                {
+                    float feedJitter = Mathf.Sin(Time.time * 42f) * 0.008f;
+                    _greenbarStack.localPosition = _greenbarBasePos + new Vector3(0f, feedJitter, 0f);
+                }
+                else
+                {
+                    _greenbarStack.localPosition = _greenbarBasePos;
+                }
+            }
+
+            if (ReadyLedRenderer != null)
+            {
+                Color c;
+                float intensity;
+                if (_printActivityTimer > 0f)
+                {
+                    bool flash = (Time.time * 12f) % 1f < 0.55f;
+                    c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(1.0f, 0.78f, 0.20f);
+                    intensity = flash ? 2.6f : 1.2f;
+                }
+                else
+                {
+                    c = new Color(0.15f, 0.75f, 0.30f);
+                    intensity = 1.0f;
+                }
+
+                var mat = ReadyLedRenderer.material;
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
+            }
+        }
     }
 }

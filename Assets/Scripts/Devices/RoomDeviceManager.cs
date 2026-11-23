@@ -39,6 +39,10 @@ namespace ComputerRoom.Devices
         public event Action<HerculesSystemSnapshot> SnapshotUpdated;
         public event Action<string> StatusMessageChanged;
 
+        private float _telemetryTimer;
+        private bool _isPollingTelemetry;
+        private int _lastGlobalIoTotal = -1;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -62,6 +66,78 @@ namespace ComputerRoom.Devices
 
             if (Config.AutoSyncHerculesOnStart)
                 await DiscoverAndSyncDevicesAsync();
+        }
+
+        private void Update()
+        {
+            if (_isPollingTelemetry || Client == null || Client.IsSimulated || LatestSnapshot == null || !LatestSnapshot.Connected)
+                return;
+
+            _telemetryTimer += Time.unscaledDeltaTime;
+            if (_telemetryTimer < 1.5f)
+                return;
+            _telemetryTimer = 0f;
+
+            _ = PollLiveTelemetryAsync();
+        }
+
+        private async Task PollLiveTelemetryAsync()
+        {
+            if (_isPollingTelemetry || Client == null || Client.IsSimulated)
+                return;
+
+            _isPollingTelemetry = true;
+            try
+            {
+                var res = await Client.SendCommandAsync("devlist");
+                if (!res.Success)
+                    return;
+
+                var devices = HerculesDevlistParser.ParseDevlist(res.Output);
+                if (devices.Count == 0)
+                    return;
+
+                var byCuu = new Dictionary<string, HerculesDeviceInfo>(devices.Count);
+                var printers = new List<HerculesDeviceInfo>();
+                int globalIo = 0;
+
+                foreach (var d in devices)
+                {
+                    byCuu[d.CuuAddress] = d;
+                    globalIo += d.IoCount;
+                    if (d.Category == HerculesDeviceCategory.Printer)
+                        printers.Add(d);
+                }
+
+                int globalDelta = _lastGlobalIoTotal >= 0 ? Mathf.Max(0, globalIo - _lastGlobalIoTotal) : 0;
+                _lastGlobalIoTotal = globalIo;
+
+                if (Mainframe != null)
+                    Mainframe.ReportHerculesIoDelta(globalDelta);
+
+                if (Printer1403 != null)
+                    Printer1403.UpdateLiveTelemetry(printers);
+
+                foreach (var td in TapeDrives)
+                {
+                    if (td != null && byCuu.TryGetValue(td.CuuAddress, out var info))
+                        td.UpdateLiveTelemetry(info);
+                }
+
+                foreach (var dasd in DasdUnits)
+                {
+                    if (dasd != null)
+                        dasd.UpdateLiveTelemetry(byCuu);
+                }
+            }
+            catch
+            {
+                // Ignore transient telemetry errors
+            }
+            finally
+            {
+                _isPollingTelemetry = false;
+            }
         }
 
         public void RebuildServices()

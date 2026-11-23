@@ -6,7 +6,7 @@ namespace ComputerRoom.Devices
 {
     /// <summary>
     /// Represents a physical IBM 3350 / 3380 / 3390 / 2314 Direct Access Storage (DASD) cabinet.
-    /// Each dual-spindle cabinet can host 1-2 Hercules DASD volumes.
+    /// Activity LED pulses in response to real Hercules volume I/O deltas.
     /// </summary>
     public class DasdUnit : BaseDeviceUnit
     {
@@ -19,7 +19,8 @@ namespace ComputerRoom.Devices
         public Material Mat2314;
         public List<HerculesDeviceInfo> BoundVolumes = new List<HerculesDeviceInfo>();
 
-        private float _ledTimer;
+        private int _lastTotalIo = -1;
+        private float _activityTimer;
 
         public override string DisplayName
         {
@@ -42,20 +43,44 @@ namespace ComputerRoom.Devices
 
                 var first = BoundVolumes[0];
                 var volName = System.IO.Path.GetFileName(first.AttachedResource);
+                string state = _activityTimer > 0f ? "ACTIVE I/O" : "Online";
                 return BoundVolumes.Count == 1
-                    ? $"Online • {volName} • IO[{first.IoCount}]"
-                    : $"Online • {BoundVolumes.Count} volumes ({volName}, ...) • Click to inspect";
+                    ? $"{state} • {volName} • IO[{first.IoCount}]"
+                    : $"{state} • {BoundVolumes.Count} volumes ({volName}, ...) • Click to inspect";
             }
         }
 
         public void BindVolumes(List<HerculesDeviceInfo> volumes)
         {
             BoundVolumes = volumes ?? new List<HerculesDeviceInfo>();
+            int totalIo = SumIo(BoundVolumes);
+            if (_lastTotalIo >= 0 && totalIo > _lastTotalIo)
+                _activityTimer = 1.8f;
+            _lastTotalIo = totalIo;
+
             if (BoundVolumes.Count > 0)
             {
                 BindHerculesDevice(BoundVolumes[0]);
                 ApplyModelAppearance(BoundVolumes[0].DeviceType);
             }
+        }
+
+        public void UpdateLiveTelemetry(Dictionary<string, HerculesDeviceInfo> byCuu)
+        {
+            if (BoundVolumes == null || BoundVolumes.Count == 0 || byCuu == null)
+                return;
+
+            int totalIo = 0;
+            for (int i = 0; i < BoundVolumes.Count; i++)
+            {
+                if (byCuu.TryGetValue(BoundVolumes[i].CuuAddress, out var updated))
+                    BoundVolumes[i] = updated;
+                totalIo += BoundVolumes[i].IoCount;
+            }
+
+            if (_lastTotalIo >= 0 && totalIo > _lastTotalIo)
+                _activityTimer = 1.8f;
+            _lastTotalIo = totalIo;
         }
 
         public void ApplyModelAppearance(string model)
@@ -93,21 +118,38 @@ namespace ComputerRoom.Devices
                 VisualRoot.localScale = new Vector3(1f, heightScale, 1f);
         }
 
+        private static int SumIo(List<HerculesDeviceInfo> list)
+        {
+            int sum = 0;
+            for (int i = 0; i < list.Count; i++) sum += list[i].IoCount;
+            return sum;
+        }
+
         private void Update()
         {
-            if (ActivityLedRenderer == null || BoundVolumes == null || BoundVolumes.Count == 0)
+            if (ActivityLedRenderer == null)
                 return;
 
-            _ledTimer += Time.deltaTime;
-            if (_ledTimer < 0.25f)
-                return;
-            _ledTimer = 0f;
+            if (_activityTimer > 0f)
+                _activityTimer -= Time.deltaTime;
 
-            bool pulse = Random.value > 0.45f;
-            var c = pulse ? new Color(0.2f, 0.95f, 0.35f) : new Color(0.1f, 0.45f, 0.18f);
+            Color c;
+            float intensity;
+            if (_activityTimer > 0f)
+            {
+                bool flash = (Time.time * 14f) % 1f < 0.55f;
+                c = flash ? new Color(0.25f, 1.0f, 0.38f) : new Color(1.0f, 0.75f, 0.18f);
+                intensity = flash ? 2.6f : 1.4f;
+            }
+            else
+            {
+                c = new Color(0.12f, 0.50f, 0.22f);
+                intensity = 0.7f;
+            }
+
             var mat = ActivityLedRenderer.material;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * (pulse ? 2.0f : 0.6f));
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
         }
     }
 }
