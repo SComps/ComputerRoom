@@ -26,6 +26,7 @@ namespace ComputerRoom.UI
         private string _iplAddressInput = "0150";
         private string _inventoryFilter = "";
         private Vector2 _inventoryScroll;
+        private bool _confirmMvsShutdown;
 
         // Console state
         private string _consoleLog = "Click 'Refresh Syslog' to fetch Hercules console output.";
@@ -119,6 +120,7 @@ namespace ComputerRoom.UI
         private void HandleDeviceInteracted(BaseDeviceUnit unit)
         {
             _showSettings = false;
+            _confirmMvsShutdown = false;
             _activeDevice = unit;
             _actionFeedback = "";
             ComputerRoomUiState.SetPanelOpen(true);
@@ -385,6 +387,44 @@ namespace ComputerRoom.UI
                 if (GUILayout.Button("Discover & Sync Devices", GUILayout.Width(180)))
                     _ = SyncHerculesNowAsync();
                 GUILayout.EndHorizontal();
+
+                GUILayout.Space(14);
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.Label("System Shutdown (MVS TK5 / Hercules)", _subHeaderStyle);
+                if (!_confirmMvsShutdown)
+                {
+                    GUILayout.Label("Gracefully shut down MVS 3.8j TK5 and exit Hercules (does not close Computer Room).");
+                    GUILayout.Space(4);
+                    GUI.backgroundColor = new Color(0.85f, 0.32f, 0.25f);
+                    if (GUILayout.Button("Shutdown MVS (TK5)...", GUILayout.Width(210), GUILayout.Height(30)))
+                        _confirmMvsShutdown = true;
+                    GUI.backgroundColor = Color.white;
+                }
+                else
+                {
+                    GUILayout.Label("Are you sure you want to shut down the running Hercules / MVS instance?");
+                    GUILayout.Space(4);
+                    GUILayout.BeginHorizontal();
+                    GUI.backgroundColor = new Color(0.88f, 0.26f, 0.22f);
+                    if (GUILayout.Button("Confirm Graceful MVS Shutdown (script scripts/shutdown)", GUILayout.Height(30)))
+                    {
+                        _confirmMvsShutdown = false;
+                        _actionFeedback = "Initiated graceful TK5 MVS shutdown (script scripts/shutdown — ~30-60s)...";
+                        _ = SendMainframeCmdAsync("script scripts/shutdown");
+                    }
+                    GUI.backgroundColor = new Color(0.70f, 0.22f, 0.22f);
+                    if (GUILayout.Button("Immediate Exit (exit)", GUILayout.Width(155), GUILayout.Height(30)))
+                    {
+                        _confirmMvsShutdown = false;
+                        _actionFeedback = "Sent immediate 'exit' command to Hercules.";
+                        _ = SendMainframeCmdAsync("exit");
+                    }
+                    GUI.backgroundColor = Color.white;
+                    if (GUILayout.Button("Cancel", GUILayout.Width(90), GUILayout.Height(30)))
+                        _confirmMvsShutdown = false;
+                    GUILayout.EndHorizontal();
+                }
+                GUILayout.EndVertical();
             }
             else
             {
