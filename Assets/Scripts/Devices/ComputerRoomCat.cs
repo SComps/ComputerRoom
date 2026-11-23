@@ -171,8 +171,8 @@ namespace ComputerRoom.Devices
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var matWhite = MakeMat(shader, new Color(0.95f, 0.95f, 0.94f), 0.12f);
             var matBlack = MakeMat(shader, new Color(0.07f, 0.07f, 0.08f), 0.15f);
-            var matPink = MakeMat(shader, new Color(0.92f, 0.62f, 0.68f), 0.2f);
-            var matEye = MakeMat(shader, new Color(0.28f, 0.78f, 0.32f), 0.8f);
+            var matPink = MakeMat(shader, new Color(0.94f, 0.52f, 0.64f), 0.2f);
+            var matEye = MakeMat(shader, new Color(0.68f, 0.72f, 0.34f), 0.8f);
 
             // Body (white)
             MakePart(PrimitiveType.Capsule, "Body", _visualRoot, new Vector3(0f, 0.21f, 0f), new Vector3(0.16f, 0.20f, 0.16f), Quaternion.Euler(90f, 0f, 0f), matWhite);
@@ -196,6 +196,8 @@ namespace ComputerRoom.Devices
             MakePart(PrimitiveType.Sphere, "LeftEye", _headPivot, new Vector3(-0.034f, 0.014f, 0.068f), new Vector3(0.022f, 0.022f, 0.014f), Quaternion.identity, matEye);
             MakePart(PrimitiveType.Sphere, "RightEye", _headPivot, new Vector3(0.034f, 0.014f, 0.068f), new Vector3(0.022f, 0.022f, 0.014f), Quaternion.identity, matEye);
             MakePart(PrimitiveType.Sphere, "Nose", _headPivot, new Vector3(0f, -0.012f, 0.074f), new Vector3(0.022f, 0.016f, 0.016f), Quaternion.identity, matPink);
+            // Patch's signature little pink blep tongue!
+            MakePart(PrimitiveType.Cube, "BlepTongue", _headPivot, new Vector3(0f, -0.032f, 0.076f), new Vector3(0.020f, 0.007f, 0.024f), Quaternion.Euler(22f, 0f, 0f), matPink);
 
             // 4 White Legs with hip pivots
             _legFL = MakeLeg("LegFL", new Vector3(-0.052f, 0.16f,  0.12f), matWhite);
