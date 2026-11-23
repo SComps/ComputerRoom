@@ -54,6 +54,12 @@ namespace ComputerRoom.Devices
 
         private async void Start()
         {
+            if (FindFirstObjectByType<ComputerRoomCat>() == null)
+            {
+                var catGo = new GameObject("ComputerRoomCat");
+                catGo.AddComponent<ComputerRoomCat>();
+            }
+
             if (Config.AutoSyncHerculesOnStart)
                 await DiscoverAndSyncDevicesAsync();
         }
