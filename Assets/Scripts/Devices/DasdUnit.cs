@@ -162,9 +162,11 @@ namespace ComputerRoom.Devices
             if (_rattleSource != null)
             {
                 float targetVol = _activityTimer > 0f ? 0.26f : 0f;
-                if (targetVol > 0f && !_rattleSource.isPlaying) _rattleSource.Play();
-                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, Time.deltaTime * 2.0f);
-                if (_rattleSource.volume <= 0.001f && _rattleSource.isPlaying) _rattleSource.Stop();
+                if (targetVol > 0f && !_rattleSource.isPlaying)
+                    _rattleSource.Play();
+                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, Time.deltaTime * 2.5f);
+                if (_activityTimer <= 0f && _rattleSource.volume <= 0.0001f && _rattleSource.isPlaying)
+                    _rattleSource.Stop();
             }
 
             Color c;

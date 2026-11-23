@@ -3,12 +3,14 @@ using UnityEngine;
 namespace ComputerRoom.Devices
 {
     /// <summary>
-    /// Procedural 3D audio synthesizer for classic IBM mainframe hardware
-    /// (zero external audio asset dependencies; works identically on Windows and Linux).
+    /// Procedural 3D audio synthesizer for classic IBM mainframe hardware.
+    /// Uses 48kHz native sample rate and equal-power loop cross-fading to ensure
+    /// zero clicks, zero loop-boundary jitter, and zero sample-rate resampling artifacts.
     /// </summary>
     public static class MainframeAudioSynth
     {
-        private const int SampleRate = 22050;
+        private const int SampleRate = 48000;
+        private const int CrossfadeSamples = 4096; // ~85ms seamless equal-power loop splice
 
         private static AudioClip _mainframeHum;
         private static AudioClip _dasdRattle;
@@ -36,70 +38,97 @@ namespace ComputerRoom.Devices
             return src;
         }
 
+        private static void ApplySeamlessLoop(float[] raw, int loopLen, int xfade)
+        {
+            for (int i = 0; i < xfade; i++)
+            {
+                float t = (float)i / xfade;
+                // Equal-power crossfade curves (sin^2 + cos^2 = 1, constant acoustic energy)
+                float gainHead = Mathf.Sin(t * Mathf.PI * 0.5f);
+                float gainTail = Mathf.Cos(t * Mathf.PI * 0.5f);
+                raw[i] = raw[i] * gainHead + raw[loopLen + i] * gainTail;
+            }
+        }
+
         private static AudioClip BuildMainframeHum()
         {
-            int len = SampleRate * 2;
-            var data = new float[len];
+            // 4.0 seconds of authentic S/370 chilled blower + 60Hz/120Hz/180Hz transformer hum
+            int loopLen = SampleRate * 4;
+            int totalLen = loopLen + CrossfadeSamples;
+            var raw = new float[totalLen];
             var rng = new System.Random(370);
             float lp = 0f;
 
-            for (int i = 0; i < len; i++)
+            for (int i = 0; i < totalLen; i++)
             {
                 float t = (float)i / SampleRate;
+                // Integer harmonic cycles align with 60Hz at 48kHz
                 float hum = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.28f
                           + Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.16f
                           + Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.06f;
 
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp = lp * 0.94f + white * 0.06f; // soft chilled-air fan rumble
-                data[i] = (hum * 0.45f + lp * 0.55f) * 0.5f;
+                lp = lp * 0.96f + white * 0.04f; // soft chilled-air fan rumble
+                raw[i] = (hum * 0.45f + lp * 0.55f) * 0.5f;
             }
 
-            var clip = AudioClip.Create("MainframeHum", len, 1, SampleRate, false);
-            clip.SetData(data, 0);
+            ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
+
+            var finalData = new float[loopLen];
+            System.Array.Copy(raw, finalData, loopLen);
+
+            var clip = AudioClip.Create("MainframeHum", loopLen, 1, SampleRate, false);
+            clip.SetData(finalData, 0);
             return clip;
         }
 
         private static AudioClip BuildDasdRattle()
         {
             // Authentic disk actuator seek chatter (irregular rapid mechanical thumps)
-            int len = SampleRate * 2;
-            var data = new float[len];
+            int loopLen = SampleRate * 4;
+            int totalLen = loopLen + CrossfadeSamples;
+            var raw = new float[totalLen];
             var rng = new System.Random(3350);
             float env = 0f;
             float lp = 0f;
             int nextSeek = 400;
 
-            for (int i = 0; i < len; i++)
+            for (int i = 0; i < totalLen; i++)
             {
                 if (i >= nextSeek)
                 {
                     env = 0.55f + (float)rng.NextDouble() * 0.45f;
-                    nextSeek = i + rng.Next(450, 2600); // ~8-45 seeks/sec
+                    nextSeek = i + rng.Next(900, 5200); // ~9-50 seeks/sec
                 }
 
                 float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp = lp * 0.72f + white * 0.28f;
+                lp = lp * 0.75f + white * 0.25f;
                 float thump = Mathf.Sin(2f * Mathf.PI * 185f * t) * 0.55f + lp * 0.45f;
-                data[i] = thump * env * 0.75f;
-                env *= 0.985f;
+                raw[i] = thump * env * 0.75f;
+                env *= 0.993f;
             }
 
-            var clip = AudioClip.Create("DasdRattle", len, 1, SampleRate, false);
-            clip.SetData(data, 0);
+            ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
+
+            var finalData = new float[loopLen];
+            System.Array.Copy(raw, finalData, loopLen);
+
+            var clip = AudioClip.Create("DasdRattle", loopLen, 1, SampleRate, false);
+            clip.SetData(finalData, 0);
             return clip;
         }
 
         private static AudioClip BuildPrinter1403()
         {
             // Classic IBM 1403 Model N1 1100-LPM chain-printer percussive hammer cadence
-            int len = SampleRate * 2;
-            var data = new float[len];
+            int loopLen = SampleRate * 4;
+            int totalLen = loopLen + CrossfadeSamples;
+            var raw = new float[totalLen];
             var rng = new System.Random(1403);
-            int lineSamples = SampleRate / 16; // ~16 lines/sec rhythm
+            int lineSamples = SampleRate / 16; // 3000 samples per line at 48kHz (exact integer!)
 
-            for (int i = 0; i < len; i++)
+            for (int i = 0; i < totalLen; i++)
             {
                 int inLine = i % lineSamples;
                 float burst = inLine < (lineSamples * 0.62f) ? 1.0f : 0.15f;
@@ -108,36 +137,47 @@ namespace ComputerRoom.Devices
                 float hammer = Mathf.Sin(2f * Mathf.PI * 420f * t) * 0.35f
                              + Mathf.Sin(2f * Mathf.PI * 980f * t) * 0.25f
                              + white * 0.40f;
-                data[i] = hammer * burst * 0.65f;
+                raw[i] = hammer * burst * 0.65f;
             }
 
-            var clip = AudioClip.Create("Printer1403", len, 1, SampleRate, false);
-            clip.SetData(data, 0);
+            ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
+
+            var finalData = new float[loopLen];
+            System.Array.Copy(raw, finalData, loopLen);
+
+            var clip = AudioClip.Create("Printer1403", loopLen, 1, SampleRate, false);
+            clip.SetData(finalData, 0);
             return clip;
         }
 
         private static AudioClip BuildTapeWhisper()
         {
             // Very soft, whispery vacuum-column air & reel motion
-            int len = SampleRate * 2;
-            var data = new float[len];
+            int loopLen = SampleRate * 4;
+            int totalLen = loopLen + CrossfadeSamples;
+            var raw = new float[totalLen];
             var rng = new System.Random(3420);
             float lp = 0f;
             float prev = 0f;
 
-            for (int i = 0; i < len; i++)
+            for (int i = 0; i < totalLen; i++)
             {
                 float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp = lp * 0.80f + white * 0.20f;
+                lp = lp * 0.85f + white * 0.15f;
                 float bp = lp - prev * 0.65f; // gentle airy hiss
                 prev = lp;
                 float whirr = Mathf.Sin(2f * Mathf.PI * 240f * t) * 0.08f;
-                data[i] = (bp * 0.6f + whirr) * 0.45f;
+                raw[i] = (bp * 0.6f + whirr) * 0.45f;
             }
 
-            var clip = AudioClip.Create("TapeWhisper", len, 1, SampleRate, false);
-            clip.SetData(data, 0);
+            ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
+
+            var finalData = new float[loopLen];
+            System.Array.Copy(raw, finalData, loopLen);
+
+            var clip = AudioClip.Create("TapeWhisper", loopLen, 1, SampleRate, false);
+            clip.SetData(finalData, 0);
             return clip;
         }
 
@@ -152,7 +192,7 @@ namespace ComputerRoom.Devices
             for (int i = 0; i < len; i++)
             {
                 int inCard = i % cardStep;
-                float env = inCard < 220 ? (1f - inCard / 220f) : 0.05f;
+                float env = inCard < 480 ? (1f - inCard / 480f) : 0.04f;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
                 data[i] = white * env * 0.65f;
             }
