@@ -17,6 +17,7 @@ namespace ComputerRoom.UI
 
         private BaseDeviceUnit _activeDevice;
         private bool _showSettings;
+        private bool _showFirstRunWizard;
         private string _connectionBanner = "Initializing Hercules connection...";
         private string _actionFeedback = "";
 
@@ -86,7 +87,15 @@ namespace ComputerRoom.UI
         private void Start()
         {
             if (RoomDeviceManager.Instance != null)
+            {
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
+                if (RoomDeviceManager.Instance.Config != null && !RoomDeviceManager.Instance.Config.FirstRunCompleted)
+                {
+                    _showFirstRunWizard = true;
+                    _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
+                    ComputerRoomUiState.SetPanelOpen(true);
+                }
+            }
         }
 
         private void OnDisable()
@@ -226,6 +235,12 @@ namespace ComputerRoom.UI
             EnsureStyles();
 
             DrawTopHud();
+
+            if (_showFirstRunWizard)
+            {
+                DrawFirstRunWizard();
+                return;
+            }
 
             if (_showSettings)
             {
@@ -870,6 +885,61 @@ namespace ComputerRoom.UI
                 session.Screen.TypeAsciiChar(e.character);
                 e.Use();
             }
+        }
+
+        private void DrawFirstRunWizard()
+        {
+            float w = Mathf.Min(760, Screen.width - 50);
+            float h = Mathf.Min(540, Screen.height - 80);
+            var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+
+            GUILayout.BeginArea(rect, _boxStyle);
+            GUILayout.Label("Welcome to IBM System/370 Computer Room — First-Time Setup", _headerStyle);
+            GUILayout.Space(6);
+            GUILayout.Label("Enter your Hercules HTTP server details below (or skip to explore in Offline Simulation mode).");
+            GUILayout.Label("Optional services like Flashback can be left blank if not installed. You can change these anytime with F10.");
+            GUILayout.Space(12);
+
+            _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
+            _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
+            _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
+            _editConfig.FlashbackPrinterUrl = LabeledField("Flashback URL (opt):", _editConfig.FlashbackPrinterUrl);
+            _editConfig.TapeDirectory = LabeledField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory);
+            _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
+            _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
+            _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
+
+            GUILayout.Space(8);
+            _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 3279 terminals on startup");
+
+            GUILayout.Space(16);
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+            if (GUILayout.Button("Connect & Enter Computer Room", GUILayout.Height(38)))
+            {
+                _editConfig.FirstRunCompleted = true;
+                _editConfig.UseOfflineSimulation = string.IsNullOrWhiteSpace(_editConfig.HerculesBaseUrl);
+                _editConfig.EnsurePlatformDefaults();
+                RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
+                _showFirstRunWizard = false;
+                ComputerRoomUiState.SetPanelOpen(false);
+                _ = SyncHerculesNowAsync();
+            }
+            GUI.backgroundColor = Color.white;
+
+            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(235), GUILayout.Height(38)))
+            {
+                _editConfig.FirstRunCompleted = true;
+                _editConfig.UseOfflineSimulation = true;
+                _editConfig.EnsurePlatformDefaults();
+                RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
+                _showFirstRunWizard = false;
+                ComputerRoomUiState.SetPanelOpen(false);
+                _ = SyncHerculesNowAsync();
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndArea();
         }
 
         private void DrawSettingsWindow()

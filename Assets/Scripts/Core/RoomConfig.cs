@@ -7,6 +7,7 @@ namespace ComputerRoom.Core
     [Serializable]
     public class RoomConfig
     {
+        public bool FirstRunCompleted = false;
         public string HerculesBaseUrl = "http://10.10.10.101:8038";
         public string BasicAuthUsername = "";
         public string BasicAuthPassword = "";
@@ -14,6 +15,7 @@ namespace ComputerRoom.Core
         public bool AutoSyncHerculesOnStart = true;
         public bool KeepShowcaseLayoutWhenSynced = true;
         public string MainframeEra = "System370";
+        public string BundledHerculesDirectory = "";
         public string TapeDirectory = "";
         public string CardReaderDirectory = "";
         public string CardPunchDirectory = "";
@@ -101,7 +103,6 @@ namespace ComputerRoom.Core
 
             var defaults = new RoomConfig();
             defaults.EnsurePlatformDefaults();
-            Save(defaults);
             return defaults;
         }
 

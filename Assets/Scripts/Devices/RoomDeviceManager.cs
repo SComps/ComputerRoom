@@ -64,7 +64,7 @@ namespace ComputerRoom.Devices
                 catGo.AddComponent<ComputerRoomCat>();
             }
 
-            if (Config.AutoSyncHerculesOnStart)
+            if (Config.FirstRunCompleted && Config.AutoSyncHerculesOnStart)
                 await DiscoverAndSyncDevicesAsync();
         }
 
