@@ -214,6 +214,9 @@ namespace ComputerRoom.Editor
             var playerGo = BuildPlayerRig();
             uiController.Interaction = playerGo.GetComponent<InteractionController>();
 
+            // Configure Splash Screen with "Many thanks to the Mainframe Enthusiasts Discord" above Made with Unity
+            ConfigureSplashScreen();
+
             // Save Scene & Register in Build Settings
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -732,6 +735,30 @@ namespace ComputerRoom.Editor
             mat.SetFloat("_Smoothness", 0.92f);
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        private static void ConfigureSplashScreen()
+        {
+            const string splashPath = "Assets/Art/Textures/splash_thanks.png";
+            var importer = AssetImporter.GetAtPath(splashPath) as TextureImporter;
+            if (importer != null && importer.textureType != TextureImporterType.Sprite)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+            }
+
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(splashPath);
+            if (sprite != null)
+            {
+                PlayerSettings.SplashScreen.show = true;
+                PlayerSettings.SplashScreen.showUnityLogo = true;
+                PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.UnityLogoBelow;
+                PlayerSettings.SplashScreen.logos = new[]
+                {
+                    PlayerSettings.SplashScreen.Logo.Create(3.5f, sprite)
+                };
+            }
         }
 
         private static void EnsureFolderPath(string fullPath)
