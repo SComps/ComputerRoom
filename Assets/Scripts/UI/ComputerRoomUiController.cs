@@ -79,6 +79,7 @@ namespace ComputerRoom.UI
         private Font _monoFont;
         private Texture2D _darkBgTex;
         private Texture2D _panelBgTex;
+        private Texture2D _whiteTex;
 
         private void OnEnable()
         {
@@ -178,6 +179,7 @@ namespace ComputerRoom.UI
 
             _darkBgTex = MakeSolidTex(new Color(0.06f, 0.09f, 0.14f, 0.90f));
             _panelBgTex = MakeSolidTex(new Color(0.08f, 0.12f, 0.19f, 0.96f));
+            _whiteTex = MakeSolidTex(Color.white);
 
             _boxStyle = new GUIStyle(GUI.skin.box)
             {
@@ -325,15 +327,54 @@ namespace ComputerRoom.UI
 #endif
         }
 
+        private void DrawReticleBar(float x, float y, float w, float h, Color fill, Color outline)
+        {
+            GUI.color = outline;
+            GUI.DrawTexture(new Rect(x - 1f, y - 1f, w + 2f, h + 2f), _whiteTex);
+            GUI.color = fill;
+            GUI.DrawTexture(new Rect(x, y, w, h), _whiteTex);
+        }
+
         private void DrawReticleAndPrompt()
         {
-            float cx = Screen.width * 0.5f;
-            float cy = Screen.height * 0.5f;
-            GUI.color = new Color(0.5f, 0.9f, 1f, 0.85f);
-            GUI.Box(new Rect(cx - 3, cy - 3, 6, 6), GUIContent.none);
+            float cx = Mathf.Round(Screen.width * 0.5f);
+            float cy = Mathf.Round(Screen.height * 0.5f);
+            bool hasTarget = Interaction != null && Interaction.CurrentTarget != null;
+
+            Color fill = hasTarget
+                ? new Color(0.25f, 0.95f, 1.0f, 0.98f)
+                : new Color(0.96f, 0.98f, 1.0f, 0.92f);
+            Color outline = new Color(0f, 0f, 0f, 0.78f);
+
+            float gap = hasTarget ? 6f : 5f;
+            float len = hasTarget ? 10f : 8f;
+            const float thick = 2f;
+
+            // High-contrast outlined crosshair + center dot (clearly visible on both light & dark cabinets)
+            DrawReticleBar(cx - 1f, cy - 1f, 2f, 2f, fill, outline);
+            DrawReticleBar(cx - gap - len, cy - thick * 0.5f, len, thick, fill, outline); // Left
+            DrawReticleBar(cx + gap,       cy - thick * 0.5f, len, thick, fill, outline); // Right
+            DrawReticleBar(cx - thick * 0.5f, cy - gap - len, thick, len, fill, outline); // Top
+            DrawReticleBar(cx - thick * 0.5f, cy + gap,       thick, len, fill, outline); // Bottom
+
+            if (hasTarget)
+            {
+                // Subtle corner highlight brackets when locked onto an interactable device
+                const float bOff = 14f;
+                const float bLen = 5f;
+                DrawReticleBar(cx - bOff, cy - bOff, bLen, 2f, fill, outline);
+                DrawReticleBar(cx - bOff, cy - bOff, 2f, bLen, fill, outline);
+                DrawReticleBar(cx + bOff - bLen, cy - bOff, bLen, 2f, fill, outline);
+                DrawReticleBar(cx + bOff - 2f,   cy - bOff, 2f, bLen, fill, outline);
+                DrawReticleBar(cx - bOff, cy + bOff - 2f,   bLen, 2f, fill, outline);
+                DrawReticleBar(cx - bOff, cy + bOff - bLen, 2f, bLen, fill, outline);
+                DrawReticleBar(cx + bOff - bLen, cy + bOff - 2f,   bLen, 2f, fill, outline);
+                DrawReticleBar(cx + bOff - 2f,   cy + bOff - bLen, 2f, bLen, fill, outline);
+            }
+
             GUI.color = Color.white;
 
-            if (Interaction != null && Interaction.CurrentTarget != null)
+            if (hasTarget)
             {
                 var t = Interaction.CurrentTarget;
                 GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
