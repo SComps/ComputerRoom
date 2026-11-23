@@ -119,11 +119,14 @@ namespace ComputerRoom.Devices
                 ApplyLiveTexture(_crtRenderer.Texture);
 
                 // For MVS 3270 Master Console (e.g. 0010), vary it online as an MVS console via 0009 syscons
+                // and issue /d t so MVS immediately paints the live Master Console screen.
                 if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
                 {
-                    await Task.Delay(400);
+                    await Task.Delay(500);
                     string shortCuu = CuuAddress.Length == 4 && CuuAddress.StartsWith("0") ? CuuAddress.Substring(1) : CuuAddress;
                     await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+                    await Task.Delay(400);
+                    await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
                 }
 
                 return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");

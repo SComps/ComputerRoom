@@ -11,24 +11,27 @@ namespace ComputerRoom.Devices
     {
         private enum CatState { Hidden, Strolling, Pausing }
 
-        // Safe open-aisle waypoints across the raised-floor computer center
-        private static readonly Vector3[] AisleWaypoints =
+        // Connected open-aisle perimeter loop around the raised-floor walkways
+        // (adjacent nodes have clear line-of-sight with no cabinets in between)
+        private static readonly Vector3[] AisleLoop =
         {
-            new Vector3(-3.3f, 0f, -4.6f),
-            new Vector3( 0.0f, 0f, -4.5f),
-            new Vector3( 3.6f, 0f, -4.2f),
-            new Vector3( 3.7f, 0f, -0.4f),
-            new Vector3( 3.6f, 0f,  2.4f),
-            new Vector3( 0.2f, 0f,  0.2f),
-            new Vector3(-3.4f, 0f,  0.0f),
-            new Vector3(-3.4f, 0f,  4.8f),
-            new Vector3( 2.4f, 0f,  4.8f),
-            new Vector3( 0.0f, 0f, -2.8f)
+            new Vector3(-3.4f, 0f, -4.6f), // SW aisle
+            new Vector3( 0.0f, 0f, -4.6f), // S center aisle
+            new Vector3( 3.6f, 0f, -4.4f), // SE aisle (in front of tape bank)
+            new Vector3( 3.7f, 0f, -1.5f), // E aisle mid-south
+            new Vector3( 3.7f, 0f,  1.8f), // E aisle mid-north
+            new Vector3( 3.6f, 0f,  4.9f), // NE corner (between mainframe & DASD)
+            new Vector3( 0.0f, 0f,  5.0f), // N aisle (DASD storage wing)
+            new Vector3(-3.4f, 0f,  4.9f), // NW corner
+            new Vector3(-3.4f, 0f,  1.6f), // W aisle mid-north (in front of 3279s)
+            new Vector3(-3.4f, 0f, -1.6f)  // W aisle mid-south
         };
 
         private CatState _state = CatState.Hidden;
         private float _stateTimer;
         private int _stopsRemaining;
+        private int _currentNodeIdx;
+        private int _loopDirection = 1;
         private Vector3 _targetPos;
         private float _walkPhase;
         private float _walkSpeed = 0.85f;
@@ -69,20 +72,19 @@ namespace ComputerRoom.Devices
 
         private void BeginVisit()
         {
-            int startIdx = Random.Range(0, AisleWaypoints.Length);
-            transform.position = AisleWaypoints[startIdx];
-            PickNextWaypoint(startIdx);
-            _stopsRemaining = Random.Range(3, 7);
+            _currentNodeIdx = Random.Range(0, AisleLoop.Length);
+            _loopDirection = Random.value > 0.5f ? 1 : -1;
+            transform.position = AisleLoop[_currentNodeIdx];
+            AdvanceToNextLoopNode();
+            _stopsRemaining = Random.Range(4, 8);
             SetVisible(true);
             _state = CatState.Strolling;
         }
 
-        private void PickNextWaypoint(int excludeIdx = -1)
+        private void AdvanceToNextLoopNode()
         {
-            int next = Random.Range(0, AisleWaypoints.Length);
-            if (next == excludeIdx)
-                next = (next + 1) % AisleWaypoints.Length;
-            _targetPos = AisleWaypoints[next];
+            _currentNodeIdx = (_currentNodeIdx + _loopDirection + AisleLoop.Length) % AisleLoop.Length;
+            _targetPos = AisleLoop[_currentNodeIdx];
         }
 
         private void UpdateStrolling()
@@ -91,7 +93,7 @@ namespace ComputerRoom.Devices
             toTarget.y = 0f;
             float dist = toTarget.magnitude;
 
-            if (dist < 0.25f)
+            if (dist < 0.28f)
             {
                 _stopsRemaining--;
                 if (_stopsRemaining <= 0)
@@ -103,17 +105,26 @@ namespace ComputerRoom.Devices
                     return;
                 }
 
-                // Pause briefly (like a cat judging a warm floor tile)
-                _state = CatState.Pausing;
-                _stateTimer = Random.Range(2.5f, 5.5f);
-                ResetLimbs();
+                // Occasionally pause briefly (like a cat judging a warm floor tile)
+                if (Random.value < 0.45f)
+                {
+                    _state = CatState.Pausing;
+                    _stateTimer = Random.Range(2.2f, 4.8f);
+                    ResetLimbs();
+                }
+                else
+                {
+                    AdvanceToNextLoopNode();
+                }
                 return;
             }
 
-            Vector3 dir = toTarget / dist;
-            Quaternion targetRot = Quaternion.LookRotation(dir, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 4.5f);
-            transform.position += dir * (_walkSpeed * Time.deltaTime);
+            Vector3 desiredDir = toTarget / dist;
+            Vector3 moveDir = SteerAroundObstacles(desiredDir);
+
+            Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 5.0f);
+            transform.position += moveDir * (_walkSpeed * Time.deltaTime);
 
             // Cute 4-leg walking cycle + upright swaying tail
             _walkPhase += Time.deltaTime * 9.5f;
@@ -130,6 +141,30 @@ namespace ComputerRoom.Devices
                 _headPivot.localRotation = Quaternion.Euler(Mathf.Sin(_walkPhase * 0.5f) * 3f, 0f, 0f);
         }
 
+        private Vector3 SteerAroundObstacles(Vector3 desiredDir)
+        {
+            Vector3 origin = transform.position + Vector3.up * 0.25f;
+            const float radius = 0.20f;
+            const float lookAhead = 0.72f;
+
+            if (!Physics.SphereCast(origin, radius, desiredDir, out _, lookAhead, ~0, QueryTriggerInteraction.Ignore))
+                return desiredDir;
+
+            // Try steering left or right in 30/60/90 degree increments to walk cleanly around cabinets/player
+            float[] angles = { 30f, -30f, 60f, -60f, 90f, -90f };
+            foreach (float ang in angles)
+            {
+                Vector3 candidate = Quaternion.Euler(0f, ang, 0f) * desiredDir;
+                if (!Physics.SphereCast(origin, radius, candidate, out _, lookAhead, ~0, QueryTriggerInteraction.Ignore))
+                    return candidate.normalized;
+            }
+
+            // If boxed in, reverse direction along the aisle loop
+            _loopDirection = -_loopDirection;
+            AdvanceToNextLoopNode();
+            return -desiredDir;
+        }
+
         private void UpdatePausing()
         {
             _stateTimer -= Time.deltaTime;
@@ -144,7 +179,7 @@ namespace ComputerRoom.Devices
 
             if (_stateTimer <= 0f)
             {
-                PickNextWaypoint();
+                AdvanceToNextLoopNode();
                 _state = CatState.Strolling;
             }
         }
