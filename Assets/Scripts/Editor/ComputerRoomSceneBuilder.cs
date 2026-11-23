@@ -84,17 +84,18 @@ namespace ComputerRoom.Editor
             var matExitSign = CreateLitMaterial($"{MaterialsDir}/ExitSign.mat", Color.white, $"{TexturesDir}/exit_sign.png", Vector2.one, 0.1f, 0.5f, true, 1.35f);
             var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", new Color(0.86f, 0.94f, 0.84f), null, Vector2.one, 0f, 0.15f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
+            var matKeyboardTop = CreateLitMaterial($"{MaterialsDir}/Ibm3270Keyboard.mat", Color.white, $"{TexturesDir}/ibm3270_keyboard.png", Vector2.one, 0.06f, 0.34f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
             var matLed = CreateEmissiveMaterial($"{MaterialsDir}/StatusLed.mat", new Color(0.95f, 0.65f, 0.1f), new Color(1.8f, 1.2f, 0.2f));
 
             // 3. Build Modular Device Prefabs
             var s370Prefab = BuildMainframePrefab(s370Era, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matS370Panel, matLed);
-            var consolePrefab = BuildConsolePrefab(matDesk, matCharcoal, matIbmBlue, mat3279Screen, matLed);
+            var consolePrefab = BuildConsolePrefab(matDesk, matOffWhite, matCharcoal, matIbmBlue, matAluminum, mat3279Screen, matKeyboardTop, matLed);
             var tapePrefab = BuildTapeDrivePrefab(matIbmBlue, matCharcoal, matAluminum, mat3420Front, matReel, matLed);
             var cardPrefab = BuildCardUnitPrefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat2540Front, matLed);
             var printerPrefab = BuildPrinter1403Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat1403Front, matGreenbar, matLed);
             var dasdPrefab = BuildDasd3350Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat3350Front, mat3380Front, mat3390Front, mat2314Front, matLed);
-            var termPrefab = BuildTerminal3279Prefab(matDesk, matOffWhite, matCharcoal, mat3279Screen, matLed);
+            var termPrefab = BuildTerminal3279Prefab(matDesk, matOffWhite, matCharcoal, matAluminum, mat3279Screen, matKeyboardTop, matLed);
             AssetDatabase.SaveAssets();
 
             // 4. Create & Populate Scene
@@ -464,7 +465,9 @@ namespace ComputerRoom.Editor
             return prefab;
         }
 
-        private static GameObject BuildConsolePrefab(Material matDesk, Material matCharcoal, Material matBlue, Material matScreen, Material matLed)
+        private static GameObject BuildConsolePrefab(
+            Material matDesk, Material matOffWhite, Material matCharcoal, Material matBlue,
+            Material matAluminum, Material matScreen, Material matKeyboardTop, Material matLed)
         {
             var root = new GameObject("IBM_OperatorConsole");
             var unit = root.AddComponent<OperatorConsoleUnit>();
@@ -482,7 +485,7 @@ namespace ComputerRoom.Editor
             CreateBox("LegRight", vis.transform, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), matCharcoal);
             CreateBox("ConsoleHousing", vis.transform, new Vector3(0f, 1.02f, -0.10f), new Vector3(0.66f, 0.48f, 0.46f), matBlue);
             CreateBox("ConsoleScreen", vis.transform, new Vector3(0f, 1.04f, 0.135f), new Vector3(0.54f, 0.36f, 0.015f), matScreen, false);
-            CreateBox("Keyboard", vis.transform, new Vector3(0f, 0.79f, 0.22f), new Vector3(0.56f, 0.05f, 0.22f), matCharcoal);
+            BuildDetailed3270Keyboard(vis.transform, new Vector3(0f, 0.775f, 0.23f), matOffWhite, matCharcoal, matAluminum, matKeyboardTop);
             unit.HighlightIndicator = CreateBox("StatusLed", vis.transform, new Vector3(0.26f, 1.22f, 0.135f), new Vector3(0.06f, 0.025f, 0.015f), matLed, false).GetComponent<Renderer>();
 
             var col = root.AddComponent<BoxCollider>();
@@ -656,7 +659,9 @@ namespace ComputerRoom.Editor
             return prefab;
         }
 
-        private static GameObject BuildTerminal3279Prefab(Material matDesk, Material matOffWhite, Material matCharcoal, Material matScreen, Material matLed)
+        private static GameObject BuildTerminal3279Prefab(
+            Material matDesk, Material matOffWhite, Material matCharcoal,
+            Material matAluminum, Material matScreen, Material matKeyboardTop, Material matLed)
         {
             var root = new GameObject("IBM_3279_Terminal");
             var unit = root.AddComponent<Terminal3279Unit>();
@@ -678,8 +683,7 @@ namespace ComputerRoom.Editor
             CreateBox("CrtHousing", vis.transform, new Vector3(0f, 1.06f, -0.08f), new Vector3(0.54f, 0.44f, 0.46f), matOffWhite);
             CreateBox("CrtBezel", vis.transform, new Vector3(0f, 1.06f, 0.152f), new Vector3(0.48f, 0.38f, 0.02f), matCharcoal);
             CreateBox("CrtScreen", vis.transform, new Vector3(0f, 1.06f, 0.164f), new Vector3(0.42f, 0.32f, 0.01f), matScreen, false);
-            CreateBox("Keyboard3270", vis.transform, new Vector3(0f, 0.79f, 0.22f), new Vector3(0.52f, 0.045f, 0.21f), matOffWhite);
-            CreateBox("KeyboardKeys", vis.transform, new Vector3(0f, 0.818f, 0.22f), new Vector3(0.46f, 0.016f, 0.15f), matCharcoal, false);
+            BuildDetailed3270Keyboard(vis.transform, new Vector3(0f, 0.770f, 0.22f), matOffWhite, matCharcoal, matAluminum, matKeyboardTop);
             // Operator Swivel Chair tucked cleanly in front of desk
             BuildOperatorChair(vis.transform, new Vector3(0f, 0f, 0.66f), matCharcoal, matOffWhite);
             unit.HighlightIndicator = CreateBox("PowerLed", vis.transform, new Vector3(0.20f, 0.89f, 0.165f), new Vector3(0.04f, 0.02f, 0.01f), matLed, false).GetComponent<Renderer>();
@@ -691,6 +695,54 @@ namespace ComputerRoom.Editor
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_3279_Terminal.prefab");
             Object.DestroyImmediate(root);
             return prefab;
+        }
+
+        private static void BuildDetailed3270Keyboard(
+            Transform parent, Vector3 localPos, Material matOffWhite,
+            Material matCharcoal, Material matAluminum, Material matKeyboardTop)
+        {
+            var kbRoot = new GameObject("Keyboard3270_Detailed");
+            kbRoot.transform.SetParent(parent, false);
+            kbRoot.transform.localPosition = localPos;
+            // Classic ergonomic 7-degree slope facing the operator (+Z)
+            kbRoot.transform.localRotation = Quaternion.Euler(7f, 0f, 0f);
+
+            // Heavy wedge base + lower charcoal plinth
+            CreateBox("KbdPlinth", kbRoot.transform, new Vector3(0f, 0.008f, 0f), new Vector3(0.55f, 0.016f, 0.235f), matCharcoal, false);
+            CreateBox("KbdBody", kbRoot.transform, new Vector3(0f, 0.026f, 0f), new Vector3(0.56f, 0.028f, 0.245f), matOffWhite, false);
+
+            // Chunky raised rear forehead bezel (authentic IBM 3270 / Model F silhouette)
+            CreateBox("KbdForehead", kbRoot.transform, new Vector3(0f, 0.044f, -0.105f), new Vector3(0.56f, 0.018f, 0.036f), matOffWhite, false);
+            CreateBox("KbdLeftRim", kbRoot.transform, new Vector3(-0.273f, 0.042f, 0.008f), new Vector3(0.014f, 0.012f, 0.228f), matOffWhite, false);
+            CreateBox("KbdRightRim", kbRoot.transform, new Vector3(0.273f, 0.042f, 0.008f), new Vector3(0.014f, 0.012f, 0.228f), matOffWhite, false);
+            CreateBox("KbdFrontLip", kbRoot.transform, new Vector3(0f, 0.037f, 0.118f), new Vector3(0.56f, 0.010f, 0.012f), matOffWhite, false);
+
+            // High-resolution IBM 3270 122-key top keycap deck (PF1-PF24, ATTN/CLEAR, QWERTY, ENTER, Numpad)
+            var topQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            topQuad.name = "KbdKeycapDeck";
+            topQuad.transform.SetParent(kbRoot.transform, false);
+            topQuad.transform.localPosition = new Vector3(0f, 0.0425f, 0.002f);
+            // Facing +Y with top edge (PF13-PF24) toward -Z (monitor) and right side (numpad) toward -X (operator's right)
+            topQuad.transform.localRotation = Quaternion.Euler(90f, 180f, 0f);
+            topQuad.transform.localScale = new Vector3(0.535f, 0.228f, 1f);
+            topQuad.GetComponent<Renderer>().sharedMaterial = matKeyboardTop;
+            Object.DestroyImmediate(topQuad.GetComponent<Collider>());
+
+            // Metallic IBM trim bar on rear forehead (operator's top-right)
+            CreateBox("KbdIbmBadge", kbRoot.transform, new Vector3(-0.205f, 0.054f, -0.105f), new Vector3(0.062f, 0.003f, 0.016f), matAluminum, false);
+
+            // Coiled cord curling back toward the CRT pedestal
+            for (int c = 0; c < 6; c++)
+            {
+                var coil = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                coil.name = $"KbdCordCoil_{c}";
+                coil.transform.SetParent(kbRoot.transform, false);
+                coil.transform.localPosition = new Vector3(-0.04f + c * 0.006f, 0.022f, -0.135f - c * 0.012f);
+                coil.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                coil.transform.localScale = new Vector3(0.011f, 0.009f, 0.011f);
+                coil.GetComponent<Renderer>().sharedMaterial = matCharcoal;
+                Object.DestroyImmediate(coil.GetComponent<Collider>());
+            }
         }
 
         private static GameObject CreateBox(string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat, bool keepCollider = true)

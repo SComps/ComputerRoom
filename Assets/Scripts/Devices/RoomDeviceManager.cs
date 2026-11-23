@@ -71,7 +71,7 @@ namespace ComputerRoom.Devices
                 bool isLocal = host == "127.0.0.1" || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
                 if (!Config.UseOfflineSimulation && isLocal && BundledTk5Launcher.IsValidTk5Directory(Config.BundledHerculesDirectory))
                 {
-                    bool alreadyUp = await BundledTk5Launcher.IsPortListeningAsync("127.0.0.1", Config.GetHerculesPort(), 500);
+                    bool alreadyUp = await BundledTk5Launcher.IsHttpReadyAsync("127.0.0.1", Config.GetHerculesPort(), 800);
                     if (!alreadyUp)
                     {
                         StatusMessageChanged?.Invoke("Starting bundled MVS TK5 Hercules...");
@@ -195,6 +195,20 @@ namespace ComputerRoom.Devices
             StatusMessageChanged?.Invoke($"Connecting to {Client.EndpointUrl}...");
 
             HerculesSystemSnapshot snapshot = await Client.DiscoverConfigurationAsync();
+
+            // Newly started Hercules (e.g. bundled TK5) can take a few extra seconds for
+            // its HTTP CGI handler to respond cleanly; retry before falling back to offline mode.
+            if (!snapshot.Connected && !Config.UseOfflineSimulation)
+            {
+                for (int attempt = 2; attempt <= 4; attempt++)
+                {
+                    StatusMessageChanged?.Invoke($"Waiting for Hercules HTTP ({Client.EndpointUrl}) — retry {attempt}/4...");
+                    await Task.Delay(1500);
+                    snapshot = await Client.DiscoverConfigurationAsync();
+                    if (snapshot.Connected)
+                        break;
+                }
+            }
 
             if (!snapshot.Connected && !Config.UseOfflineSimulation)
             {
@@ -419,7 +433,8 @@ namespace ComputerRoom.Devices
             if (MvsConsoleTerminal != null && MvsConsoleTerminal.gameObject.activeInHierarchy && !MvsConsoleTerminal.IsBuiltInConnected)
             {
                 await MvsConsoleTerminal.ConnectBuiltInJ3270Async();
-                await Task.Delay(200);
+                await Task.Delay(250);
+                _ = VaryMasterConsoleAfterIplAsync();
             }
 
             for (int i = 0; i < Terminals.Count; i++)
@@ -429,8 +444,28 @@ namespace ComputerRoom.Devices
                     continue;
 
                 await unit.ConnectBuiltInJ3270Async();
-                await Task.Delay(180);
+                await Task.Delay(200);
             }
+        }
+
+        private async Task VaryMasterConsoleAfterIplAsync()
+        {
+            // When TK5 has just started, MVS takes ~15-25s to complete IPL and start DIDOCS.
+            // Re-issue /v 010,console,auth=all once MVS is up so 0010 activates automatically.
+            await Task.Delay(18000);
+            if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
+                return;
+
+            string cuu = string.IsNullOrWhiteSpace(MvsConsoleTerminal.CuuAddress) ? "0010" : MvsConsoleTerminal.CuuAddress;
+            bool isOpen = await Client.IsDeviceOpenNowAsync(cuu);
+            if (!isOpen)
+                return;
+
+            string shortCuu = cuu.TrimStart('0');
+            if (shortCuu.Length < 3) shortCuu = shortCuu.PadLeft(3, '0');
+            await Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+            await Task.Delay(350);
+            await Client.SendCommandAsync("/d t");
         }
 
         public void ShutdownAllSessions()
