@@ -756,7 +756,7 @@ namespace ComputerRoom.Editor
                 PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.UnityLogoBelow;
                 PlayerSettings.SplashScreen.logos = new[]
                 {
-                    PlayerSettings.SplashScreen.Logo.Create(3.5f, sprite)
+                    PlayerSettings.SplashScreenLogo.Create(3.5f, sprite)
                 };
             }
         }
