@@ -73,12 +73,10 @@ Aim the small center-screen reticle at any cabinet or workstation within reach (
 - Each dual-spindle cabinet displays its bound Hercules DASD volumes (CUU address, model, backing image path, online status, and total I/O count) plus a `/d u,dasd,online` quick button.
 - When syncing with a Hercules instance that has more DASD volumes than the default 6 cabinets, the room **automatically spawns additional cabinets and enlarges the raised floor, walls, and ceiling** to fit.
 
-### IBM 3279 Color Display Terminals (`0400`+) — Built-in `j3270` & LizTerm
-- **Built-in `j3270` Native 3279 Terminal** *(ported from `j3270` / `lib3270j` under the Unlicense)*:
-  - Click **Connect Built-in j3270** to connect natively inside Unity to Hercules' IP address and auto-discovered 3270 port (`cnslport` / device `PORT=`, e.g., `10.10.10.101:3270`).
-  - Displays the live 24×80 7-color IBM 3279 screen both inside the overlay and directly on the glowing 3D 3279 monitor in the computer room.
-  - Type directly on your keyboard (`Tab`, `Backspace`, Arrow Keys, `Enter`, `F1`–`F12`) or click the on-screen **`Enter`**, **`Clear`**, **`Tab`**, **`PA1`**, **`PA2`**, and **`PF1`–`PF12`** buttons.
-- **Launch / Focus LizTerm**: Opens `C:\Program Files\LizTerm\LizTerm.App.exe` (passing `{host}:{port}` automatically) or brings an already-running LizTerm window to the front, with optional **Mirror LizTerm to CRT** live window capture.
+### IBM 3279 Color Display Terminals (`0400`+) — Built-in `j3270`
+- **Live on Startup**: When connected to Hercules, each 3279 workstation automatically starts its built-in `j3270` session (connecting to Hercules' IP and auto-discovered `cnslport` / device port, e.g., `10.10.10.101:3270`) and displays the live 24×80 7-color MVS/CE screen directly on the 3D CRT monitors as soon as you enter the room.
+- **Instant Terminal Interaction**: Press **`E`** / **Left-Click** / Xbox **`A`** on any 3279 workstation to open directly into the live `j3270` terminal window (auto-connecting immediately if not already connected).
+- **Keyboard & 3270 AID Keys**: Type directly on your keyboard (`Tab`, `Backspace`, Arrow Keys, `Enter`, `F1`–`F12`) or click the on-screen **`Enter`**, **`Clear`**, **`Tab`**, **`PA1`**, **`PA2`**, and **`PF1`–`PF12`** buttons. *(Ported from `j3270` / `lib3270j` under the Unlicense.)*
 
 ---
 
@@ -91,8 +89,8 @@ Press **`F10`** (or **`Start`** on an Xbox controller) at any time to configure:
 - **Card Reader Dir / Card Punch Dir**: Default `E:\ComputerRoom\ExternalData\Cards\Reader` & `...\Punch`.
 - **Printer Output Dir**: Default `E:\ComputerRoom\ExternalData\Printers`.
 - **Flashback Web URL**: Default `https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1` (clear this field if you do not use Flashback).
-- **Terminal App (`.exe`/`.jar`)**: Default `C:\Program Files\LizTerm\LizTerm.App.exe` with default args `{host}:{port}` (automatically connects LizTerm to `10.10.10.101:3270`; also supports Java `.jar` or `.bat` with `{host}`, `{port}`, `{cuu}` placeholders).
-- **Auto-Mirror Terminal to 3D CRT**: Automatically projects the live LizTerm window onto the 3D 3279 CRT monitor when launched or focused.
+- **Auto-connect built-in `j3270` terminals on startup**: Automatically connects 3279 workstations to Hercules' IP and discovered 3270 port when the room opens so their 3D CRT monitors display live MVS/CE screens right away.
+- **Optional External Terminal**: Leave blank to use built-in `j3270`, or specify an optional `.exe` / `.jar` path if you also want an external terminal launcher button.
 - **Force Offline Simulation Mode**: Explore and test all device panels without connecting to a live Hercules server.
 - **Keep showcase cabinets visible**: Keeps empty showcase cabinets visible even when Hercules reports fewer devices.
 

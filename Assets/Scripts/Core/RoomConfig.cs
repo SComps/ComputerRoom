@@ -19,10 +19,10 @@ namespace ComputerRoom.Core
         public string CardPunchDirectory = @"E:\ComputerRoom\ExternalData\Cards\Punch";
         public string PrinterOutputDirectory = @"E:\ComputerRoom\ExternalData\Printers";
         public string FlashbackPrinterUrl = "https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1";
-        public string ExternalTerminalPath = @"C:\Program Files\LizTerm\LizTerm.App.exe";
+        public bool AutoConnectJ3270OnStart = true;
+        public string ExternalTerminalPath = "";
         public string ExternalTerminalArgs = "{host}:{port}";
         public int Tn3270Port = 3270;
-        public bool AutoMirrorTerminalToCrt = true;
         public int HttpTimeoutSeconds = 5;
 
         public string GetHerculesHost()

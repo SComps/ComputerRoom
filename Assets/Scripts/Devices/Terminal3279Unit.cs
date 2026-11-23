@@ -59,11 +59,10 @@ namespace ComputerRoom.Devices
             get
             {
                 if (IsBuiltInConnected)
-                    return $"j3270 LIVE • {ResolvedHerculesHost}:{ResolvedHerculesPort} • {CuuAddress}";
-                var mirrorTag = IsMirroring ? (HasLiveFrame ? " • Live LizTerm Mirrored" : " • Waiting for LizTerm...") : "";
+                    return $"j3270 LIVE • {ResolvedHerculesHost}:{ResolvedHerculesPort} • {CuuAddress} • Click to open terminal";
                 return BoundDeviceInfo != null
-                    ? $"3279 Color Display • {BoundDeviceInfo.CuuAddress} ({ResolvedHerculesHost}:{ResolvedHerculesPort}){mirrorTag}"
-                    : $"IBM 3279 Color Display Terminal ({ResolvedHerculesHost}:{ResolvedHerculesPort}){mirrorTag}";
+                    ? $"j3270 3279 Display • {BoundDeviceInfo.CuuAddress} ({ResolvedHerculesHost}:{ResolvedHerculesPort}) • Click to connect"
+                    : $"j3270 3279 Display ({ResolvedHerculesHost}:{ResolvedHerculesPort}) • Click to connect";
             }
         }
 
@@ -137,9 +136,7 @@ namespace ComputerRoom.Devices
                 if (existing != IntPtr.Zero)
                 {
                     ExternalTerminalLauncher.FocusWindow(existing);
-                    if (config.AutoMirrorTerminalToCrt && !IsBuiltInConnected)
-                        SetMirroring(true);
-                    return "Focused running LizTerm window.";
+                    return "Focused external terminal window.";
                 }
             }
 
@@ -154,11 +151,7 @@ namespace ComputerRoom.Devices
 
             var res = ExternalTerminalLauncher.Launch(launchCfg, CuuAddress);
             if (res.Success)
-            {
                 _trackedProcess = res.Process;
-                if (config.AutoMirrorTerminalToCrt && !IsBuiltInConnected)
-                    SetMirroring(true);
-            }
             return res.Message;
         }
 

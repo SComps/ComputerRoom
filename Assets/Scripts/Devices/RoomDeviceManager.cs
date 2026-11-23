@@ -166,7 +166,7 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Bind 3279 Terminals
+            // Bind 3279 Terminals & auto-connect built-in j3270 sessions to mirror live screens on 3D CRTs
             var terms = snapshot.GetByCategory(HerculesDeviceCategory.Terminal3270);
             for (int i = 0; i < Terminals.Count; i++)
             {
@@ -183,6 +183,9 @@ namespace ComputerRoom.Devices
                     unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
                 }
             }
+
+            if (Config.AutoConnectJ3270OnStart && snapshot.Connected && !snapshot.IsSimulated)
+                _ = AutoConnectTerminalsAsync();
 
             // Bind DASD Volumes (2 volumes per dual-spindle cabinet) & dynamically enlarge room if needed
             var dasdVolumes = snapshot.GetByCategory(HerculesDeviceCategory.Dasd);
@@ -236,6 +239,19 @@ namespace ComputerRoom.Devices
                 {
                     unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
                 }
+            }
+        }
+
+        private async Task AutoConnectTerminalsAsync()
+        {
+            for (int i = 0; i < Terminals.Count; i++)
+            {
+                var unit = Terminals[i];
+                if (unit == null || !unit.gameObject.activeInHierarchy || unit.IsBuiltInConnected)
+                    continue;
+
+                await unit.ConnectBuiltInJ3270Async();
+                await Task.Delay(180);
             }
         }
     }

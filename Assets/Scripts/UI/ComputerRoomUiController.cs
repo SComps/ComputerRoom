@@ -121,6 +121,8 @@ namespace ComputerRoom.UI
             }
             else if (unit is MainframeUnit mf)
                 _iplAddressInput = mf.DefaultIplAddress;
+            else if (unit is Terminal3279Unit term && !term.IsBuiltInConnected)
+                _ = ConnectJ3270Async(term);
         }
 
         private void ToggleSettings()
@@ -700,38 +702,35 @@ namespace ComputerRoom.UI
         private void DrawTerminal3279Body(Terminal3279Unit term)
         {
             var cfg = RoomDeviceManager.Instance?.Config;
-            GUILayout.Label($"IBM 3279 Color Display Terminal — CUU {term.CuuAddress}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", _subHeaderStyle);
+            GUILayout.Label($"j3270 IBM 3279 Color Display Terminal — CUU {term.CuuAddress}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", _subHeaderStyle);
             GUILayout.Space(4);
 
             GUILayout.BeginHorizontal();
             if (!term.IsBuiltInConnected)
             {
                 GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-                if (GUILayout.Button($"Connect Built-in j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(315), GUILayout.Height(28)))
+                if (GUILayout.Button($"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(280), GUILayout.Height(28)))
                     _ = ConnectJ3270Async(term);
                 GUI.backgroundColor = Color.white;
             }
             else
             {
                 GUI.backgroundColor = new Color(0.85f, 0.30f, 0.25f);
-                if (GUILayout.Button("Disconnect j3270", GUILayout.Width(150), GUILayout.Height(28)))
+                if (GUILayout.Button("Disconnect j3270", GUILayout.Width(145), GUILayout.Height(28)))
                 {
                     term.DisconnectBuiltInJ3270();
-                    _actionFeedback = "Disconnected built-in j3270 session.";
+                    _actionFeedback = "Disconnected j3270 session.";
                 }
                 GUI.backgroundColor = Color.white;
+
+                if (GUILayout.Button("Reconnect j3270", GUILayout.Width(140), GUILayout.Height(28)))
+                    _ = ConnectJ3270Async(term);
             }
 
-            if (GUILayout.Button("Launch / Focus LizTerm", GUILayout.Width(165), GUILayout.Height(28)))
-                _actionFeedback = term.LaunchOrFocusTerminal(cfg, false);
-
-            var mirrorLabel = term.IsMirroring ? "Stop LizTerm Mirror" : "Mirror LizTerm to CRT";
-            if (GUILayout.Button(mirrorLabel, GUILayout.Width(165), GUILayout.Height(28)))
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.ExternalTerminalPath))
             {
-                term.SetMirroring(!term.IsMirroring);
-                _actionFeedback = term.IsMirroring
-                    ? "Mirroring live LizTerm window onto this 3D 3279 CRT monitor."
-                    : "Stopped LizTerm mirroring.";
+                if (GUILayout.Button("Open External Terminal", GUILayout.Width(175), GUILayout.Height(28)))
+                    _actionFeedback = term.LaunchOrFocusTerminal(cfg, false);
             }
             GUILayout.EndHorizontal();
 
@@ -758,26 +757,18 @@ namespace ComputerRoom.UI
                         term.BuiltInSession.SendPf(pf);
                 }
                 GUILayout.EndHorizontal();
-                GUILayout.Label("Built-in j3270 active (also rendered live on the 3D 3279 monitor) — Type directly, Tab/Arrows/Backspace, Enter, or F1-F12.");
-            }
-            else if (term.IsMirroring && term.HasLiveFrame && term.LiveScreenTexture != null)
-            {
-                GUILayout.Label("Live LizTerm Display Preview (also projected onto the 3D 3279 monitor in the room):", _subHeaderStyle);
-                var previewRect = GUILayoutUtility.GetRect(780, 340, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
-                GUI.DrawTexture(previewRect, term.LiveScreenTexture, ScaleMode.ScaleToFit);
+                GUILayout.Label("j3270 live session (mirrored onto this 3D 3279 monitor) — Type directly, Tab/Arrows/Backspace, Enter, or F1-F12.");
             }
             else
             {
                 GUILayout.TextArea(
-                    "  MVS/CE 3.8J — IBM 3279-S2B COLOR DISPLAY STATION (j3270 .NET + LizTerm)\n" +
-                    "  =======================================================================\n" +
+                    "  j3270 — IBM 3279-S2B COLOR DISPLAY STATION\n" +
+                    "  ==========================================\n" +
                     $"  Device CUU     : {term.CuuAddress}\n" +
                     $"  Hercules Host  : {term.ResolvedHerculesHost}\n" +
-                    $"  Hercules Port  : {term.ResolvedHerculesPort} (auto-discovered via cnslport / devlist)\n" +
-                    $"  Status         : {term.StatusSummary}\n\n" +
-                    "  • Click 'Connect Built-in j3270' above for a native interactive 3279 terminal\n" +
-                    "    right inside Unity (also rendered live on the 3D CRT monitor!).\n" +
-                    "  • Or click 'Launch / Focus LizTerm' to open LizTerm externally.",
+                    $"  Hercules Port  : {term.ResolvedHerculesPort} (discovered via Hercules cnslport / devlist)\n" +
+                    $"  Status         : {(term.BuiltInSession != null ? term.BuiltInSession.StatusMessage : "Connecting...")}\n\n" +
+                    "  Waiting for j3270 TN3270 connection to Hercules...",
                     _monoStyle, GUILayout.Height(310));
             }
         }
@@ -870,11 +861,11 @@ namespace ComputerRoom.UI
             _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
             _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
             _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
-            _editConfig.ExternalTerminalPath = LabeledField("Terminal App (.exe/.jar):", _editConfig.ExternalTerminalPath);
-            _editConfig.ExternalTerminalArgs = LabeledField("Terminal Args (opt):", _editConfig.ExternalTerminalArgs);
+            _editConfig.ExternalTerminalPath = LabeledField("Optional External Term:", _editConfig.ExternalTerminalPath);
+            _editConfig.ExternalTerminalArgs = LabeledField("External Term Args:", _editConfig.ExternalTerminalArgs);
 
             GUILayout.Space(6);
-            _editConfig.AutoMirrorTerminalToCrt = GUILayout.Toggle(_editConfig.AutoMirrorTerminalToCrt, " Automatically mirror live LizTerm / terminal window onto 3D 3279 CRT screen");
+            _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 terminals on startup (live 3D CRT screens)");
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
             _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
 
