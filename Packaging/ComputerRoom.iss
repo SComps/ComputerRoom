@@ -67,8 +67,8 @@ Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
 ; Core Unity Windows x64 build (excluding mvs-tk5 so it can be an optional component, and Unity's DoNotShip debug folders)
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Bundled MVS 3.8j TK5 distribution
-Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Flags: ignoreversion recursesubdirs createallsubdirs
+; Bundled MVS 3.8j TK5 distribution (skipped if user chooses to keep an existing mvs-tk5 installation)
+Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Check: ShouldInstallTk5; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
@@ -78,3 +78,99 @@ Name: "{autodesktop}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoo
 
 [Run]
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM System/370 Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  KeepExistingTk5: Boolean;
+  LastPromptedTk5Dir: String;
+
+function HasExistingTk5(const AppDir: String): Boolean;
+var
+  Tk5Dir: String;
+begin
+  Tk5Dir := AddBackslash(AppDir) + 'mvs-tk5';
+  Result := DirExists(Tk5Dir) and
+            (FileExists(AddBackslash(Tk5Dir) + 'conf\tk5.cnf') or
+             FileExists(AddBackslash(Tk5Dir) + 'mvs.bat'));
+end;
+
+function ShouldInstallTk5: Boolean;
+begin
+  Result := not KeepExistingTk5;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  KeepExistingTk5 := False;
+  LastPromptedTk5Dir := '';
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if WizardSilent and WizardIsComponentSelected('tk5') and HasExistingTk5(ExpandConstant('{app}')) then
+    KeepExistingTk5 := True;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  AppDir, Tk5Dir: String;
+begin
+  Result := True;
+
+  if CurPageID = wpSelectComponents then
+  begin
+    AppDir := WizardDirValue;
+    Tk5Dir := AddBackslash(AppDir) + 'mvs-tk5';
+
+    if WizardIsComponentSelected('tk5') and HasExistingTk5(AppDir) then
+    begin
+      if CompareText(LastPromptedTk5Dir, Tk5Dir) <> 0 then
+      begin
+        LastPromptedTk5Dir := Tk5Dir;
+        if WizardSilent then
+        begin
+          KeepExistingTk5 := True;
+        end
+        else
+        begin
+          KeepExistingTk5 := (MsgBox(
+            'An existing MVS 3.8j TK5 installation was detected at:' + #13#10 +
+            Tk5Dir + #13#10#13#10 +
+            'Would you like to KEEP your existing mvs-tk5 folder (preserving your DASD volumes, JCL, tapes, and configuration)?' + #13#10#13#10 +
+            'Click YES to keep your existing mvs-tk5 untouched (Recommended).' + #13#10 +
+            'Click NO to replace mvs-tk5 with a fresh copy.',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES);
+        end;
+      end;
+    end
+    else
+    begin
+      KeepExistingTk5 := False;
+      LastPromptedTk5Dir := '';
+    end;
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  S: String;
+begin
+  S := '';
+  if MemoUserInfoInfo <> '' then S := S + MemoUserInfoInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
+  if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
+  if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;
+  if WizardIsComponentSelected('tk5') and HasExistingTk5(WizardDirValue) then
+  begin
+    if KeepExistingTk5 then
+      S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Keeping existing installation (will not be overwritten)' + NewLine + NewLine
+    else
+      S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Replacing existing installation with fresh bundled copy' + NewLine + NewLine;
+  end;
+  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
+  Result := S;
+end;
