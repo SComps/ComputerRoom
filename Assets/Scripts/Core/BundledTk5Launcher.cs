@@ -91,6 +91,27 @@ namespace ComputerRoom.Core
             }
         }
 
+        public static bool IsHerculesProcessRunning()
+        {
+            try
+            {
+                var procs = Process.GetProcessesByName("hercules");
+                bool running = procs != null && procs.Length > 0;
+                if (procs != null)
+                {
+                    foreach (var p in procs)
+                    {
+                        try { p.Dispose(); } catch { }
+                    }
+                }
+                return running;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static async Task<bool> IsPortListeningAsync(string host, int port, int timeoutMs = 800)
         {
             try
@@ -135,45 +156,53 @@ namespace ComputerRoom.Core
                     Success = true,
                     AlreadyRunning = true,
                     Tk5Directory = fullDir,
-                    Message = $"MVS TK5 Hercules is already running on 127.0.0.1:{DefaultTk5HttpPort}."
+                    Message = $"MVS TK5 Hercules is already running on 127.0.0.1:{DefaultTk5HttpPort} — reconnecting to existing instance."
                 };
             }
 
-            try
+            bool processAlreadyRunning = IsHerculesProcessRunning();
+            if (processAlreadyRunning)
             {
-                onProgress?.Invoke("Launching bundled MVS TK5 (mvs.bat / mvs)...");
+                onProgress?.Invoke("Existing Hercules process detected — waiting for HTTP on 127.0.0.1:8038 (not launching a duplicate)...");
+            }
+            else
+            {
+                try
+                {
+                    onProgress?.Invoke("Launching bundled MVS TK5 (mvs.bat / mvs)...");
 
-                ProcessStartInfo psi;
+                    ProcessStartInfo psi;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                psi = new ProcessStartInfo
-                {
-                    FileName = "cmd.exe",
-                    Arguments = "/c mvs.bat",
-                    WorkingDirectory = fullDir,
-                    UseShellExecute = true,
-                    WindowStyle = ProcessWindowStyle.Minimized
-                };
+                    psi = new ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = "/c mvs.bat",
+                        WorkingDirectory = fullDir,
+                        UseShellExecute = true,
+                        WindowStyle = ProcessWindowStyle.Minimized
+                    };
 #else
-                psi = new ProcessStartInfo
-                {
-                    FileName = "/bin/bash",
-                    Arguments = "-c \"./mvs\"",
-                    WorkingDirectory = fullDir,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                    psi = new ProcessStartInfo
+                    {
+                        FileName = "/bin/bash",
+                        Arguments = "-c \"./mvs\"",
+                        WorkingDirectory = fullDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
 #endif
-                Process.Start(psi);
-            }
-            catch (Exception ex)
-            {
-                UnityEngine.Debug.LogError($"[BundledTk5Launcher] Failed to start MVS TK5: {ex.Message}");
-                return new Tk5LaunchResult
+                    Process.Start(psi);
+                }
+                catch (Exception ex)
                 {
-                    Success = false,
-                    Tk5Directory = fullDir,
-                    Message = $"Failed to launch MVS TK5: {ex.Message}"
-                };
+                    UnityEngine.Debug.LogError($"[BundledTk5Launcher] Failed to start MVS TK5: {ex.Message}");
+                    return new Tk5LaunchResult
+                    {
+                        Success = false,
+                        Tk5Directory = fullDir,
+                        Message = $"Failed to launch MVS TK5: {ex.Message}"
+                    };
+                }
             }
 
             var deadline = DateTime.UtcNow.AddSeconds(Mathf.Clamp(maxWaitSeconds, 5, 90));
@@ -183,7 +212,9 @@ namespace ComputerRoom.Core
                 await Task.Delay(750);
                 elapsed++;
                 int secs = (int)Math.Round(elapsed * 0.75);
-                onProgress?.Invoke($"Starting MVS TK5... waiting for Hercules HTTP on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s)");
+                onProgress?.Invoke(processAlreadyRunning
+                    ? $"Waiting for existing Hercules HTTP on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s)..."
+                    : $"Starting MVS TK5... waiting for Hercules HTTP on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s)");
 
                 if (await IsPortListeningAsync("127.0.0.1", DefaultTk5HttpPort, 600))
                 {
@@ -192,9 +223,11 @@ namespace ComputerRoom.Core
                     return new Tk5LaunchResult
                     {
                         Success = true,
-                        AlreadyRunning = false,
+                        AlreadyRunning = processAlreadyRunning,
                         Tk5Directory = fullDir,
-                        Message = $"Bundled MVS TK5 is online at http://127.0.0.1:{DefaultTk5HttpPort} (IPL in progress)."
+                        Message = processAlreadyRunning
+                            ? $"Reconnected to existing MVS TK5 Hercules on http://127.0.0.1:{DefaultTk5HttpPort}."
+                            : $"Bundled MVS TK5 is online at http://127.0.0.1:{DefaultTk5HttpPort} (IPL in progress)."
                     };
                 }
             }
