@@ -16,6 +16,9 @@ namespace ComputerRoom.Devices
         private float _printActivityTimer;
         private AudioSource _printSource;
 
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0f, 1.31f, 0.462f);
+        protected override string DymoLabelText => $"{CuuAddress}  {DeviceModel}";
+
         public bool IsPrinting => _printActivityTimer > 0f;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
 

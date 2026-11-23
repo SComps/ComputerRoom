@@ -6,6 +6,8 @@ namespace ComputerRoom.Devices
     /// </summary>
     public class ExitDoorUnit : BaseDeviceUnit
     {
+        protected override bool ShowDymoLabel => false;
+
         public override string DisplayName => "Computer Room Entry / Exit Door";
 
         public override string StatusSummary =>

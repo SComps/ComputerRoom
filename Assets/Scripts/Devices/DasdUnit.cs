@@ -28,6 +28,20 @@ namespace ComputerRoom.Devices
             _rattleSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.DasdRattle, 0.28f, 8.5f);
         }
 
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.08f, 1.24f, 0.472f);
+        protected override Color DymoTapeColor => new Color(0.06f, 0.24f, 0.56f, 1f); // Classic IBM Blue Dymo tape
+        protected override string DymoLabelText
+        {
+            get
+            {
+                if (BoundVolumes == null || BoundVolumes.Count == 0)
+                    return $"{CuuAddress}  {DeviceModel}";
+                if (BoundVolumes.Count == 1)
+                    return $"{BoundVolumes[0].CuuAddress}  {BoundVolumes[0].DeviceType}";
+                return $"{BoundVolumes[0].CuuAddress}/{BoundVolumes[BoundVolumes.Count - 1].CuuAddress}  {BoundVolumes[0].DeviceType}";
+            }
+        }
+
         public override string DisplayName
         {
             get
@@ -68,6 +82,7 @@ namespace ComputerRoom.Devices
             {
                 BindHerculesDevice(BoundVolumes[0]);
                 ApplyModelAppearance(BoundVolumes[0].DeviceType);
+                RefreshDymoLabel();
             }
         }
 

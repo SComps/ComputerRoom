@@ -246,7 +246,10 @@ namespace ComputerRoom.Devices
                 return;
 
             if (Mainframe != null && !string.IsNullOrEmpty(snapshot.ArchMode))
+            {
                 Mainframe.ActiveArchMode = snapshot.ArchMode;
+                Mainframe.RefreshDymoLabel();
+            }
 
             // Bind Hercules Console (3215/1052, defaulting to 0009 if not explicitly defined)
             // and MVS 3270 Master Console (0010 / GROUP=CONSOLE)
@@ -309,6 +312,7 @@ namespace ComputerRoom.Devices
                 CardUnit.BoundPunches = punches;
                 if (readers.Count > 0) CardUnit.ReaderCuu = readers[0].CuuAddress;
                 if (punches.Count > 0) CardUnit.PunchCuu = punches[0].CuuAddress;
+                CardUnit.RefreshDymoLabel();
             }
 
             // Bind Tape Drives (up to all slots in room)

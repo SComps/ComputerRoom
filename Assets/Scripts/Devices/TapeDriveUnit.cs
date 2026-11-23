@@ -24,6 +24,9 @@ namespace ComputerRoom.Devices
             _whisperSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.TapeWhisper, 0.09f, 6f);
         }
 
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(-0.10f, 1.73f, 0.402f);
+        protected override string DymoLabelText => $"{CuuAddress}  3420";
+
         public override string StatusSummary => HasTapeMounted
             ? $"{(IsBusy ? "ACTIVE I/O" : "Ready")} • Mounted: {System.IO.Path.GetFileName(MountedFilePath)}"
             : "Empty • Ready to mount .aws / .het tape";

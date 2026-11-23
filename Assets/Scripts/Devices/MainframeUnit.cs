@@ -26,6 +26,9 @@ namespace ComputerRoom.Devices
             _humSource.Play();
         }
 
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(-1.22f, 1.78f, 0.515f);
+        protected override string DymoLabelText => $"CPU0  {ActiveArchMode.ToUpperInvariant()}";
+
         public override string DisplayName => EraProfile != null
             ? $"{EraProfile.DisplayName} ({ActiveArchMode})"
             : $"IBM System/370 ({ActiveArchMode})";
