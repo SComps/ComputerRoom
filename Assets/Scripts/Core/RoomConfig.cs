@@ -13,7 +13,7 @@ namespace ComputerRoom.Core
         public string BasicAuthPassword = "";
         public bool UseOfflineSimulation = false;
         public bool AutoSyncHerculesOnStart = true;
-        public bool KeepShowcaseLayoutWhenSynced = true;
+        public bool KeepShowcaseLayoutWhenSynced = false;
         public string MainframeEra = "System370";
         public string BundledHerculesDirectory = "";
         public string TapeDirectory = "";

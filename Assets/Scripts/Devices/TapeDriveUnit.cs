@@ -25,7 +25,7 @@ namespace ComputerRoom.Devices
         }
 
         protected override Vector3 DymoLabelLocalPosition => new Vector3(-0.10f, 1.73f, 0.402f);
-        protected override string DymoLabelText => $"{CuuAddress}  3420";
+        protected override string DymoLabelText => $"{CuuAddress}  {(string.IsNullOrWhiteSpace(DeviceModel) ? "3420" : DeviceModel)}";
 
         public override string StatusSummary => HasTapeMounted
             ? $"{(IsBusy ? "ACTIVE I/O" : "Ready")} • Mounted: {System.IO.Path.GetFileName(MountedFilePath)}"

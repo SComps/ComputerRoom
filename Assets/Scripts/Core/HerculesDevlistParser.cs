@@ -146,10 +146,11 @@ namespace ComputerRoom.Core
             if (devType.StartsWith("3215") || devType.StartsWith("1052"))
                 return HerculesDeviceCategory.Console;
 
-            if (devType.StartsWith("3270") || devType.StartsWith("3279") || devType.StartsWith("3278") || devType.StartsWith("3287"))
+            if (devType.StartsWith("3270") || devType.StartsWith("3279") || devType.StartsWith("3278"))
             {
                 if (!string.IsNullOrEmpty(remainder) &&
-                    remainder.IndexOf("GROUP=CONSOLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                    (remainder.IndexOf("GROUP=CONSOLE", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     Regex.IsMatch(remainder, @"\bCONS(OLE)?\b", RegexOptions.IgnoreCase)))
                     return HerculesDeviceCategory.Console;
                 return HerculesDeviceCategory.Terminal3270;
             }
@@ -172,7 +173,7 @@ namespace ComputerRoom.Core
                 return HerculesDeviceCategory.CardReader;
             }
 
-            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203"))
+            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203") || devType.StartsWith("3287"))
                 return HerculesDeviceCategory.Printer;
 
             if (devType.StartsWith("2311") || devType.StartsWith("2314") || devType.StartsWith("3330") ||
