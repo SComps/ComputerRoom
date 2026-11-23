@@ -1,0 +1,422 @@
+// Ported from j3270 / lib3270j (haus.nightmare.lib3270j.telnet.TelnetConnection & TelnetFSM)
+// Original work released into the public domain under the Unlicense (see LICENSE).
+
+using System;
+using System.Collections.Generic;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace j3270
+{
+    /// <summary>
+    /// Native .NET TN3270 / TN3270E client session ported from j3270 / lib3270j.
+    /// Connects to Hercules' IP and configured 3270 port, negotiates IBM-3279-2-E,
+    /// and drives ScreenBuffer3270.
+    /// </summary>
+    public sealed class J3270Session : IDisposable
+    {
+        public ScreenBuffer3270 Screen { get; }
+        public bool IsConnected { get; private set; }
+        public bool IsTn3270E { get; private set; }
+        public string ConnectedHost { get; private set; } = "";
+        public int ConnectedPort { get; private set; }
+        public string RequestedLuName { get; private set; } = "";
+        public string StatusMessage { get; private set; } = "Disconnected";
+
+        private readonly DataStreamProcessor3270 _processor;
+        private readonly object _sendLock = new object();
+        private TcpClient _tcp;
+        private NetworkStream _stream;
+        private CancellationTokenSource _cts;
+
+        private enum TelnetState { Data, Iac, Will, Wont, Do, Dont, Sb, SbIac }
+        private TelnetState _state = TelnetState.Data;
+        private readonly List<byte> _recordBuf = new List<byte>(4096);
+        private readonly List<byte> _sbBuf = new List<byte>(128);
+
+        public J3270Session(int rows = 24, int cols = 80)
+        {
+            Screen = new ScreenBuffer3270(rows, cols);
+            _processor = new DataStreamProcessor3270(Screen, Send3270Record);
+        }
+
+        public async Task<bool> ConnectAsync(string host, int port, string luName = "")
+        {
+            Disconnect();
+
+            ConnectedHost = host;
+            ConnectedPort = port;
+            RequestedLuName = luName ?? "";
+            StatusMessage = $"Connecting to {host}:{port}...";
+
+            try
+            {
+                _cts = new CancellationTokenSource();
+                _tcp = new TcpClient();
+                var connectTask = _tcp.ConnectAsync(host, port);
+                var timeout = Task.Delay(5000, _cts.Token);
+                if (await Task.WhenAny(connectTask, timeout) != connectTask)
+                    throw new TimeoutException($"Timed out connecting to {host}:{port}");
+                await connectTask;
+
+                _stream = _tcp.GetStream();
+                IsConnected = true;
+                IsTn3270E = false;
+                _state = TelnetState.Data;
+                _recordBuf.Clear();
+                _sbBuf.Clear();
+                Screen.Clear();
+                StatusMessage = $"Connected to {host}:{port}";
+
+                _ = Task.Run(() => ReceiveLoopAsync(_cts.Token));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Connect failed: {ex.Message}";
+                Disconnect();
+                return false;
+            }
+        }
+
+        public void Disconnect()
+        {
+            IsConnected = false;
+            IsTn3270E = false;
+            try { _cts?.Cancel(); } catch { }
+            try { _stream?.Close(); } catch { }
+            try { _tcp?.Close(); } catch { }
+            _cts = null;
+            _stream = null;
+            _tcp = null;
+        }
+
+        public void SendAid(byte aid)
+        {
+            if (!IsConnected) return;
+            Screen.KeyboardLocked = true;
+            Screen.Touch();
+            var payload = Screen.BuildReadModified(aid);
+            Send3270Record(payload);
+        }
+
+        public void SendEnter() => SendAid(DS3270Constants.AID_ENTER);
+        public void SendClear() => SendAid(DS3270Constants.AID_CLEAR);
+        public void SendPf(int pfNumber)
+        {
+            if (pfNumber >= 1 && pfNumber <= 24)
+                SendAid(DS3270Constants.PfAids[pfNumber - 1]);
+        }
+
+        public void SendPa(int paNumber)
+        {
+            if (paNumber == 1) SendAid(DS3270Constants.AID_PA1);
+            else if (paNumber == 2) SendAid(DS3270Constants.AID_PA2);
+            else if (paNumber == 3) SendAid(DS3270Constants.AID_PA3);
+        }
+
+        private async Task ReceiveLoopAsync(CancellationToken ct)
+        {
+            var buf = new byte[4096];
+            try
+            {
+                while (!ct.IsCancellationRequested && _stream != null)
+                {
+                    int n = await _stream.ReadAsync(buf, 0, buf.Length, ct);
+                    if (n <= 0)
+                        break;
+                    FeedBytes(buf, n);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!ct.IsCancellationRequested)
+                    StatusMessage = $"Disconnected: {ex.Message}";
+            }
+            finally
+            {
+                IsConnected = false;
+                if (!StatusMessage.StartsWith("Disconnected"))
+                    StatusMessage = "Disconnected by host";
+                Screen.Touch();
+            }
+        }
+
+        private void FeedBytes(byte[] data, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                byte b = data[i];
+                switch (_state)
+                {
+                    case TelnetState.Data:
+                        if (b == DS3270Constants.IAC)
+                            _state = TelnetState.Iac;
+                        else
+                            _recordBuf.Add(b);
+                        break;
+
+                    case TelnetState.Iac:
+                        if (b == DS3270Constants.IAC)
+                        {
+                            _recordBuf.Add(DS3270Constants.IAC);
+                            _state = TelnetState.Data;
+                        }
+                        else if (b == DS3270Constants.EOR)
+                        {
+                            DispatchCompleteRecord();
+                            _state = TelnetState.Data;
+                        }
+                        else if (b == DS3270Constants.DO) _state = TelnetState.Do;
+                        else if (b == DS3270Constants.DONT) _state = TelnetState.Dont;
+                        else if (b == DS3270Constants.WILL) _state = TelnetState.Will;
+                        else if (b == DS3270Constants.WONT) _state = TelnetState.Wont;
+                        else if (b == DS3270Constants.SB)
+                        {
+                            _sbBuf.Clear();
+                            _state = TelnetState.Sb;
+                        }
+                        else
+                        {
+                            _state = TelnetState.Data;
+                        }
+                        break;
+
+                    case TelnetState.Do:
+                        HandleDo(b);
+                        _state = TelnetState.Data;
+                        break;
+
+                    case TelnetState.Dont:
+                        SendTelnetCmd(DS3270Constants.WONT, b);
+                        _state = TelnetState.Data;
+                        break;
+
+                    case TelnetState.Will:
+                        HandleWill(b);
+                        _state = TelnetState.Data;
+                        break;
+
+                    case TelnetState.Wont:
+                        SendTelnetCmd(DS3270Constants.DONT, b);
+                        _state = TelnetState.Data;
+                        break;
+
+                    case TelnetState.Sb:
+                        if (b == DS3270Constants.IAC)
+                            _state = TelnetState.SbIac;
+                        else
+                            _sbBuf.Add(b);
+                        break;
+
+                    case TelnetState.SbIac:
+                        if (b == DS3270Constants.SE)
+                        {
+                            HandleSubnegotiation(_sbBuf.ToArray());
+                            _state = TelnetState.Data;
+                        }
+                        else if (b == DS3270Constants.IAC)
+                        {
+                            _sbBuf.Add(DS3270Constants.IAC);
+                            _state = TelnetState.Sb;
+                        }
+                        else
+                        {
+                            _state = TelnetState.Data;
+                        }
+                        break;
+                }
+            }
+        }
+
+        private void HandleDo(byte opt)
+        {
+            if (opt == DS3270Constants.TELOPT_TTYPE ||
+                opt == DS3270Constants.TELOPT_EOR ||
+                opt == DS3270Constants.TELOPT_BINARY ||
+                opt == DS3270Constants.TELOPT_TN3270E)
+            {
+                SendTelnetCmd(DS3270Constants.WILL, opt);
+                if (opt == DS3270Constants.TELOPT_TN3270E)
+                    IsTn3270E = true;
+            }
+            else
+            {
+                SendTelnetCmd(DS3270Constants.WONT, opt);
+            }
+        }
+
+        private void HandleWill(byte opt)
+        {
+            if (opt == DS3270Constants.TELOPT_EOR ||
+                opt == DS3270Constants.TELOPT_BINARY ||
+                opt == DS3270Constants.TELOPT_TN3270E)
+            {
+                SendTelnetCmd(DS3270Constants.DO, opt);
+            }
+            else
+            {
+                SendTelnetCmd(DS3270Constants.DONT, opt);
+            }
+        }
+
+        private void HandleSubnegotiation(byte[] sb)
+        {
+            if (sb.Length < 2) return;
+
+            if (sb[0] == DS3270Constants.TELOPT_TTYPE && sb[1] == DS3270Constants.TELQUAL_SEND)
+            {
+                var reply = new List<byte>
+                {
+                    DS3270Constants.IAC, DS3270Constants.SB,
+                    DS3270Constants.TELOPT_TTYPE, DS3270Constants.TELQUAL_IS
+                };
+                reply.AddRange(Encoding.ASCII.GetBytes("IBM-3279-2-E"));
+                reply.Add(DS3270Constants.IAC);
+                reply.Add(DS3270Constants.SE);
+                SendRaw(reply.ToArray());
+            }
+            else if (sb[0] == DS3270Constants.TELOPT_TN3270E)
+            {
+                if (sb[1] == DS3270Constants.TN3270E_OP_SEND && sb.Length >= 3 && sb[2] == DS3270Constants.TN3270E_OP_DEVICE_TYPE)
+                {
+                    var reply = new List<byte>
+                    {
+                        DS3270Constants.IAC, DS3270Constants.SB,
+                        DS3270Constants.TELOPT_TN3270E,
+                        DS3270Constants.TN3270E_OP_DEVICE_TYPE,
+                        DS3270Constants.TN3270E_OP_REQUEST
+                    };
+                    reply.AddRange(Encoding.ASCII.GetBytes("IBM-3279-2-E"));
+                    if (!string.IsNullOrWhiteSpace(RequestedLuName))
+                    {
+                        reply.Add(DS3270Constants.TN3270E_OP_CONNECT);
+                        reply.AddRange(Encoding.ASCII.GetBytes(RequestedLuName.Trim()));
+                    }
+                    reply.Add(DS3270Constants.IAC);
+                    reply.Add(DS3270Constants.SE);
+                    SendRaw(reply.ToArray());
+                }
+                else if (sb[1] == DS3270Constants.TN3270E_OP_DEVICE_TYPE && sb.Length >= 3 && sb[2] == DS3270Constants.TN3270E_OP_IS)
+                {
+                    // Accept basic TN3270E functions (empty list)
+                    SendRaw(new byte[]
+                    {
+                        DS3270Constants.IAC, DS3270Constants.SB,
+                        DS3270Constants.TELOPT_TN3270E,
+                        DS3270Constants.TN3270E_OP_FUNCTIONS,
+                        DS3270Constants.TN3270E_OP_REQUEST,
+                        DS3270Constants.IAC, DS3270Constants.SE
+                    });
+                }
+                else if (sb[1] == DS3270Constants.TN3270E_OP_FUNCTIONS && sb.Length >= 3 && sb[2] == DS3270Constants.TN3270E_OP_REQUEST)
+                {
+                    SendRaw(new byte[]
+                    {
+                        DS3270Constants.IAC, DS3270Constants.SB,
+                        DS3270Constants.TELOPT_TN3270E,
+                        DS3270Constants.TN3270E_OP_FUNCTIONS,
+                        DS3270Constants.TN3270E_OP_IS,
+                        DS3270Constants.IAC, DS3270Constants.SE
+                    });
+                }
+            }
+        }
+
+        private void DispatchCompleteRecord()
+        {
+            if (_recordBuf.Count == 0)
+                return;
+
+            var record = _recordBuf.ToArray();
+            _recordBuf.Clear();
+
+            if (IsTn3270E && record.Length >= DS3270Constants.TN3270E_HEADER_SIZE)
+            {
+                byte dataType = record[0];
+                if (dataType == DS3270Constants.TN3270E_DT_3270_DATA)
+                {
+                    _processor.ProcessRecord(record, DS3270Constants.TN3270E_HEADER_SIZE, record.Length - DS3270Constants.TN3270E_HEADER_SIZE);
+                }
+                else if (dataType == DS3270Constants.TN3270E_DT_NVT_DATA)
+                {
+                    WriteNvtText(record, DS3270Constants.TN3270E_HEADER_SIZE, record.Length - DS3270Constants.TN3270E_HEADER_SIZE);
+                }
+            }
+            else
+            {
+                _processor.ProcessRecord(record, 0, record.Length);
+            }
+        }
+
+        private void WriteNvtText(byte[] data, int offset, int length)
+        {
+            var text = Encoding.ASCII.GetString(data, offset, length);
+            lock (Screen.SyncRoot)
+            {
+                foreach (char ch in text)
+                {
+                    if (ch == '\r' || ch == '\n')
+                        Screen.BufferPos = Screen.Wrap(((Screen.BufferPos / Screen.Cols) + 1) * Screen.Cols);
+                    else if (ch >= 0x20 && ch <= 0x7E)
+                    {
+                        var eb = ComputerRoom.Core.EbcdicConverter.AsciiToEbcdic(ch.ToString());
+                        Screen.SetChar(Screen.BufferPos, eb.Length > 0 ? eb[0] : (byte)0x40, DS3270Constants.COLOR_GREEN);
+                        Screen.BufferPos = Screen.Wrap(Screen.BufferPos + 1);
+                    }
+                }
+                Screen.Touch();
+            }
+        }
+
+        private void SendTelnetCmd(byte cmd, byte opt) =>
+            SendRaw(new byte[] { DS3270Constants.IAC, cmd, opt });
+
+        private void Send3270Record(byte[] payload)
+        {
+            if (payload == null || !IsConnected)
+                return;
+
+            var framed = new List<byte>(payload.Length + 16);
+            if (IsTn3270E)
+            {
+                framed.Add(DS3270Constants.TN3270E_DT_3270_DATA);
+                framed.Add(0x00);
+                framed.Add(0x00);
+                framed.Add(0x00);
+                framed.Add(0x00);
+            }
+
+            foreach (byte b in payload)
+            {
+                framed.Add(b);
+                if (b == DS3270Constants.IAC)
+                    framed.Add(DS3270Constants.IAC);
+            }
+
+            framed.Add(DS3270Constants.IAC);
+            framed.Add(DS3270Constants.EOR);
+            SendRaw(framed.ToArray());
+        }
+
+        private void SendRaw(byte[] bytes)
+        {
+            lock (_sendLock)
+            {
+                try
+                {
+                    if (_stream != null && _stream.CanWrite)
+                    {
+                        _stream.Write(bytes, 0, bytes.Length);
+                        _stream.Flush();
+                    }
+                }
+                catch { }
+            }
+        }
+
+        public void Dispose() => Disconnect();
+    }
+}

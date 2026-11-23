@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "ComputerRoom.Core"
+        "ComputerRoom.Core",
+        "ComputerRoom.j3270"
     ],
     "includePlatforms": [
         "Editor"

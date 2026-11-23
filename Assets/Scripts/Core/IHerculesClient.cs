@@ -131,6 +131,17 @@ namespace ComputerRoom.Core
             snapshot.Connected = true;
             snapshot.Devices = HerculesDevlistParser.ParseDevlist(devlistRes.Output);
 
+            var cnslRes = await SendCommandAsync("cnslport", ct);
+            snapshot.Tn3270Port = cnslRes.Success
+                ? HerculesDevlistParser.ParseCnslPort(cnslRes.Output, 3270)
+                : 3270;
+
+            foreach (var d in snapshot.Devices)
+            {
+                if ((d.Category == HerculesDeviceCategory.Terminal3270 || d.DeviceType.StartsWith("3270")) && d.TerminalPort <= 0)
+                    d.TerminalPort = snapshot.Tn3270Port;
+            }
+
             var archRes = await SendCommandAsync("archmode", ct);
             if (archRes.Success)
                 snapshot.ArchMode = HerculesDevlistParser.ParseArchMode(archRes.Output);

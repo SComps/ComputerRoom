@@ -28,6 +28,8 @@ namespace ComputerRoom.Core
         public bool IsOpen;
         public bool IsSockDev;
         public int SockDevPort;
+        public int TerminalPort;
+        public string TerminalGroup = "";
         public string CardEncodingMode = "ascii";
         public int IoCount;
 
@@ -45,6 +47,7 @@ namespace ComputerRoom.Core
         public bool Connected;
         public bool IsSimulated;
         public string SourceUrl = "";
+        public int Tn3270Port = 3270;
         public string ArchMode = "S/370";
         public string VersionText = "";
         public string ErrorMessage = "";

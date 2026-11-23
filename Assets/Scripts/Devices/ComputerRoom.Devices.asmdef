@@ -2,7 +2,8 @@
     "name": "ComputerRoom.Devices",
     "rootNamespace": "ComputerRoom.Devices",
     "references": [
-        "ComputerRoom.Core"
+        "ComputerRoom.Core",
+        "ComputerRoom.j3270"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

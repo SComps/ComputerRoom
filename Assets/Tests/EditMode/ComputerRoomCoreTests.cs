@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using ComputerRoom.Core;
+using j3270;
 using NUnit.Framework;
 
 namespace ComputerRoom.Tests.EditMode
@@ -83,6 +84,42 @@ HHC02279I 0:0400 3270 * IO[6]
                 if (Directory.Exists(tempDir))
                     Directory.Delete(tempDir, true);
             }
+        }
+
+        [Test]
+        public void HerculesParser_ParsesCnslPortResponse()
+        {
+            const string html = "<PRE>\nHHC01603I cnslport\nHHC17016I 3270 console server port set to port 3270\n</PRE>";
+            Assert.AreEqual(3270, HerculesDevlistParser.ParseCnslPort(html, 9999));
+        }
+
+        [Test]
+        public void J3270_ProcessesEraseWriteAndBuildsReadModified()
+        {
+            var screen = new ScreenBuffer3270(24, 80);
+            var proc = new DataStreamProcessor3270(screen, _ => { });
+
+            // EW + WCC(unlock) + SBA(0) + SF(Protected) + "MVS" + SF(Unprotected) + IC
+            var ebMvs = EbcdicConverter.AsciiToEbcdic("MVS");
+            DS3270Constants.EncodeBufferAddress12(0, out byte a1, out byte a2);
+            var record = new byte[]
+            {
+                DS3270Constants.CMD_EW, DS3270Constants.WCC_KEYBOARD_RESTORE,
+                DS3270Constants.ORDER_SBA, a1, a2,
+                DS3270Constants.ORDER_SF, DS3270Constants.FA_PROTECT,
+                ebMvs[0], ebMvs[1], ebMvs[2],
+                DS3270Constants.ORDER_SF, 0x00,
+                DS3270Constants.ORDER_IC
+            };
+
+            proc.ProcessRecord(record, 0, record.Length);
+            Assert.IsFalse(screen.KeyboardLocked);
+            Assert.AreEqual(5, screen.CursorPos);
+
+            Assert.IsTrue(screen.TypeAsciiChar('A'));
+            var inbound = screen.BuildReadModified(DS3270Constants.AID_ENTER);
+            Assert.AreEqual(DS3270Constants.AID_ENTER, inbound[0]);
+            Assert.Greater(inbound.Length, 4);
         }
     }
 }

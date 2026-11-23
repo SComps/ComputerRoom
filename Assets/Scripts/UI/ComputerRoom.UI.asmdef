@@ -4,7 +4,8 @@
     "references": [
         "ComputerRoom.Core",
         "ComputerRoom.Devices",
-        "ComputerRoom.Player"
+        "ComputerRoom.Player",
+        "ComputerRoom.j3270"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

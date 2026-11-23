@@ -75,6 +75,19 @@ namespace ComputerRoom.Core
             return devices;
         }
 
+        public static int ParseCnslPort(string rawResponse, int fallbackPort = 3270)
+        {
+            var text = ExtractPreText(rawResponse);
+            if (string.IsNullOrWhiteSpace(text))
+                return fallbackPort;
+
+            var m = Regex.Match(text, @"port\s+(\d{2,5})", RegexOptions.IgnoreCase);
+            if (m.Success && int.TryParse(m.Groups[1].Value, out int port) && port > 0)
+                return port;
+
+            return fallbackPort;
+        }
+
         public static string ParseArchMode(string rawResponse)
         {
             var text = ExtractPreText(rawResponse);
@@ -118,6 +131,14 @@ namespace ComputerRoom.Core
                 if (dev.IsSockDev && int.TryParse(tokens[0], out var port))
                     dev.SockDevPort = port;
             }
+
+            var groupMatch = Regex.Match(remainder, @"GROUP=([^\s]+)", RegexOptions.IgnoreCase);
+            if (groupMatch.Success)
+                dev.TerminalGroup = groupMatch.Groups[1].Value;
+
+            var portMatch = Regex.Match(remainder, @"\bPORT=(\d{2,5})\b", RegexOptions.IgnoreCase);
+            if (portMatch.Success && int.TryParse(portMatch.Groups[1].Value, out var termPort))
+                dev.TerminalPort = termPort;
         }
 
         private static HerculesDeviceCategory ClassifyDevice(string devType, string remainder)

@@ -700,47 +700,149 @@ namespace ComputerRoom.UI
         private void DrawTerminal3279Body(Terminal3279Unit term)
         {
             var cfg = RoomDeviceManager.Instance?.Config;
-            GUILayout.Label($"IBM 3279 Color Display Terminal — CUU {term.CuuAddress}", _subHeaderStyle);
-            GUILayout.Label($"Hercules Host: {cfg?.GetHerculesHost()}:{cfg?.Tn3270Port}   |   Terminal App: {cfg?.ExternalTerminalPath}");
-            GUILayout.Space(6);
+            GUILayout.Label($"IBM 3279 Color Display Terminal — CUU {term.CuuAddress}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", _subHeaderStyle);
+            GUILayout.Space(4);
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Launch / Focus LizTerm", GUILayout.Width(175), GUILayout.Height(30)))
-                _actionFeedback = term.LaunchOrFocusTerminal(cfg, false);
-            if (GUILayout.Button("New LizTerm Window", GUILayout.Width(155), GUILayout.Height(30)))
-                _actionFeedback = term.LaunchOrFocusTerminal(cfg, true);
+            if (!term.IsBuiltInConnected)
+            {
+                GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                if (GUILayout.Button($"Connect Built-in j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(315), GUILayout.Height(28)))
+                    _ = ConnectJ3270Async(term);
+                GUI.backgroundColor = Color.white;
+            }
+            else
+            {
+                GUI.backgroundColor = new Color(0.85f, 0.30f, 0.25f);
+                if (GUILayout.Button("Disconnect j3270", GUILayout.Width(150), GUILayout.Height(28)))
+                {
+                    term.DisconnectBuiltInJ3270();
+                    _actionFeedback = "Disconnected built-in j3270 session.";
+                }
+                GUI.backgroundColor = Color.white;
+            }
 
-            var mirrorLabel = term.IsMirroring ? "Stop 3D CRT Mirror" : "Mirror Live Screen to 3D CRT";
-            if (GUILayout.Button(mirrorLabel, GUILayout.Width(210), GUILayout.Height(30)))
+            if (GUILayout.Button("Launch / Focus LizTerm", GUILayout.Width(165), GUILayout.Height(28)))
+                _actionFeedback = term.LaunchOrFocusTerminal(cfg, false);
+
+            var mirrorLabel = term.IsMirroring ? "Stop LizTerm Mirror" : "Mirror LizTerm to CRT";
+            if (GUILayout.Button(mirrorLabel, GUILayout.Width(165), GUILayout.Height(28)))
             {
                 term.SetMirroring(!term.IsMirroring);
                 _actionFeedback = term.IsMirroring
                     ? "Mirroring live LizTerm window onto this 3D 3279 CRT monitor."
-                    : "Stopped 3D CRT mirroring (restored default MVS/CE screen).";
+                    : "Stopped LizTerm mirroring.";
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(8);
-            if (term.IsMirroring && term.HasLiveFrame && term.LiveScreenTexture != null)
+            GUILayout.Space(6);
+
+            if (term.IsBuiltInConnected && term.BuiltInScreenTexture != null)
+            {
+                HandleJ3270KeyboardInput(term);
+
+                var crtRect = GUILayoutUtility.GetRect(780, 365, GUILayout.ExpandWidth(true));
+                GUI.DrawTexture(crtRect, term.BuiltInScreenTexture, ScaleMode.ScaleToFit);
+
+                GUILayout.Space(4);
+                // 3270 AID Key Bar (Enter, Clear, Tab, PA1-PA2, PF1-PF12)
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Enter", GUILayout.Width(58))) term.BuiltInSession.SendEnter();
+                if (GUILayout.Button("Clear", GUILayout.Width(54))) term.BuiltInSession.SendClear();
+                if (GUILayout.Button("Tab", GUILayout.Width(44))) term.BuiltInSession.Screen.TabNext();
+                if (GUILayout.Button("PA1", GUILayout.Width(44))) term.BuiltInSession.SendPa(1);
+                if (GUILayout.Button("PA2", GUILayout.Width(44))) term.BuiltInSession.SendPa(2);
+                for (int pf = 1; pf <= 12; pf++)
+                {
+                    if (GUILayout.Button($"PF{pf}", GUILayout.Width(42)))
+                        term.BuiltInSession.SendPf(pf);
+                }
+                GUILayout.EndHorizontal();
+                GUILayout.Label("Built-in j3270 active (also rendered live on the 3D 3279 monitor) — Type directly, Tab/Arrows/Backspace, Enter, or F1-F12.");
+            }
+            else if (term.IsMirroring && term.HasLiveFrame && term.LiveScreenTexture != null)
             {
                 GUILayout.Label("Live LizTerm Display Preview (also projected onto the 3D 3279 monitor in the room):", _subHeaderStyle);
-                var previewRect = GUILayoutUtility.GetRect(780, 320, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                var previewRect = GUILayoutUtility.GetRect(780, 340, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
                 GUI.DrawTexture(previewRect, term.LiveScreenTexture, ScaleMode.ScaleToFit);
             }
             else
             {
                 GUILayout.TextArea(
-                    "  MVS/CE 3.8J — IBM 3279-S2B COLOR DISPLAY STATION\n" +
-                    "  ================================================\n" +
-                    $"  Device CUU : {term.CuuAddress}\n" +
-                    $"  Group      : {term.TerminalGroup}\n" +
-                    $"  Status     : {term.StatusSummary}\n\n" +
-                    "  • Click 'Launch / Focus LizTerm' above to open or switch to LizTerm.\n" +
-                    "  • Keep LizTerm un-minimized (e.g., on a second monitor or behind the window)\n" +
-                    "    and click 'Mirror Live Screen to 3D CRT' to project its live display\n" +
-                    "    directly onto this 3D 3279 monitor in the computer room!\n" +
-                    "  • You can also configure any other .exe or Java .jar terminal in F10 Settings.",
-                    _monoStyle, GUILayout.Height(300));
+                    "  MVS/CE 3.8J — IBM 3279-S2B COLOR DISPLAY STATION (j3270 .NET + LizTerm)\n" +
+                    "  =======================================================================\n" +
+                    $"  Device CUU     : {term.CuuAddress}\n" +
+                    $"  Hercules Host  : {term.ResolvedHerculesHost}\n" +
+                    $"  Hercules Port  : {term.ResolvedHerculesPort} (auto-discovered via cnslport / devlist)\n" +
+                    $"  Status         : {term.StatusSummary}\n\n" +
+                    "  • Click 'Connect Built-in j3270' above for a native interactive 3279 terminal\n" +
+                    "    right inside Unity (also rendered live on the 3D CRT monitor!).\n" +
+                    "  • Or click 'Launch / Focus LizTerm' to open LizTerm externally.",
+                    _monoStyle, GUILayout.Height(310));
+            }
+        }
+
+        private async System.Threading.Tasks.Task ConnectJ3270Async(Terminal3279Unit term)
+        {
+            _actionFeedback = $"Connecting built-in j3270 to {term.ResolvedHerculesHost}:{term.ResolvedHerculesPort}...";
+            _actionFeedback = await term.ConnectBuiltInJ3270Async();
+        }
+
+        private static void HandleJ3270KeyboardInput(Terminal3279Unit term)
+        {
+            var e = Event.current;
+            if (e == null || e.type != EventType.KeyDown || term.BuiltInSession == null)
+                return;
+
+            var session = term.BuiltInSession;
+            switch (e.keyCode)
+            {
+                case KeyCode.Return:
+                case KeyCode.KeypadEnter:
+                    session.SendEnter();
+                    e.Use();
+                    return;
+                case KeyCode.Tab:
+                    session.Screen.TabNext();
+                    e.Use();
+                    return;
+                case KeyCode.Backspace:
+                    session.Screen.Backspace();
+                    e.Use();
+                    return;
+                case KeyCode.UpArrow:
+                    session.Screen.MoveCursor(-1, 0);
+                    e.Use();
+                    return;
+                case KeyCode.DownArrow:
+                    session.Screen.MoveCursor(1, 0);
+                    e.Use();
+                    return;
+                case KeyCode.LeftArrow:
+                    session.Screen.MoveCursor(0, -1);
+                    e.Use();
+                    return;
+                case KeyCode.RightArrow:
+                    session.Screen.MoveCursor(0, 1);
+                    e.Use();
+                    return;
+                case KeyCode.F1: session.SendPf(1); e.Use(); return;
+                case KeyCode.F2: session.SendPf(2); e.Use(); return;
+                case KeyCode.F3: session.SendPf(3); e.Use(); return;
+                case KeyCode.F4: session.SendPf(4); e.Use(); return;
+                case KeyCode.F5: session.SendPf(5); e.Use(); return;
+                case KeyCode.F6: session.SendPf(6); e.Use(); return;
+                case KeyCode.F7: session.SendPf(7); e.Use(); return;
+                case KeyCode.F8: session.SendPf(8); e.Use(); return;
+                case KeyCode.F9: session.SendPf(9); e.Use(); return;
+                case KeyCode.F11: session.SendPf(11); e.Use(); return;
+                case KeyCode.F12: session.SendPf(12); e.Use(); return;
+            }
+
+            if (e.character >= 0x20 && e.character <= 0x7E)
+            {
+                session.Screen.TypeAsciiChar(e.character);
+                e.Use();
             }
         }
 

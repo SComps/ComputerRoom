@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using ComputerRoom.Core;
+using j3270;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
@@ -12,25 +14,56 @@ namespace ComputerRoom.Devices
         public Renderer ScreenRenderer;
         public float MirrorIntervalSeconds = 0.2f;
 
+        // Built-in j3270 native session
+        public J3270Session BuiltInSession { get; private set; }
+        public bool IsBuiltInConnected => BuiltInSession != null && BuiltInSession.IsConnected;
+        public Texture2D BuiltInScreenTexture => _crtRenderer != null ? _crtRenderer.Texture : null;
+
+        // External LizTerm mirroring
         public bool IsMirroring { get; private set; }
         public bool HasLiveFrame { get; private set; }
         public Texture2D LiveScreenTexture => _capture != null ? _capture.CapturedTexture : null;
 
         private Process _trackedProcess;
         private WindowsWindowCapture _capture;
+        private Crt3279TextureRenderer _crtRenderer;
         private Texture _originalBaseMap;
         private Texture _originalEmissionMap;
         private Material _screenMaterialInstance;
         private float _captureTimer;
+        private float _cursorBlinkTimer;
+        private bool _cursorVisible = true;
+        private int _lastRenderedVersion = -1;
+
+        public string ResolvedHerculesHost =>
+            RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.Config != null
+                ? RoomDeviceManager.Instance.Config.GetHerculesHost()
+                : "10.10.10.101";
+
+        public int ResolvedHerculesPort
+        {
+            get
+            {
+                if (BoundDeviceInfo != null && BoundDeviceInfo.TerminalPort > 0)
+                    return BoundDeviceInfo.TerminalPort;
+                if (RoomDeviceManager.Instance?.LatestSnapshot != null && RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port > 0)
+                    return RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port;
+                if (RoomDeviceManager.Instance?.Config != null && RoomDeviceManager.Instance.Config.Tn3270Port > 0)
+                    return RoomDeviceManager.Instance.Config.Tn3270Port;
+                return 3270;
+            }
+        }
 
         public override string StatusSummary
         {
             get
             {
-                var mirrorTag = IsMirroring ? (HasLiveFrame ? " • Live LizTerm Mirrored" : " • Waiting for LizTerm window...") : "";
+                if (IsBuiltInConnected)
+                    return $"j3270 LIVE • {ResolvedHerculesHost}:{ResolvedHerculesPort} • {CuuAddress}";
+                var mirrorTag = IsMirroring ? (HasLiveFrame ? " • Live LizTerm Mirrored" : " • Waiting for LizTerm...") : "";
                 return BoundDeviceInfo != null
-                    ? $"3279 Color Display • {BoundDeviceInfo.CuuAddress} ({BoundDeviceInfo.DeviceType}){mirrorTag}"
-                    : $"IBM 3279 Color Display Terminal ({TerminalGroup}){mirrorTag}";
+                    ? $"3279 Color Display • {BoundDeviceInfo.CuuAddress} ({ResolvedHerculesHost}:{ResolvedHerculesPort}){mirrorTag}"
+                    : $"IBM 3279 Color Display Terminal ({ResolvedHerculesHost}:{ResolvedHerculesPort}){mirrorTag}";
             }
         }
 
@@ -61,6 +94,38 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public async Task<string> ConnectBuiltInJ3270Async()
+        {
+            SetMirroring(false);
+            EnsureScreenRenderer();
+
+            if (_crtRenderer == null)
+                _crtRenderer = new Crt3279TextureRenderer();
+            if (BuiltInSession == null)
+                BuiltInSession = new J3270Session(24, 80);
+
+            string host = ResolvedHerculesHost;
+            int port = ResolvedHerculesPort;
+            string luName = BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : "";
+
+            bool ok = await BuiltInSession.ConnectAsync(host, port, luName);
+            _lastRenderedVersion = -1;
+            if (ok)
+            {
+                _crtRenderer.Render(BuiltInSession, true);
+                ApplyLiveTexture(_crtRenderer.Texture);
+                return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");
+            }
+
+            return BuiltInSession.StatusMessage;
+        }
+
+        public void DisconnectBuiltInJ3270()
+        {
+            BuiltInSession?.Disconnect();
+            RestoreOriginalScreen();
+        }
+
         public string LaunchOrFocusTerminal(RoomConfig config, bool forceNewInstance = false)
         {
             if (config == null)
@@ -72,17 +137,26 @@ namespace ComputerRoom.Devices
                 if (existing != IntPtr.Zero)
                 {
                     ExternalTerminalLauncher.FocusWindow(existing);
-                    if (config.AutoMirrorTerminalToCrt)
+                    if (config.AutoMirrorTerminalToCrt && !IsBuiltInConnected)
                         SetMirroring(true);
                     return "Focused running LizTerm window.";
                 }
             }
 
-            var res = ExternalTerminalLauncher.Launch(config, CuuAddress);
+            // Use Hercules-discovered port for this terminal
+            var launchCfg = new RoomConfig
+            {
+                HerculesBaseUrl = config.HerculesBaseUrl,
+                ExternalTerminalPath = config.ExternalTerminalPath,
+                ExternalTerminalArgs = config.ExternalTerminalArgs,
+                Tn3270Port = ResolvedHerculesPort
+            };
+
+            var res = ExternalTerminalLauncher.Launch(launchCfg, CuuAddress);
             if (res.Success)
             {
                 _trackedProcess = res.Process;
-                if (config.AutoMirrorTerminalToCrt)
+                if (config.AutoMirrorTerminalToCrt && !IsBuiltInConnected)
                     SetMirroring(true);
             }
             return res.Message;
@@ -92,6 +166,9 @@ namespace ComputerRoom.Devices
         {
             if (IsMirroring == enabled)
                 return;
+
+            if (enabled && IsBuiltInConnected)
+                DisconnectBuiltInJ3270();
 
             IsMirroring = enabled;
             HasLiveFrame = false;
@@ -103,7 +180,7 @@ namespace ComputerRoom.Devices
                 if (_capture == null)
                     _capture = new WindowsWindowCapture();
             }
-            else
+            else if (!IsBuiltInConnected)
             {
                 RestoreOriginalScreen();
             }
@@ -111,6 +188,28 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
+            // 1. Built-in j3270 native session rendering
+            if (IsBuiltInConnected && _crtRenderer != null)
+            {
+                _cursorBlinkTimer += Time.unscaledDeltaTime;
+                bool blinkFlipped = false;
+                if (_cursorBlinkTimer >= 0.5f)
+                {
+                    _cursorBlinkTimer = 0f;
+                    _cursorVisible = !_cursorVisible;
+                    blinkFlipped = true;
+                }
+
+                if (BuiltInSession.Screen.Version != _lastRenderedVersion || blinkFlipped)
+                {
+                    _lastRenderedVersion = BuiltInSession.Screen.Version;
+                    _crtRenderer.Render(BuiltInSession, _cursorVisible);
+                    ApplyLiveTexture(_crtRenderer.Texture);
+                }
+                return;
+            }
+
+            // 2. External LizTerm window mirroring
             if (!IsMirroring || _capture == null)
                 return;
 
@@ -169,6 +268,10 @@ namespace ComputerRoom.Devices
 
         private void OnDestroy()
         {
+            BuiltInSession?.Dispose();
+            BuiltInSession = null;
+            _crtRenderer?.Dispose();
+            _crtRenderer = null;
             _capture?.Dispose();
             _capture = null;
         }

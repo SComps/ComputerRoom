@@ -1,0 +1,16 @@
+{
+    "name": "ComputerRoom.j3270",
+    "rootNamespace": "j3270",
+    "references": [
+        "ComputerRoom.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

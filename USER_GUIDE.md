@@ -73,9 +73,12 @@ Aim the small center-screen reticle at any cabinet or workstation within reach (
 - Each dual-spindle cabinet displays its bound Hercules DASD volumes (CUU address, model, backing image path, online status, and total I/O count) plus a `/d u,dasd,online` quick button.
 - When syncing with a Hercules instance that has more DASD volumes than the default 6 cabinets, the room **automatically spawns additional cabinets and enlarges the raised floor, walls, and ceiling** to fit.
 
-### IBM 3279 Color Display Terminals (`0400`+) — LizTerm Integration
-- **Launch / Focus LizTerm**: Opens `C:\Program Files\LizTerm\LizTerm.App.exe` (or brings an already-running LizTerm window to the front). You can also launch additional windows with **New LizTerm Window**, or configure any other `.exe` or Java `.jar` terminal in `F10` Settings.
-- **Live 3D CRT Screen Mirroring**: Click **Mirror Live Screen to 3D CRT** (enabled automatically on launch when *Auto-Mirror* is checked in `F10` Settings) to capture the live LizTerm window and project it directly onto the glowing 3D IBM 3279 monitor inside the room—as well as a live preview inside the 3279 panel. *(Keep LizTerm un-minimized, e.g., behind the Unity window or on a second monitor, so Windows can capture live frames.)*
+### IBM 3279 Color Display Terminals (`0400`+) — Built-in `j3270` & LizTerm
+- **Built-in `j3270` Native 3279 Terminal** *(ported from `j3270` / `lib3270j` under the Unlicense)*:
+  - Click **Connect Built-in j3270** to connect natively inside Unity to Hercules' IP address and auto-discovered 3270 port (`cnslport` / device `PORT=`, e.g., `10.10.10.101:3270`).
+  - Displays the live 24×80 7-color IBM 3279 screen both inside the overlay and directly on the glowing 3D 3279 monitor in the computer room.
+  - Type directly on your keyboard (`Tab`, `Backspace`, Arrow Keys, `Enter`, `F1`–`F12`) or click the on-screen **`Enter`**, **`Clear`**, **`Tab`**, **`PA1`**, **`PA2`**, and **`PF1`–`PF12`** buttons.
+- **Launch / Focus LizTerm**: Opens `C:\Program Files\LizTerm\LizTerm.App.exe` (passing `{host}:{port}` automatically) or brings an already-running LizTerm window to the front, with optional **Mirror LizTerm to CRT** live window capture.
 
 ---
 
