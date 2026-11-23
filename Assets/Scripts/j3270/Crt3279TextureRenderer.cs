@@ -94,6 +94,44 @@ namespace j3270
             Texture.Apply(false, false);
         }
 
+        /// <summary>
+        /// Renders plain text (such as live Hercules 0009 syslog output) onto the 24x80 CRT texture
+        /// in classic green-on-black phosphor with a cyan status line on row 25.
+        /// </summary>
+        public void RenderPlainText(string bodyText, string statusFooter)
+        {
+            if (Texture == null)
+                return;
+
+            for (int i = 0; i < _pixels.Length; i++)
+                _pixels[i] = BgColor;
+
+            var green = new Color32(82, 245, 118, 255);
+            var amber = new Color32(255, 210, 72, 255);
+            var cyan = new Color32(100, 210, 255, 255);
+
+            var rawLines = string.IsNullOrEmpty(bodyText)
+                ? new[] { "Waiting for Hercules console syslog..." }
+                : bodyText.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+
+            // Show the most recent 24 lines, wrapped/truncated to 80 cols
+            int start = Math.Max(0, rawLines.Length - 24);
+            int row = 0;
+            for (int i = start; i < rawLines.Length && row < 24; i++, row++)
+            {
+                string line = rawLines[i] ?? "";
+                if (line.Length > 80) line = line.Substring(0, 80);
+                Color32 lineColor = line.StartsWith("HHC016") || line.StartsWith("/") ? amber : green;
+                DrawString(line, 0, row * CellH + 3, lineColor);
+            }
+
+            FillRect(0, 24 * CellH, TexW, 1, OiaBarColor);
+            DrawString(statusFooter ?? " HERCULES 0009 SYSCONS", 0, 24 * CellH + 4, cyan);
+
+            Texture.SetPixels32(_pixels);
+            Texture.Apply(false, false);
+        }
+
         private static Color32 Resolve3279Color(byte colorCode, byte fa)
         {
             switch (colorCode)
