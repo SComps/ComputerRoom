@@ -18,6 +18,7 @@ namespace ComputerRoom.Devices
         public MainframeUnit Mainframe;
         public OperatorConsoleUnit OperatorConsole;
         public CardReaderPunchUnit CardUnit;
+        public Printer1403Unit Printer1403;
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
         public List<Terminal3279Unit> Terminals = new List<Terminal3279Unit>();
 
@@ -25,6 +26,7 @@ namespace ComputerRoom.Devices
         public IHerculesClient Client { get; private set; }
         public TapeLibraryService TapeService { get; private set; }
         public CardDeckService CardService { get; private set; }
+        public PrinterOutputService PrinterService { get; private set; }
         public HerculesSystemSnapshot LatestSnapshot { get; private set; }
 
         public event Action<HerculesSystemSnapshot> SnapshotUpdated;
@@ -53,6 +55,7 @@ namespace ComputerRoom.Devices
         {
             TapeService = new TapeLibraryService(Config.TapeDirectory);
             CardService = new CardDeckService(Config.CardReaderDirectory, Config.CardPunchDirectory);
+            PrinterService = new PrinterOutputService(Config.PrinterOutputDirectory);
 
             if (Config.UseOfflineSimulation)
             {
@@ -110,10 +113,23 @@ namespace ComputerRoom.Devices
             if (Mainframe != null && !string.IsNullOrEmpty(snapshot.ArchMode))
                 Mainframe.ActiveArchMode = snapshot.ArchMode;
 
-            // Bind Console
+            // Bind Console (3215 / 3270 GROUP=CONSOLE)
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
-            if (OperatorConsole != null && consoles.Count > 0)
-                OperatorConsole.BindHerculesDevice(consoles[0]);
+            if (OperatorConsole != null)
+            {
+                OperatorConsole.BoundConsoles = consoles;
+                if (consoles.Count > 0)
+                    OperatorConsole.BindHerculesDevice(consoles[0]);
+            }
+
+            // Bind 1403 / 3211 Printers
+            var printers = snapshot.GetByCategory(HerculesDeviceCategory.Printer);
+            if (Printer1403 != null)
+            {
+                Printer1403.BoundPrinters = printers;
+                if (printers.Count > 0)
+                    Printer1403.BindHerculesDevice(printers[0]);
+            }
 
             // Bind Card Readers & Punches
             var readers = snapshot.GetByCategory(HerculesDeviceCategory.CardReader);

@@ -17,6 +17,7 @@ namespace ComputerRoom.Core
         public string TapeDirectory = @"E:\ComputerRoom\ExternalData\Tapes";
         public string CardReaderDirectory = @"E:\ComputerRoom\ExternalData\Cards\Reader";
         public string CardPunchDirectory = @"E:\ComputerRoom\ExternalData\Cards\Punch";
+        public string PrinterOutputDirectory = @"E:\ComputerRoom\ExternalData\Printers";
         public int HttpTimeoutSeconds = 5;
 
         public string GetHerculesHost()

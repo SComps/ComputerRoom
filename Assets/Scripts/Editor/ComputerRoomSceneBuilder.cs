@@ -71,6 +71,8 @@ namespace ComputerRoom.Editor
             var matS370Panel = CreateLitMaterial($"{MaterialsDir}/S370FrontPanel.mat", Color.white, $"{TexturesDir}/s370_front_panel.jpg", Vector2.one, 0.18f, 0.45f, true, 0.28f);
             var mat3420Front = CreateLitMaterial($"{MaterialsDir}/Ibm3420Front.mat", Color.white, $"{TexturesDir}/ibm3420_tape_front.jpg", Vector2.one, 0.22f, 0.52f, true, 0.12f);
             var mat2540Front = CreateLitMaterial($"{MaterialsDir}/Ibm2540Front.mat", Color.white, $"{TexturesDir}/ibm2540_card_front.jpg", Vector2.one, 0.16f, 0.45f, true, 0.08f);
+            var mat1403Front = CreateLitMaterial($"{MaterialsDir}/Ibm1403Front.mat", Color.white, $"{TexturesDir}/ibm1403_printer_front.jpg", Vector2.one, 0.18f, 0.48f, true, 0.10f);
+            var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", new Color(0.86f, 0.94f, 0.84f), null, Vector2.one, 0f, 0.15f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
             var matLed = CreateEmissiveMaterial($"{MaterialsDir}/StatusLed.mat", new Color(0.95f, 0.65f, 0.1f), new Color(1.8f, 1.2f, 0.2f));
@@ -80,6 +82,7 @@ namespace ComputerRoom.Editor
             var consolePrefab = BuildConsolePrefab(matDesk, matCharcoal, matIbmBlue, mat3279Screen, matLed);
             var tapePrefab = BuildTapeDrivePrefab(matIbmBlue, matCharcoal, matAluminum, mat3420Front, matReel, matLed);
             var cardPrefab = BuildCardUnitPrefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat2540Front, matLed);
+            var printerPrefab = BuildPrinter1403Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat1403Front, matGreenbar, matLed);
             var termPrefab = BuildTerminal3279Prefab(matDesk, matOffWhite, matCharcoal, mat3279Screen, matLed);
             AssetDatabase.SaveAssets();
 
@@ -137,6 +140,13 @@ namespace ComputerRoom.Editor
             cardGo.transform.position = new Vector3(1.8f, 0f, -1.6f);
             cardGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             deviceMgr.CardUnit = cardGo.GetComponent<CardReaderPunchUnit>();
+
+            // Place IBM 1403 Model N1 Line Printer (South-Center-Left island)
+            var prtGo = (GameObject)PrefabUtility.InstantiatePrefab(printerPrefab, scene);
+            prtGo.name = "IBM_1403_LinePrinter";
+            prtGo.transform.position = new Vector3(-1.6f, 0f, -1.7f);
+            prtGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            deviceMgr.Printer1403 = prtGo.GetComponent<Printer1403Unit>();
 
             // Place 3x IBM 3279 Color Display Terminal Workstations along West wall (0400-0402)
             var termParent = new GameObject("IBM_3279_Workstations");
@@ -199,7 +209,8 @@ namespace ComputerRoom.Editor
                 new StationBookmark { StationName = "2: Operator Console", Position = new Vector3(-1.1f, 0.05f, -0.35f), YawDegrees = -15f, PitchDegrees = 12f },
                 new StationBookmark { StationName = "3: 3420 Tape Drives", Position = new Vector3(2.9f, 0.05f, 0.4f), YawDegrees = 90f, PitchDegrees = 4f },
                 new StationBookmark { StationName = "4: 2540 Card Reader/Punch", Position = new Vector3(1.8f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },
-                new StationBookmark { StationName = "5: 3279 Terminals", Position = new Vector3(-2.8f, 0.05f, 0.1f), YawDegrees = -90f, PitchDegrees = 8f }
+                new StationBookmark { StationName = "5: 3279 Terminals", Position = new Vector3(-2.8f, 0.05f, 0.1f), YawDegrees = -90f, PitchDegrees = 8f },
+                new StationBookmark { StationName = "6: 1403 Line Printer", Position = new Vector3(-1.6f, 0.05f, -3.6f), YawDegrees = 0f, PitchDegrees = 8f }
             };
 
             var interact = player.AddComponent<InteractionController>();
@@ -435,6 +446,44 @@ namespace ComputerRoom.Editor
             col.size = new Vector3(1.62f, 1.40f, 0.92f);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_2540_CardReaderPunch.prefab");
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static GameObject BuildPrinter1403Prefab(
+            Material matBlue, Material matOffWhite, Material matCharcoal,
+            Material matAluminum, Material matFront, Material matGreenbar, Material matLed)
+        {
+            var root = new GameObject("IBM_1403_Printer");
+            var unit = root.AddComponent<Printer1403Unit>();
+            unit.UnitId = "PRINTER-000E";
+            unit.UnitDisplayName = "IBM 1403 Model N1 Line Printer";
+            unit.CuuAddress = "000E";
+            unit.DeviceModel = "1403";
+
+            var vis = new GameObject("VisualRoot");
+            vis.transform.SetParent(root.transform, false);
+            unit.VisualRoot = vis.transform;
+
+            CreateBox("Plinth", vis.transform, new Vector3(0f, 0.06f, 0f), new Vector3(1.42f, 0.12f, 0.86f), matCharcoal);
+            CreateBox("LowerBody", vis.transform, new Vector3(0f, 0.56f, 0f), new Vector3(1.46f, 0.88f, 0.88f), matBlue);
+            CreateBox("AcousticHood", vis.transform, new Vector3(0f, 1.18f, -0.02f), new Vector3(1.44f, 0.38f, 0.82f), matOffWhite);
+            CreateBox("HoodTrim", vis.transform, new Vector3(0f, 1.38f, -0.02f), new Vector3(1.46f, 0.03f, 0.84f), matAluminum);
+            CreateBox("FrontPanel", vis.transform, new Vector3(0f, 0.74f, 0.446f), new Vector3(1.38f, 1.24f, 0.015f), matFront, false);
+
+            // Rear/Top Continuous-Form Greenbar Paper Stack
+            CreateBox("PaperTray", vis.transform, new Vector3(0f, 0.78f, -0.58f), new Vector3(0.54f, 0.04f, 0.38f), matCharcoal);
+            CreateBox("GreenbarStack", vis.transform, new Vector3(0f, 0.88f, -0.58f), new Vector3(0.46f, 0.16f, 0.30f), matGreenbar);
+
+            var ledObj = CreateBox("ReadyLed", vis.transform, new Vector3(0.56f, 1.30f, 0.456f), new Vector3(0.08f, 0.03f, 0.015f), matLed, false);
+            unit.ReadyLedRenderer = ledObj.GetComponent<Renderer>();
+            unit.HighlightIndicator = CreateBox("HighlightBar", vis.transform, new Vector3(0f, 1.38f, 0.41f), new Vector3(1.42f, 0.03f, 0.02f), matAluminum, false).GetComponent<Renderer>();
+
+            var col = root.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 0.70f, -0.05f);
+            col.size = new Vector3(1.52f, 1.44f, 1.20f);
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_1403_Printer.prefab");
             Object.DestroyImmediate(root);
             return prefab;
         }

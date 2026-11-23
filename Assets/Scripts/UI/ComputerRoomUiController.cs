@@ -30,6 +30,17 @@ namespace ComputerRoom.UI
         private string _consoleLog = "Click 'Refresh Syslog' to fetch Hercules console output.";
         private string _consoleCmdInput = "";
         private Vector2 _consoleScroll;
+        private bool _consoleAutoRefresh = true;
+        private float _consoleRefreshTimer;
+        private readonly List<string> _consoleHistory = new List<string>();
+        private int _consoleHistoryIdx = -1;
+
+        // 1403 Printer state
+        private List<PrintoutFileInfo> _printoutFiles = new List<PrintoutFileInfo>();
+        private int _selectedPrintoutIdx = -1;
+        private string _printoutText = "(select a printout file to view 132-column greenbar output)";
+        private Vector2 _printerListScroll;
+        private Vector2 _printerTextScroll;
 
         // Tape drive state
         private List<TapeFileInfo> _tapeFiles = new List<TapeFileInfo>();
@@ -101,8 +112,13 @@ namespace ComputerRoom.UI
                 RefreshTapeList();
             else if (unit is CardReaderPunchUnit)
                 RefreshCardLists();
+            else if (unit is Printer1403Unit)
+                RefreshPrintoutList();
             else if (unit is OperatorConsoleUnit)
+            {
+                _consoleRefreshTimer = 0f;
                 _ = RefreshConsoleSyslogAsync();
+            }
             else if (unit is MainframeUnit mf)
                 _iplAddressInput = mf.DefaultIplAddress;
         }
@@ -190,6 +206,19 @@ namespace ComputerRoom.UI
             return tex;
         }
 
+        private void Update()
+        {
+            if (_activeDevice is OperatorConsoleUnit && _consoleAutoRefresh && !_showSettings)
+            {
+                _consoleRefreshTimer += Time.unscaledDeltaTime;
+                if (_consoleRefreshTimer >= 2.0f)
+                {
+                    _consoleRefreshTimer = 0f;
+                    _ = RefreshConsoleSyslogAsync();
+                }
+            }
+        }
+
         private void OnGUI()
         {
             EnsureStyles();
@@ -216,7 +245,7 @@ namespace ComputerRoom.UI
             var hudRect = new Rect(14, 14, Mathf.Min(760, Screen.width - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
             GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
-            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-5 / D-Pad  •  Settings: F10 / Start");
+            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-6 / D-Pad  •  Settings: F10 / Start");
             GUILayout.EndArea();
         }
 
@@ -261,6 +290,8 @@ namespace ComputerRoom.UI
                 DrawTapeDriveBody(tape);
             else if (unit is CardReaderPunchUnit card)
                 DrawCardUnitBody(card);
+            else if (unit is Printer1403Unit printer)
+                DrawPrinter1403Body(printer);
             else if (unit is Terminal3279Unit term)
                 DrawTerminal3279Body(term);
 
@@ -345,34 +376,120 @@ namespace ComputerRoom.UI
 
         private void DrawConsoleBody(OperatorConsoleUnit console)
         {
+            if (console.BoundConsoles != null && console.BoundConsoles.Count > 0)
+            {
+                var summary = "Configured Consoles: ";
+                for (int i = 0; i < console.BoundConsoles.Count; i++)
+                {
+                    var c = console.BoundConsoles[i];
+                    summary += $"{c.CuuAddress} ({c.DeviceType})";
+                    if (i < console.BoundConsoles.Count - 1) summary += "  |  ";
+                }
+                GUILayout.Label(summary, _subHeaderStyle);
+            }
+
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Refresh Syslog", GUILayout.Width(130)))
+            if (GUILayout.Button("Refresh Syslog", GUILayout.Width(115)))
                 _ = RefreshConsoleSyslogAsync();
-            if (GUILayout.Button("devlist", GUILayout.Width(80)))
+            _consoleAutoRefresh = GUILayout.Toggle(_consoleAutoRefresh, " Live Auto-Refresh (2s)", GUILayout.Width(165));
+            if (GUILayout.Button("devlist", GUILayout.Width(68)))
                 _ = SendConsoleCmdAsync("devlist");
-            if (GUILayout.Button("archmode", GUILayout.Width(90)))
+            if (GUILayout.Button("/d a,l", GUILayout.Width(64)))
+                _ = SendConsoleCmdAsync("/d a,l");
+            if (GUILayout.Button("/d u,tape", GUILayout.Width(80)))
+                _ = SendConsoleCmdAsync("/d u,tape");
+            if (GUILayout.Button("archmode", GUILayout.Width(82)))
                 _ = SendConsoleCmdAsync("archmode");
-            if (GUILayout.Button("version", GUILayout.Width(80)))
-                _ = SendConsoleCmdAsync("version");
-            if (GUILayout.Button("cpu", GUILayout.Width(60)))
+            if (GUILayout.Button("cpu", GUILayout.Width(48)))
                 _ = SendConsoleCmdAsync("cpu");
             GUILayout.EndHorizontal();
 
             GUILayout.Space(6);
-            _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.Height(390));
+            _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.Height(355));
             GUILayout.TextArea(_consoleLog, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
 
             GUILayout.Space(6);
+            bool submitOnEnter = Event.current.type == EventType.KeyDown &&
+                                 (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter) &&
+                                 GUI.GetNameOfFocusedControl() == "HerculesConsoleCmdInput";
+
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Command:", GUILayout.Width(75));
+            GUILayout.Label("Hercules Cmd:", GUILayout.Width(96));
+            GUI.SetNextControlName("HerculesConsoleCmdInput");
             _consoleCmdInput = GUILayout.TextField(_consoleCmdInput);
-            if (GUILayout.Button("Send", GUILayout.Width(90)) && !string.IsNullOrWhiteSpace(_consoleCmdInput))
+
+            if (GUILayout.Button("▲", GUILayout.Width(28)) && _consoleHistory.Count > 0)
             {
-                var cmd = _consoleCmdInput;
+                _consoleHistoryIdx = _consoleHistoryIdx <= 0 ? _consoleHistory.Count - 1 : _consoleHistoryIdx - 1;
+                _consoleCmdInput = _consoleHistory[_consoleHistoryIdx];
+            }
+            if (GUILayout.Button("▼", GUILayout.Width(28)) && _consoleHistory.Count > 0)
+            {
+                _consoleHistoryIdx = (_consoleHistoryIdx + 1) % _consoleHistory.Count;
+                _consoleCmdInput = _consoleHistory[_consoleHistoryIdx];
+            }
+
+            if ((GUILayout.Button("Send", GUILayout.Width(85)) || submitOnEnter) && !string.IsNullOrWhiteSpace(_consoleCmdInput))
+            {
+                var cmd = _consoleCmdInput.Trim();
+                _consoleHistory.Add(cmd);
+                _consoleHistoryIdx = _consoleHistory.Count;
                 _consoleCmdInput = "";
                 _ = SendConsoleCmdAsync(cmd);
             }
+            GUILayout.EndHorizontal();
+            GUILayout.Label("Tip: Prefix MVS operator commands with '/' (e.g., /d a,l or /d t) when using 3215-C syscons.");
+        }
+
+        private void DrawPrinter1403Body(Printer1403Unit printer)
+        {
+            GUILayout.Label($"Printer Output Directory: {RoomDeviceManager.Instance?.Config.PrinterOutputDirectory}", _subHeaderStyle);
+            if (printer.BoundPrinters != null && printer.BoundPrinters.Count > 0)
+            {
+                string list = "Hercules Printers: ";
+                for (int i = 0; i < printer.BoundPrinters.Count; i++)
+                {
+                    var p = printer.BoundPrinters[i];
+                    list += $"{p.CuuAddress} ({p.DeviceType}: {p.AttachedResource})";
+                    if (i < printer.BoundPrinters.Count - 1) list += "  |  ";
+                }
+                GUILayout.Label(list);
+            }
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh Printouts", GUILayout.Width(140)))
+                RefreshPrintoutList();
+            if (GUILayout.Button("Reload Selected Tail", GUILayout.Width(155)) && _selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count)
+                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(_printoutFiles[_selectedPrintoutIdx].FullPath, 140);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            GUILayout.BeginHorizontal(GUILayout.Height(375));
+            _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(240));
+            if (_printoutFiles.Count == 0)
+            {
+                GUILayout.Label("(no printout files found)");
+            }
+            else
+            {
+                for (int i = 0; i < _printoutFiles.Count; i++)
+                {
+                    var f = _printoutFiles[i];
+                    var label = $"{(i == _selectedPrintoutIdx ? "▶ " : "  ")}{f.FileName} ({f.SizeBytes:N0} B)";
+                    if (GUILayout.Button(label, GUI.skin.label))
+                    {
+                        _selectedPrintoutIdx = i;
+                        _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(f.FullPath, 140);
+                    }
+                }
+            }
+            GUILayout.EndScrollView();
+
+            _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true));
+            GUILayout.TextArea(_printoutText, _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.EndScrollView();
             GUILayout.EndHorizontal();
         }
 
@@ -534,6 +651,7 @@ namespace ComputerRoom.UI
             _editConfig.TapeDirectory = LabeledField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory);
             _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
             _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
+            _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
 
             GUILayout.Space(6);
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
@@ -581,6 +699,17 @@ namespace ComputerRoom.UI
             if (RoomDeviceManager.Instance == null) return;
             _readerDecks = RoomDeviceManager.Instance.CardService.ListReaderDecks();
             _punchDecks = RoomDeviceManager.Instance.CardService.ListPunchedDecks();
+        }
+
+        private void RefreshPrintoutList()
+        {
+            if (RoomDeviceManager.Instance == null) return;
+            _printoutFiles = RoomDeviceManager.Instance.PrinterService.ListPrintouts();
+            if (_printoutFiles.Count > 0)
+            {
+                _selectedPrintoutIdx = 0;
+                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(_printoutFiles[0].FullPath, 140);
+            }
         }
 
         private async System.Threading.Tasks.Task SyncHerculesNowAsync()

@@ -164,6 +164,7 @@ MonoBehaviour:
   DeviceModel: 3215-C
   VisualRoot: {fileID: 4342733869598887862}
   HighlightIndicator: {fileID: 577849557334547516}
+  BoundConsoles: []
 --- !u!65 &6730656994822183293
 BoxCollider:
   m_ObjectHideFlags: 0

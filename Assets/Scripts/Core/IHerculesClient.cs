@@ -273,7 +273,10 @@ namespace ComputerRoom.Core
                 "HHC02279I 0:000C 3505 3505 sockdev ascii autopad trunc eof IO[3]\n" +
                 "HHC02279I      (no one currently connected)\n" +
                 "HHC02279I 0:000D 3525 punchcards/pch00d.txt ebcdic IO[2] open\n" +
+                "HHC02279I 0:000E 1403 1403 sockdev IO[8] open\n" +
+                "HHC02279I 0:000F 3211 printers/prt00f.txt IO[2] open\n" +
                 "HHC02279I 0:0010 3270 GROUP=CONSOLE IO[3]\n" +
+                "HHC02279I 0:0015 1403 mvslog.txt IO[275] open\n" +
                 "HHC02279I 0:001C 3505 * intrq IO[6]\n" +
                 "HHC02279I 0:001D 3525 punchcards/pch01d.txt ascii IO[2] open\n" +
                 "HHC02279I 0:0100 3420 * IO[6] maxsize=0 eotmargin=128K deonirq=N\n" +

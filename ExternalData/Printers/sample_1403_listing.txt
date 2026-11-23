@@ -1,0 +1,8 @@
+1    JES2 JOB LOG  --  SYSTEM MVS38J  --  IBM 1403 MODEL N1 LINE PRINTER (CUU 000E / 0015)
+0    20.00.01 JOB 0001  IEF403I HELLO - STARTED - TIME=20.00.01
+     20.00.01 JOB 0001  IEF142I HELLO STEP1 - STEP WAS EXECUTED - COND CODE 0000
+     20.00.01 JOB 0001  IEF404I HELLO - ENDED - TIME=20.00.01
+0    ----------------------------------------------------------------------------------------------------
+     IBM SYSTEM/370 VIRTUAL COMPUTER CENTER — 1403 CONTINUOUS-FORM GREENBAR PRINTOUT SAMPLE
+     Point Printer Output Directory (F10 Settings) to your Hercules printers/ folder to tail live output.
+     ----------------------------------------------------------------------------------------------------
