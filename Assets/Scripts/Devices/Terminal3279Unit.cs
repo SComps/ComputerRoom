@@ -230,6 +230,9 @@ namespace ComputerRoom.Devices
                         // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online from 0009.
                         string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
                         await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+                        await Task.Delay(500);
+                        // Send ENTER key from the 0010 terminal to set itself up as the active MVS DIDOCS console
+                        BuiltInSession?.SendEnter();
                         await Task.Delay(400);
                         await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
                     }

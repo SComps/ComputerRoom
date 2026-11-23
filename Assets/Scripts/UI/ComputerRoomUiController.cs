@@ -504,7 +504,7 @@ namespace ComputerRoom.UI
             if (GUILayout.Button("/d u,tape", GUILayout.Width(80)))
                 _ = SendConsoleCmdAsync("/d u,tape");
             if (GUILayout.Button("Vary 010 Con", GUILayout.Width(100)))
-                _ = SendConsoleCmdAsync("/v 010,console,auth=all");
+                _ = VaryConsoleAndSendEnterAsync();
             if (GUILayout.Button("archmode", GUILayout.Width(82)))
                 _ = SendConsoleCmdAsync("archmode");
             if (GUILayout.Button("cpu", GUILayout.Width(48)))
@@ -836,7 +836,7 @@ namespace ComputerRoom.UI
                     _ = ConnectJ3270Async(term);
 
                 if (term.IsMvsConsole && GUILayout.Button("Vary 010 Console", GUILayout.Width(135), GUILayout.Height(28)))
-                    _ = SendMainframeCmdAsync("/v 010,console,auth=all");
+                    _ = VaryConsoleAndSendEnterAsync(term);
             }
 
             if (cfg != null && !string.IsNullOrWhiteSpace(cfg.ExternalTerminalPath))
@@ -1248,6 +1248,17 @@ namespace ComputerRoom.UI
         {
             var res = await RoomDeviceManager.Instance.Client.SendCommandAsync(cmd);
             _actionFeedback = res.Success ? res.Output : $"Error: {res.ErrorMessage}";
+        }
+
+        private async System.Threading.Tasks.Task VaryConsoleAndSendEnterAsync(Terminal3279Unit term = null)
+        {
+            var targetTerm = term ?? RoomDeviceManager.Instance?.MvsConsoleTerminal;
+            await SendMainframeCmdAsync("/v 010,console,auth=all");
+            await System.Threading.Tasks.Task.Delay(500);
+            if (targetTerm != null && targetTerm.IsBuiltInConnected)
+            {
+                targetTerm.BuiltInSession?.SendEnter();
+            }
         }
 
         private async System.Threading.Tasks.Task RefreshConsoleSyslogAsync()

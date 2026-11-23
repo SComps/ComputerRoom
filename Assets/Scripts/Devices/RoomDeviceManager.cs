@@ -516,7 +516,12 @@ namespace ComputerRoom.Devices
             string shortCuu = cuu.TrimStart('0');
             if (shortCuu.Length < 3) shortCuu = shortCuu.PadLeft(3, '0');
             await Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
-            await Task.Delay(350);
+            await Task.Delay(500);
+            if (MvsConsoleTerminal != null && MvsConsoleTerminal.IsBuiltInConnected)
+            {
+                MvsConsoleTerminal.BuiltInSession?.SendEnter();
+            }
+            await Task.Delay(400);
             await Client.SendCommandAsync("/d t");
         }
 
