@@ -37,6 +37,7 @@ namespace ComputerRoom.Devices
         private bool _cursorVisible = true;
         private int _lastRenderedVersion = -1;
         private bool _isConnecting;
+        private float _lastDisconnectTime = -10f;
 
         public string ResolvedHerculesHost =>
             RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.Config != null
@@ -71,7 +72,24 @@ namespace ComputerRoom.Devices
 
         private void Awake()
         {
+            if (IsMvsConsole)
+            {
+                LuName = "CONSOLE";
+                TerminalGroup = "CONSOLE";
+            }
             EnsureScreenRenderer();
+        }
+
+        public override void BindHerculesDevice(HerculesDeviceInfo info)
+        {
+            if (IsMvsConsole)
+            {
+                if (info != null && info.Category != HerculesDeviceCategory.Console)
+                    return; // Never bind a TSO/user terminal to the MVS Master Console
+                LuName = "CONSOLE";
+                TerminalGroup = "CONSOLE";
+            }
+            base.BindHerculesDevice(info);
         }
 
         private void EnsureScreenRenderer()
@@ -112,11 +130,19 @@ namespace ComputerRoom.Devices
                 if (BuiltInSession == null)
                     BuiltInSession = new J3270Session(24, 80);
 
-                // If already connected, disconnect and wait briefly so Hercules releases the LU (e.g. 0010 CONSOLE)
+                // If already connected or just disconnected, wait so Hercules releases 0010 (LU=CONSOLE) cleanly
                 if (BuiltInSession.IsConnected)
                 {
                     BuiltInSession.Disconnect();
-                    await Task.Delay(450);
+                    _lastDisconnectTime = Time.unscaledTime;
+                }
+
+                float sinceDisconnect = Time.unscaledTime - _lastDisconnectTime;
+                if (IsMvsConsole && sinceDisconnect < 0.6f)
+                {
+                    int waitMs = Mathf.CeilToInt((0.6f - sinceDisconnect) * 1000f);
+                    if (waitMs > 0)
+                        await Task.Delay(waitMs);
                 }
 
                 string host = ResolvedHerculesHost;
@@ -176,6 +202,8 @@ namespace ComputerRoom.Devices
 
         public void DisconnectBuiltInJ3270()
         {
+            if (BuiltInSession != null && BuiltInSession.IsConnected)
+                _lastDisconnectTime = Time.unscaledTime;
             BuiltInSession?.Disconnect();
             RestoreOriginalScreen();
         }
