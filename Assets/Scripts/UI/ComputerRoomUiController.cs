@@ -444,7 +444,9 @@ namespace ComputerRoom.UI
 
         private void DrawPrinter1403Body(Printer1403Unit printer)
         {
-            GUILayout.Label($"Printer Output Directory: {RoomDeviceManager.Instance?.Config.PrinterOutputDirectory}", _subHeaderStyle);
+            var cfg = RoomDeviceManager.Instance?.Config;
+            var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
+
             if (printer.BoundPrinters != null && printer.BoundPrinters.Count > 0)
             {
                 string list = "Hercules Printers: ";
@@ -454,23 +456,42 @@ namespace ComputerRoom.UI
                     list += $"{p.CuuAddress} ({p.DeviceType}: {p.AttachedResource})";
                     if (i < printer.BoundPrinters.Count - 1) list += "  |  ";
                 }
-                GUILayout.Label(list);
+                GUILayout.Label(list, _subHeaderStyle);
             }
 
-            GUILayout.Space(4);
+            // Flashback External PDF Printer Web Portal
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Refresh Printouts", GUILayout.Width(140)))
-                RefreshPrintoutList();
-            if (GUILayout.Button("Reload Selected Tail", GUILayout.Width(155)) && _selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count)
-                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(_printoutFiles[_selectedPrintoutIdx].FullPath, 140);
+            GUILayout.Label($"Flashback Web Printer: {(string.IsNullOrWhiteSpace(flashbackUrl) ? "(not configured — set in F10 Settings)" : flashbackUrl)}");
+            if (!string.IsNullOrWhiteSpace(flashbackUrl) && GUILayout.Button("Open Flashback PDF Portal", GUILayout.Width(195), GUILayout.Height(26)))
+            {
+                Application.OpenURL(flashbackUrl);
+                _actionFeedback = $"Opened Flashback printer portal: {flashbackUrl}";
+            }
             GUILayout.EndHorizontal();
 
             GUILayout.Space(6);
-            GUILayout.BeginHorizontal(GUILayout.Height(375));
+            GUILayout.Label($"Local Printer Output Directory (fallback / local files): {cfg?.PrinterOutputDirectory}");
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh Local Printouts", GUILayout.Width(165)))
+                RefreshPrintoutList();
+            if (GUILayout.Button("Reload Selected Tail", GUILayout.Width(155)) && _selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count)
+                LoadSelectedPrintout(_printoutFiles[_selectedPrintoutIdx]);
+            if (_selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count &&
+                _printoutFiles[_selectedPrintoutIdx].FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                if (GUILayout.Button("Open PDF in Viewer", GUILayout.Width(150)))
+                    Application.OpenURL("file:///" + _printoutFiles[_selectedPrintoutIdx].FullPath.Replace("\\", "/"));
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            GUILayout.BeginHorizontal(GUILayout.Height(330));
             _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(240));
             if (_printoutFiles.Count == 0)
             {
-                GUILayout.Label("(no printout files found)");
+                GUILayout.Label("(no local printout files found)");
             }
             else
             {
@@ -481,7 +502,7 @@ namespace ComputerRoom.UI
                     if (GUILayout.Button(label, GUI.skin.label))
                     {
                         _selectedPrintoutIdx = i;
-                        _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(f.FullPath, 140);
+                        LoadSelectedPrintout(f);
                     }
                 }
             }
@@ -491,6 +512,18 @@ namespace ComputerRoom.UI
             GUILayout.TextArea(_printoutText, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
             GUILayout.EndHorizontal();
+        }
+
+        private void LoadSelectedPrintout(PrintoutFileInfo file)
+        {
+            if (file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                _printoutText = $"[PDF Printout Selected]\n\nFile: {file.FullPath}\nSize: {file.SizeBytes:N0} bytes\n\nClick 'Open PDF in Viewer' above to view this Flashback PDF printout.";
+            }
+            else
+            {
+                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(file.FullPath, 140);
+            }
         }
 
         private void DrawTapeDriveBody(TapeDriveUnit tape)
@@ -652,6 +685,7 @@ namespace ComputerRoom.UI
             _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
             _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
             _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
+            _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
 
             GUILayout.Space(6);
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
@@ -708,7 +742,7 @@ namespace ComputerRoom.UI
             if (_printoutFiles.Count > 0)
             {
                 _selectedPrintoutIdx = 0;
-                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(_printoutFiles[0].FullPath, 140);
+                LoadSelectedPrintout(_printoutFiles[0]);
             }
         }
 

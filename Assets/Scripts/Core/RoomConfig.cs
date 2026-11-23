@@ -18,6 +18,7 @@ namespace ComputerRoom.Core
         public string CardReaderDirectory = @"E:\ComputerRoom\ExternalData\Cards\Reader";
         public string CardPunchDirectory = @"E:\ComputerRoom\ExternalData\Cards\Punch";
         public string PrinterOutputDirectory = @"E:\ComputerRoom\ExternalData\Printers";
+        public string FlashbackPrinterUrl = "https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1";
         public int HttpTimeoutSeconds = 5;
 
         public string GetHerculesHost()
