@@ -4,6 +4,7 @@ using ComputerRoom.Core;
 using ComputerRoom.Devices;
 using ComputerRoom.Player;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ComputerRoom.UI
 {
@@ -290,12 +291,63 @@ namespace ComputerRoom.UI
             DrawReticleAndPrompt();
         }
 
+        private enum ControllerFamily { None, Xbox, PlayStation, NintendoSwitch, GenericGamepad }
+
+        private static ControllerFamily DetectActiveController()
+        {
+            var pad = Gamepad.current;
+            if (pad == null)
+                return ControllerFamily.None;
+
+            string info = $"{pad.layout} {pad.displayName} {pad.description.manufacturer} {pad.description.product}".ToLowerInvariant();
+
+            if (info.Contains("dualshock") || info.Contains("dualsense") || info.Contains("sony") ||
+                info.Contains("playstation") || info.Contains("ps4") || info.Contains("ps5") ||
+                info.Contains("wireless controller"))
+                return ControllerFamily.PlayStation;
+
+            if (info.Contains("switch") || info.Contains("nintendo") || info.Contains("pro controller") || info.Contains("joy-con"))
+                return ControllerFamily.NintendoSwitch;
+
+            if (info.Contains("xbox") || info.Contains("xinput") || info.Contains("microsoft") || info.Contains("steam"))
+                return ControllerFamily.Xbox;
+
+            return ControllerFamily.GenericGamepad;
+        }
+
+        private static void GetControllerLabels(out string interactBtn, out string closeBtn, out string menuBtn, out bool hasPad)
+        {
+            switch (DetectActiveController())
+            {
+                case ControllerFamily.Xbox:
+                    hasPad = true; interactBtn = "A"; closeBtn = "B"; menuBtn = "Menu";
+                    return;
+                case ControllerFamily.PlayStation:
+                    hasPad = true; interactBtn = "Cross"; closeBtn = "Circle"; menuBtn = "Options";
+                    return;
+                case ControllerFamily.NintendoSwitch:
+                    hasPad = true; interactBtn = "B"; closeBtn = "A"; menuBtn = "+";
+                    return;
+                case ControllerFamily.GenericGamepad:
+                    hasPad = true; interactBtn = "A"; closeBtn = "B"; menuBtn = "Start";
+                    return;
+                default:
+                    hasPad = false; interactBtn = ""; closeBtn = ""; menuBtn = "";
+                    return;
+            }
+        }
+
         private void DrawTopHud()
         {
-            var hudRect = new Rect(14, 14, Mathf.Min(760, Screen.width - 28), 52);
+            GetControllerLabels(out string interactBtn, out _, out string menuBtn, out bool hasPad);
+            string controlsText = hasPad
+                ? $"Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / {interactBtn}  •  Stations: 1-8 / D-Pad  •  Menu: F10 / {menuBtn}"
+                : "Move: WASD  •  Look: Mouse  •  Interact: E  •  Stations: 1-8  •  Menu/Exit: F10";
+
+            var hudRect = new Rect(14, 14, Mathf.Min(820, Screen.width - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
             GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
-            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-8 / D-Pad  •  Menu/Exit: F10 / Start");
+            GUILayout.Label(controlsText);
             GUILayout.EndArea();
 
             if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
@@ -331,7 +383,9 @@ namespace ComputerRoom.UI
             if (Interaction != null && Interaction.CurrentTarget != null)
             {
                 var t = Interaction.CurrentTarget;
-                var text = $"[E / A]  {t.DisplayName}\n{t.StatusSummary}";
+                GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
+                string badge = hasPad ? $"[E / {interactBtn}]" : "[E]";
+                var text = $"{badge}  {t.DisplayName}\n{t.StatusSummary}";
                 var rect = new Rect(cx - 260, Screen.height - 96, 520, 56);
                 GUI.Box(rect, text, _promptStyle);
             }
@@ -348,7 +402,9 @@ namespace ComputerRoom.UI
             GUILayout.BeginHorizontal();
             GUILayout.Label(GetDeviceWindowTitle(unit), _subHeaderStyle);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Close (Esc / B)", GUILayout.Width(130), GUILayout.Height(24)))
+            GetControllerLabels(out _, out string closeBtn, out _, out bool hasPad);
+            string closeLabel = hasPad ? $"Close (Esc / {closeBtn})" : "Close (Esc)";
+            if (GUILayout.Button(closeLabel, GUILayout.Width(hasPad ? 150 : 110), GUILayout.Height(24)))
                 CloseAllPanels();
             GUILayout.EndHorizontal();
 
