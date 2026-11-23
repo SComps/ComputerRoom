@@ -14,16 +14,48 @@ namespace ComputerRoom.Core
         public bool AutoSyncHerculesOnStart = true;
         public bool KeepShowcaseLayoutWhenSynced = true;
         public string MainframeEra = "System370";
-        public string TapeDirectory = @"E:\ComputerRoom\ExternalData\Tapes";
-        public string CardReaderDirectory = @"E:\ComputerRoom\ExternalData\Cards\Reader";
-        public string CardPunchDirectory = @"E:\ComputerRoom\ExternalData\Cards\Punch";
-        public string PrinterOutputDirectory = @"E:\ComputerRoom\ExternalData\Printers";
+        public string TapeDirectory = "";
+        public string CardReaderDirectory = "";
+        public string CardPunchDirectory = "";
+        public string PrinterOutputDirectory = "";
         public string FlashbackPrinterUrl = "https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1";
         public bool AutoConnectJ3270OnStart = true;
         public string ExternalTerminalPath = "";
         public string ExternalTerminalArgs = "{host}:{port}";
         public int Tn3270Port = 3270;
         public int HttpTimeoutSeconds = 5;
+
+        public void EnsurePlatformDefaults()
+        {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            const string defaultBase = @"E:\ComputerRoom\ExternalData";
+#else
+            string defaultBase = Path.Combine(Application.persistentDataPath, "ExternalData");
+#endif
+            if (string.IsNullOrWhiteSpace(TapeDirectory))
+                TapeDirectory = Path.Combine(defaultBase, "Tapes");
+            if (string.IsNullOrWhiteSpace(CardReaderDirectory))
+                CardReaderDirectory = Path.Combine(defaultBase, "Cards", "Reader");
+            if (string.IsNullOrWhiteSpace(CardPunchDirectory))
+                CardPunchDirectory = Path.Combine(defaultBase, "Cards", "Punch");
+            if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
+                PrinterOutputDirectory = Path.Combine(defaultBase, "Printers");
+
+            TryEnsureDir(TapeDirectory);
+            TryEnsureDir(CardReaderDirectory);
+            TryEnsureDir(CardPunchDirectory);
+            TryEnsureDir(PrinterOutputDirectory);
+        }
+
+        private static void TryEnsureDir(string dir)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+            }
+            catch { }
+        }
 
         public string GetHerculesHost()
         {
@@ -56,7 +88,10 @@ namespace ComputerRoom.Core
                     var json = File.ReadAllText(ConfigFilePath);
                     var loaded = JsonUtility.FromJson<RoomConfig>(json);
                     if (loaded != null)
+                    {
+                        loaded.EnsurePlatformDefaults();
                         return loaded;
+                    }
                 }
             }
             catch (Exception ex)
@@ -65,6 +100,7 @@ namespace ComputerRoom.Core
             }
 
             var defaults = new RoomConfig();
+            defaults.EnsurePlatformDefaults();
             Save(defaults);
             return defaults;
         }

@@ -100,9 +100,16 @@ Click **Save & Discover Devices from Hercules** to persist changes and immediate
 
 ---
 
-## 4. Building the Standalone Windows Application (Unity 6)
+## 4. Building Standalone Applications (Windows & Linux)
 
+### Windows (`x86_64`)
 1. In Unity Editor, ensure `Assets/Scenes/ComputerRoom.unity` is up to date (run **Tools → Computer Room → Rebuild All Prefabs & Scene** if you made script changes).
 2. Open **File → Build Profiles** (or `Ctrl+Shift+B`).
 3. Select **Windows** (Architecture: **Intel 64-bit / x86_64**) and confirm `Assets/Scenes/ComputerRoom.unity` is checked in the Scene List.
-4. Click **Build** (or **Build And Run**), choose an output folder (e.g., `E:\ComputerRoom\Builds\Windows`), and launch `ComputerRoom.exe`.
+4. Click **Build** (or **Build And Run**), choose an output folder (e.g., `E:\ComputerRoom\Build`), and launch `ComputerRoom.exe`.
+
+### Linux (`x86_64`)
+1. In **Unity Hub**, install **Linux Build Support (Mono)** under **Installs → `6000.6.10f1` → Add modules**.
+2. Open **File → Build Profiles → Linux (`x86_64`)** and click **Build**.
+3. On the target Linux machine (Vulkan or OpenGL 4.5+ GPU drivers), run `chmod +x ComputerRoom.x86_64` and launch `./ComputerRoom.x86_64`.
+4. Config and default `ExternalData/` folders are automatically created under `~/.config/unity3d/ComputerRoom/ComputerRoom/` (customizable anytime via **`F10` Settings**).

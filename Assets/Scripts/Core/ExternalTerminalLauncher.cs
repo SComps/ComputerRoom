@@ -78,9 +78,14 @@ namespace ComputerRoom.Core
                 ProcessStartInfo psi;
                 if (ext.Equals(".jar", StringComparison.OrdinalIgnoreCase))
                 {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    const string javaBin = "javaw";
+#else
+                    const string javaBin = "java";
+#endif
                     psi = new ProcessStartInfo
                     {
-                        FileName = "javaw",
+                        FileName = javaBin,
                         Arguments = string.IsNullOrWhiteSpace(formattedArgs)
                             ? $"-jar \"{path}\""
                             : $"-jar \"{path}\" {formattedArgs}",

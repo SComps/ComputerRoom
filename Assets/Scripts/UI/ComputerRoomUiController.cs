@@ -509,7 +509,11 @@ namespace ComputerRoom.UI
                 _printoutFiles[_selectedPrintoutIdx].FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
             {
                 if (GUILayout.Button("Open PDF in Viewer", GUILayout.Width(150)))
-                    Application.OpenURL("file:///" + _printoutFiles[_selectedPrintoutIdx].FullPath.Replace("\\", "/"));
+                {
+                    var normalized = _printoutFiles[_selectedPrintoutIdx].FullPath.Replace("\\", "/");
+                    var uri = normalized.StartsWith("/") ? "file://" + normalized : "file:///" + normalized;
+                    Application.OpenURL(uri);
+                }
             }
             GUILayout.EndHorizontal();
 
