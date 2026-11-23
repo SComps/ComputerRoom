@@ -268,12 +268,16 @@ namespace j3270
 
             if (sb[0] == DS3270Constants.TELOPT_TTYPE && sb[1] == DS3270Constants.TELQUAL_SEND)
             {
+                var termType = string.IsNullOrWhiteSpace(RequestedLuName)
+                    ? "IBM-3279-2-E"
+                    : $"IBM-3279-2-E@{RequestedLuName.Trim()}";
+
                 var reply = new List<byte>
                 {
                     DS3270Constants.IAC, DS3270Constants.SB,
                     DS3270Constants.TELOPT_TTYPE, DS3270Constants.TELQUAL_IS
                 };
-                reply.AddRange(Encoding.ASCII.GetBytes("IBM-3279-2-E"));
+                reply.AddRange(Encoding.ASCII.GetBytes(termType));
                 reply.Add(DS3270Constants.IAC);
                 reply.Add(DS3270Constants.SE);
                 SendRaw(reply.ToArray());
