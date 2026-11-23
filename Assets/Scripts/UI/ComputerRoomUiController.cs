@@ -423,6 +423,8 @@ namespace ComputerRoom.UI
                 _ = SendConsoleCmdAsync("/d a,l");
             if (GUILayout.Button("/d u,tape", GUILayout.Width(80)))
                 _ = SendConsoleCmdAsync("/d u,tape");
+            if (GUILayout.Button("Vary 010 Con", GUILayout.Width(100)))
+                _ = SendConsoleCmdAsync("/v 010,console,auth=all");
             if (GUILayout.Button("archmode", GUILayout.Width(82)))
                 _ = SendConsoleCmdAsync("archmode");
             if (GUILayout.Button("cpu", GUILayout.Width(48)))
@@ -728,6 +730,9 @@ namespace ComputerRoom.UI
 
                 if (GUILayout.Button("Reconnect j3270", GUILayout.Width(140), GUILayout.Height(28)))
                     _ = ConnectJ3270Async(term);
+
+                if (term.IsMvsConsole && GUILayout.Button("Vary 010 Console", GUILayout.Width(135), GUILayout.Height(28)))
+                    _ = SendMainframeCmdAsync("/v 010,console,auth=all");
             }
 
             if (cfg != null && !string.IsNullOrWhiteSpace(cfg.ExternalTerminalPath))

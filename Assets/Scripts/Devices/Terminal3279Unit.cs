@@ -117,6 +117,15 @@ namespace ComputerRoom.Devices
             {
                 _crtRenderer.Render(BuiltInSession, true);
                 ApplyLiveTexture(_crtRenderer.Texture);
+
+                // For MVS 3270 Master Console (e.g. 0010), vary it online as an MVS console via 0009 syscons
+                if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
+                {
+                    await Task.Delay(400);
+                    string shortCuu = CuuAddress.Length == 4 && CuuAddress.StartsWith("0") ? CuuAddress.Substring(1) : CuuAddress;
+                    await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+                }
+
                 return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");
             }
 
