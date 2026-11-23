@@ -5,7 +5,8 @@
     and an Inno Setup 6 Windows Installer (.exe).
 
 .PARAMETER Version
-    Release version string stamped into the installer filename (default: 1.0.0).
+    Optional release version string stamped into the installer/ZIP filenames.
+    When omitted, automatically derived from ProjectSettings bundleVersion + git build number (e.g. 0.1.0.67).
 
 .PARAMETER SkipUnityBuild
     Skip running Unity batchmode build and package the existing Builds\Windows\ output.
@@ -18,7 +19,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "",
     [string]$BuildDir = "",
     [switch]$SkipUnityBuild,
     [switch]$SkipPortableZip,
@@ -28,6 +29,31 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
+
+# Auto-derive version + build number from Unity bundleVersion and git commit count when not explicitly provided
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $baseVer = "0.1.0"
+    $projSettings = Join-Path $ProjectRoot "ProjectSettings\ProjectSettings.asset"
+    if (Test-Path $projSettings) {
+        $verLine = Select-String -Path $projSettings -Pattern '^\s*bundleVersion:\s*(.+)$' | Select-Object -First 1
+        if ($verLine) {
+            $parsed = $verLine.Matches[0].Groups[1].Value.Trim()
+            if (-not [string]::IsNullOrWhiteSpace($parsed)) {
+                $baseVer = $parsed
+            }
+        }
+    }
+
+    $buildNum = "0"
+    try {
+        $gitCount = (& git -C $ProjectRoot rev-list --count HEAD 2>$null)
+        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($gitCount)) {
+            $buildNum = $gitCount.Trim()
+        }
+    } catch { }
+
+    $Version = "$baseVer.$buildNum"
+}
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
     $buildsWin = Join-Path $ProjectRoot "Builds\Windows"
     $legacyBuild = Join-Path $ProjectRoot "Build"

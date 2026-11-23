@@ -22,10 +22,11 @@
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
 AppName=IBM System/370 Computer Room
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
 AppPublisher=Computer Room Project
 AppSupportURL=https://github.com/
 DefaultDirName={autopf}\ComputerRoom
-DefaultGroupName=IBM System/370 Computer Room
+DefaultGroupName=IBM System 370 Computer Room
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
@@ -70,10 +71,10 @@ Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\
 Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\IBM System/370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM System/370 Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM System/370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall IBM System 370 Computer Room"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM System/370 Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
