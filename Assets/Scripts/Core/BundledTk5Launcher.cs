@@ -133,10 +133,10 @@ namespace ComputerRoom.Core
         }
 
         /// <summary>
-        /// Verifies Hercules HTTP server is not only accepting TCP connections but
-        /// actually responding to HTTP requests (/cgi-bin/registers/psw).
+        /// Verifies Hercules HTTP server is responding AND has finished loading its device table
+        /// (/cgi-bin/debug/device/list returns HTTP 200 with populated device rows).
         /// </summary>
-        public static async Task<bool> IsHttpReadyAsync(string host, int port, int timeoutMs = 1500)
+        public static async Task<bool> IsHttpReadyAsync(string host, int port, int timeoutMs = 2000)
         {
             try
             {
@@ -149,18 +149,32 @@ namespace ComputerRoom.Core
 
                     var stream = tcp.GetStream();
                     var req = System.Text.Encoding.ASCII.GetBytes(
-                        $"GET /cgi-bin/registers/psw HTTP/1.0\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
+                        $"GET /cgi-bin/debug/device/list HTTP/1.0\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
                     await stream.WriteAsync(req, 0, req.Length);
 
-                    var buf = new byte[256];
-                    var readTask = stream.ReadAsync(buf, 0, buf.Length);
-                    if (await Task.WhenAny(readTask, Task.Delay(timeoutMs)) != readTask)
-                        return false;
+                    using (var ms = new MemoryStream())
+                    {
+                        var buf = new byte[4096];
+                        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+                        while (DateTime.UtcNow < deadline)
+                        {
+                            int remaining = Math.Max(100, (int)(deadline - DateTime.UtcNow).TotalMilliseconds);
+                            var readTask = stream.ReadAsync(buf, 0, buf.Length);
+                            if (await Task.WhenAny(readTask, Task.Delay(remaining)) != readTask)
+                                break;
+                            int n = await readTask;
+                            if (n <= 0)
+                                break;
+                            ms.Write(buf, 0, n);
+                            // Once we've read enough bytes to confirm populated device table, we're ready
+                            if (ms.Length >= 1024)
+                                break;
+                        }
 
-                    int n = await readTask;
-                    if (n <= 0) return false;
-                    string head = System.Text.Encoding.ASCII.GetString(buf, 0, n);
-                    return head.Contains("200") || head.Contains("PSW");
+                        if (ms.Length == 0) return false;
+                        string head = System.Text.Encoding.ASCII.GetString(ms.ToArray());
+                        return head.Contains("200") && head.IndexOf("<tr><td>", StringComparison.OrdinalIgnoreCase) >= 0;
+                    }
                 }
             }
             catch
@@ -172,7 +186,7 @@ namespace ComputerRoom.Core
         public static async Task<Tk5LaunchResult> StartAndWaitReadyAsync(
             string tk5Dir,
             Action<string> onProgress = null,
-            int maxWaitSeconds = 35)
+            int maxWaitSeconds = 30)
         {
             if (!IsValidTk5Directory(tk5Dir))
             {
@@ -184,29 +198,42 @@ namespace ComputerRoom.Core
             }
 
             string fullDir = Path.GetFullPath(tk5Dir);
+            int timeoutSecs = Mathf.Clamp(maxWaitSeconds, 5, 90);
 
-            onProgress?.Invoke("Checking if MVS TK5 Hercules is already running...");
-            if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 1000))
-            {
-                return new Tk5LaunchResult
-                {
-                    Success = true,
-                    AlreadyRunning = true,
-                    Tk5Directory = fullDir,
-                    Message = $"MVS TK5 Hercules is already running on 127.0.0.1:{DefaultTk5HttpPort} — reconnecting to existing instance."
-                };
-            }
-
+            onProgress?.Invoke("Checking if Hercules is already running...");
             bool processAlreadyRunning = IsHerculesProcessRunning();
+
             if (processAlreadyRunning)
             {
-                onProgress?.Invoke("Existing Hercules process detected — waiting for HTTP on 127.0.0.1:8038 (not launching a duplicate)...");
+                onProgress?.Invoke($"Hercules is already running — connecting to web interface on 127.0.0.1:{DefaultTk5HttpPort}...");
+                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 2000))
+                {
+                    return new Tk5LaunchResult
+                    {
+                        Success = true,
+                        AlreadyRunning = true,
+                        Tk5Directory = fullDir,
+                        Message = $"Connected to running Hercules web interface on 127.0.0.1:{DefaultTk5HttpPort}."
+                    };
+                }
             }
             else
             {
+                // Even if process name wasn't matched (e.g. remote or renamed), check if port 8038 is already answering
+                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 1000))
+                {
+                    return new Tk5LaunchResult
+                    {
+                        Success = true,
+                        AlreadyRunning = true,
+                        Tk5Directory = fullDir,
+                        Message = $"Hercules web interface is already active on 127.0.0.1:{DefaultTk5HttpPort}."
+                    };
+                }
+
                 try
                 {
-                    onProgress?.Invoke("Launching bundled MVS TK5 (mvs.bat / mvs)...");
+                    onProgress?.Invoke("Hercules is not running — starting bundled MVS TK5 (mvs.bat / mvs)...");
 
                     ProcessStartInfo psi;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
@@ -242,38 +269,48 @@ namespace ComputerRoom.Core
                 }
             }
 
-            var deadline = DateTime.UtcNow.AddSeconds(Mathf.Clamp(maxWaitSeconds, 5, 90));
-            int elapsed = 0;
+            var startTime = DateTime.UtcNow;
+            var deadline = startTime.AddSeconds(timeoutSecs);
+
+            // For a fresh Hercules launch, wait 7 seconds for tk5.cnf (DASD + CTCs + consoles) to finish
+            // loading before polling the HTTP interface so we don't hit Hercules mid-config.
+            if (!processAlreadyRunning)
+            {
+                for (int s = 1; s <= 7 && DateTime.UtcNow < deadline; s++)
+                {
+                    onProgress?.Invoke($"Starting MVS TK5 Hercules — loading configuration ({s}s / {timeoutSecs}s)...");
+                    await Task.Delay(1000);
+                }
+            }
+
             while (DateTime.UtcNow < deadline)
             {
-                await Task.Delay(750);
-                elapsed++;
-                int secs = (int)Math.Round(elapsed * 0.75);
+                int secs = (int)Math.Floor((DateTime.UtcNow - startTime).TotalSeconds);
                 onProgress?.Invoke(processAlreadyRunning
-                    ? $"Waiting for existing Hercules HTTP on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s)..."
-                    : $"Starting MVS TK5... waiting for Hercules HTTP on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s)");
+                    ? $"Waiting for Hercules web interface on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s / {timeoutSecs}s)..."
+                    : $"Starting MVS TK5 — polling web interface on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s / {timeoutSecs}s)...");
 
-                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 1200))
+                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 1800))
                 {
-                    // Allow Hercules HTTP & IPL script a moment to settle before devlist query
-                    await Task.Delay(processAlreadyRunning ? 1000 : 2500);
                     return new Tk5LaunchResult
                     {
                         Success = true,
                         AlreadyRunning = processAlreadyRunning,
                         Tk5Directory = fullDir,
                         Message = processAlreadyRunning
-                            ? $"Reconnected to existing MVS TK5 Hercules on http://127.0.0.1:{DefaultTk5HttpPort}."
-                            : $"Bundled MVS TK5 is online at http://127.0.0.1:{DefaultTk5HttpPort} (MVS IPL in progress)."
+                            ? $"Connected to existing Hercules on http://127.0.0.1:{DefaultTk5HttpPort}."
+                            : $"Bundled MVS TK5 is online at http://127.0.0.1:{DefaultTk5HttpPort}."
                     };
                 }
+
+                await Task.Delay(1000);
             }
 
             return new Tk5LaunchResult
             {
                 Success = false,
                 Tk5Directory = fullDir,
-                Message = $"MVS TK5 was started, but HTTP port {DefaultTk5HttpPort} did not respond within {maxWaitSeconds}s. Check the Hercules console window."
+                Message = $"Hercules web interface on http://127.0.0.1:{DefaultTk5HttpPort} did not respond within {timeoutSecs} seconds."
             };
         }
     }

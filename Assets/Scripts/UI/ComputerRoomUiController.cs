@@ -253,6 +253,20 @@ namespace ComputerRoom.UI
                 return;
             }
 
+            if (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.StartupFailed)
+            {
+                if (!ComputerRoomUiState.IsAnyPanelOpen)
+                    ComputerRoomUiState.SetPanelOpen(true);
+                DrawStartupFailedModal();
+                return;
+            }
+
+            if (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsStartingUp)
+            {
+                DrawStartupProgressModal();
+                return;
+            }
+
             if (_showSettings)
             {
                 DrawSettingsWindow();
@@ -934,6 +948,55 @@ namespace ComputerRoom.UI
                 session.Screen.TypeAsciiChar(e.character);
                 e.Use();
             }
+        }
+
+        private void DrawStartupProgressModal()
+        {
+            float w = Mathf.Min(560, Screen.width - 60);
+            float h = 155f;
+            var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+
+            GUILayout.BeginArea(rect, _boxStyle);
+            GUILayout.Label("Starting Hercules Mainframe...", _headerStyle);
+            GUILayout.Space(8);
+            string msg = RoomDeviceManager.Instance != null && !string.IsNullOrEmpty(RoomDeviceManager.Instance.StartupStatusMessage)
+                ? RoomDeviceManager.Instance.StartupStatusMessage
+                : "Checking Hercules status...";
+            GUILayout.Label(msg, _subHeaderStyle);
+            GUILayout.Space(6);
+            GUILayout.Label("Waiting for Hercules web interface to respond (up to 30 seconds).");
+            GUILayout.EndArea();
+        }
+
+        private void DrawStartupFailedModal()
+        {
+            float w = Mathf.Min(580, Screen.width - 60);
+            float h = 215f;
+            var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+
+            GUILayout.BeginArea(rect, _boxStyle);
+            GUILayout.Label("Hercules Web Interface Did Not Respond", _headerStyle);
+            GUILayout.Space(8);
+            string err = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.StartupFailureMessage : "Timed out waiting for Hercules.";
+            GUILayout.Label(err, _subHeaderStyle);
+            GUILayout.Space(6);
+            GUILayout.Label("Please check the minimized Hercules console window for any startup messages.");
+            GUILayout.Space(16);
+
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Stop Computer Room (Exit)", GUILayout.Height(36)))
+                ExitSimulationOnly();
+            GUI.backgroundColor = new Color(0.24f, 0.60f, 0.85f);
+            if (GUILayout.Button("Retry (30s)", GUILayout.Width(130), GUILayout.Height(36)))
+            {
+                ComputerRoomUiState.SetPanelOpen(false);
+                _ = RoomDeviceManager.Instance.RunStartupConnectionFlowAsync();
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndArea();
         }
 
         private void DrawFirstRunWizard()

@@ -46,7 +46,8 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
-            if (_isPolling || RoomDeviceManager.Instance == null || RoomDeviceManager.Instance.Client == null)
+            var mgr = RoomDeviceManager.Instance;
+            if (_isPolling || mgr == null || mgr.Client == null || mgr.IsStartingUp || mgr.StartupFailed || mgr.LatestSnapshot == null)
                 return;
 
             _pollTimer += Time.unscaledDeltaTime;

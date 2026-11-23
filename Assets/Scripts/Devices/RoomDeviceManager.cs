@@ -39,6 +39,11 @@ namespace ComputerRoom.Devices
         public event Action<HerculesSystemSnapshot> SnapshotUpdated;
         public event Action<string> StatusMessageChanged;
 
+        public bool IsStartingUp { get; private set; }
+        public string StartupStatusMessage { get; private set; } = "";
+        public bool StartupFailed { get; private set; }
+        public string StartupFailureMessage { get; private set; } = "";
+
         private float _telemetryTimer;
         private bool _isPollingTelemetry;
 
@@ -65,23 +70,53 @@ namespace ComputerRoom.Devices
 
             if (Config.FirstRunCompleted && Config.AutoSyncHerculesOnStart)
             {
-                // If user configured bundled MVS TK5 on localhost and it isn't running yet, auto-start it.
-                string host = Config.GetHerculesHost();
-                bool isLocal = host == "127.0.0.1" || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
-                if (!Config.UseOfflineSimulation && isLocal && BundledTk5Launcher.IsValidTk5Directory(Config.BundledHerculesDirectory))
-                {
-                    bool alreadyUp = await BundledTk5Launcher.IsHttpReadyAsync("127.0.0.1", Config.GetHerculesPort(), 800);
-                    if (!alreadyUp)
+                await RunStartupConnectionFlowAsync();
+            }
+        }
+
+        public async Task RunStartupConnectionFlowAsync()
+        {
+            StartupFailed = false;
+            StartupFailureMessage = "";
+
+            string host = Config.GetHerculesHost();
+            bool isLocal = host == "127.0.0.1" || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
+
+            if (!Config.UseOfflineSimulation && isLocal && BundledTk5Launcher.IsValidTk5Directory(Config.BundledHerculesDirectory))
+            {
+                IsStartingUp = true;
+                StartupStatusMessage = "Checking if Hercules is running...";
+                StatusMessageChanged?.Invoke(StartupStatusMessage);
+
+                var launch = await BundledTk5Launcher.StartAndWaitReadyAsync(
+                    Config.BundledHerculesDirectory,
+                    msg =>
                     {
-                        StatusMessageChanged?.Invoke("Starting bundled MVS TK5 Hercules...");
-                        await BundledTk5Launcher.StartAndWaitReadyAsync(
-                            Config.BundledHerculesDirectory,
-                            msg => StatusMessageChanged?.Invoke(msg),
-                            maxWaitSeconds: 35);
-                    }
+                        StartupStatusMessage = msg;
+                        StatusMessageChanged?.Invoke(msg);
+                    },
+                    maxWaitSeconds: 30);
+
+                if (!launch.Success)
+                {
+                    IsStartingUp = false;
+                    StartupFailed = true;
+                    StartupFailureMessage = launch.Message;
+                    StatusMessageChanged?.Invoke("Hercules startup timed out.");
+                    return;
                 }
 
+                StartupStatusMessage = "Hercules web interface ready — discovering devices...";
+                StatusMessageChanged?.Invoke(StartupStatusMessage);
+            }
+
+            try
+            {
                 await DiscoverAndSyncDevicesAsync();
+            }
+            finally
+            {
+                IsStartingUp = false;
             }
         }
 
