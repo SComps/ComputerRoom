@@ -55,6 +55,7 @@ namespace ComputerRoom.Devices
                 return;
             }
             Instance = this;
+            Application.runInBackground = true;
 
             Config = RoomConfigService.Load();
             RebuildServices();
