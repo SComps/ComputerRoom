@@ -9,7 +9,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public class ComputerRoomCat : MonoBehaviour
     {
-        private enum CatState { Hidden, Strolling, Pausing, JumpingUp, Napping, JumpingDown }
+        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown }
 
         private struct NapSpot
         {
@@ -44,15 +44,14 @@ namespace ComputerRoom.Devices
             new Vector3(-3.4f, 0f, -1.6f)  // W aisle mid-south
         };
 
-        private CatState _state = CatState.Hidden;
+        private CatState _state = CatState.Strolling;
         private float _stateTimer;
-        private int _stopsRemaining;
+        private int _nodesUntilNapEligible;
         private int _currentNodeIdx;
         private int _loopDirection = 1;
         private Vector3 _targetPos;
         private float _walkPhase;
         private float _walkSpeed = 0.85f;
-        private bool _nappedThisVisit;
         private NapSpot _activeNapSpot;
         private Vector3 _jumpStart;
         private Vector3 _jumpEnd;
@@ -67,22 +66,21 @@ namespace ComputerRoom.Devices
         private void Awake()
         {
             BuildCatModel();
-            SetVisible(false);
-            // First appearance after a brief 8-14s delay so you spot it soon after entering
-            _state = CatState.Hidden;
-            _stateTimer = Random.Range(8f, 14f);
+            SetVisible(true);
+
+            // Patch is always physically in the room—start strolling right away
+            _currentNodeIdx = Random.Range(0, AisleLoop.Length);
+            _loopDirection = Random.value > 0.5f ? 1 : -1;
+            transform.position = AisleLoop[_currentNodeIdx];
+            AdvanceToNextLoopNode();
+            _nodesUntilNapEligible = Random.Range(2, 5);
+            _state = CatState.Strolling;
         }
 
         private void Update()
         {
             switch (_state)
             {
-                case CatState.Hidden:
-                    _stateTimer -= Time.deltaTime;
-                    if (_stateTimer <= 0f)
-                        BeginVisit();
-                    break;
-
                 case CatState.Strolling:
                     UpdateStrolling();
                     break;
@@ -105,18 +103,6 @@ namespace ComputerRoom.Devices
             }
         }
 
-        private void BeginVisit()
-        {
-            _currentNodeIdx = Random.Range(0, AisleLoop.Length);
-            _loopDirection = Random.value > 0.5f ? 1 : -1;
-            _nappedThisVisit = false;
-            transform.position = AisleLoop[_currentNodeIdx];
-            AdvanceToNextLoopNode();
-            _stopsRemaining = Random.Range(4, 8);
-            SetVisible(true);
-            _state = CatState.Strolling;
-        }
-
         private void AdvanceToNextLoopNode()
         {
             _currentNodeIdx = (_currentNodeIdx + _loopDirection + AisleLoop.Length) % AisleLoop.Length;
@@ -131,33 +117,28 @@ namespace ComputerRoom.Devices
 
             if (dist < 0.28f)
             {
-                _stopsRemaining--;
-                if (_stopsRemaining <= 0)
-                {
-                    // Casually vanish until the next visit (25-55 seconds later)
-                    SetVisible(false);
-                    _state = CatState.Hidden;
-                    _stateTimer = Random.Range(25f, 55f);
-                    return;
-                }
+                if (_nodesUntilNapEligible > 0)
+                    _nodesUntilNapEligible--;
 
                 // Occasionally jump up onto a nearby warm cabinet to take a nap!
-                if (!_nappedThisVisit && TryFindNearbyNapSpot(out _activeNapSpot))
+                if (_nodesUntilNapEligible <= 0 && TryFindNearbyNapSpot(out _activeNapSpot))
                 {
-                    _nappedThisVisit = true;
+                    _nodesUntilNapEligible = Random.Range(4, 8);
                     StartJump(transform.position, _activeNapSpot.CabinetTop, CatState.JumpingUp);
                     return;
                 }
 
                 // Occasionally pause briefly (like a cat judging a warm floor tile)
-                if (Random.value < 0.45f)
+                if (Random.value < 0.40f)
                 {
                     _state = CatState.Pausing;
-                    _stateTimer = Random.Range(2.2f, 4.8f);
+                    _stateTimer = Random.Range(2.2f, 5.0f);
                     ResetLimbs();
                 }
                 else
                 {
+                    if (Random.value < 0.15f)
+                        _loopDirection = -_loopDirection;
                     AdvanceToNextLoopNode();
                 }
                 return;
@@ -262,7 +243,7 @@ namespace ComputerRoom.Devices
                 if (nextState == CatState.Napping)
                 {
                     transform.rotation = Quaternion.Euler(0f, _activeNapSpot.NapYaw, 0f);
-                    _stateTimer = Random.Range(8f, 16f);
+                    _stateTimer = Random.Range(12f, 25f);
                     _state = CatState.Napping;
                 }
                 else
