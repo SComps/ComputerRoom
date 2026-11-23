@@ -86,8 +86,25 @@ namespace ComputerRoom.Devices
             {
                 if (info != null && info.Category != HerculesDeviceCategory.Console)
                     return; // Never bind a TSO/user terminal to the MVS Master Console
-                LuName = "CONSOLE";
-                TerminalGroup = "CONSOLE";
+
+                // Preserve Hercules-configured GROUP (e.g. CONSOLE), or empty LU if 0010 uses a dedicated port without GROUP=
+                if (info != null && !string.IsNullOrWhiteSpace(info.TerminalGroup))
+                {
+                    LuName = info.TerminalGroup.Trim();
+                    TerminalGroup = LuName;
+                }
+                else if (info != null && info.TerminalPort > 0 &&
+                         RoomDeviceManager.Instance?.LatestSnapshot != null &&
+                         info.TerminalPort != RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port)
+                {
+                    LuName = "";
+                    TerminalGroup = $"PORT:{info.TerminalPort}";
+                }
+                else
+                {
+                    LuName = "CONSOLE";
+                    TerminalGroup = "CONSOLE";
+                }
             }
             base.BindHerculesDevice(info);
         }
@@ -160,9 +177,17 @@ namespace ComputerRoom.Devices
                     }
                 }
 
-                // MVS Master Console (0010) MUST ALWAYS request LU=CONSOLE.
+                // Use Hercules-configured LU (e.g. CONSOLE) unless 0010 has its own dedicated port with no GROUP=
+                bool hasDedicatedConsolePort =
+                    IsMvsConsole &&
+                    BoundDeviceInfo != null &&
+                    string.IsNullOrWhiteSpace(BoundDeviceInfo.TerminalGroup) &&
+                    BoundDeviceInfo.TerminalPort > 0 &&
+                    RoomDeviceManager.Instance?.LatestSnapshot != null &&
+                    BoundDeviceInfo.TerminalPort != RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port;
+
                 string luName = IsMvsConsole
-                    ? "CONSOLE"
+                    ? (hasDedicatedConsolePort ? "" : (string.IsNullOrWhiteSpace(LuName) ? "CONSOLE" : LuName.Trim()))
                     : (!string.IsNullOrWhiteSpace(LuName)
                         ? LuName.Trim()
                         : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : ""));
