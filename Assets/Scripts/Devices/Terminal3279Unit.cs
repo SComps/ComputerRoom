@@ -148,6 +148,9 @@ namespace ComputerRoom.Devices
                         if (BuiltInSession.IsConnected && BuiltInSession.HasReceivedFirst3270Record)
                         {
                             await Task.Delay(150);
+                            // Dismiss Hercules' MVS/CE welcome banner first so MVS can paint the Master Console
+                            BuiltInSession.SendClear();
+                            await Task.Delay(250);
                             string shortCuu = CuuAddress.Length == 4 && CuuAddress.StartsWith("0") ? CuuAddress.Substring(1) : CuuAddress;
                             await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
                             await Task.Delay(400);
