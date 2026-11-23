@@ -343,6 +343,10 @@ namespace ComputerRoom.Devices
                     MvsConsoleTerminal.BindHerculesDevice(mvsCon);
             }
 
+            // When connected to a live Hercules instance, never show fake unbound placeholder cabinets
+            // (such as the scene's default 0101-0103 / 0310-0313 tape slots).
+            bool showUnboundShowcase = snapshot.IsSimulated && Config.KeepShowcaseLayoutWhenSynced;
+
             // Bind Printers — prioritize 1403 (especially 000E) as the main printer, and give each printer its own cabinet
             var printers = snapshot.GetByCategory(HerculesDeviceCategory.Printer);
             printers.Sort(ComparePrinterPriority);
@@ -389,7 +393,7 @@ namespace ComputerRoom.Devices
                     }
                     else
                     {
-                        unit.gameObject.SetActive(i == 0 && (printers.Count == 0 || Config.KeepShowcaseLayoutWhenSynced));
+                        unit.gameObject.SetActive(i == 0 && (printers.Count == 0 || showUnboundShowcase));
                     }
                 }
             }
@@ -420,7 +424,7 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
-                    unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
+                    unit.gameObject.SetActive(showUnboundShowcase);
                 }
             }
 
@@ -438,7 +442,7 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
-                    unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
+                    unit.gameObject.SetActive(showUnboundShowcase);
                 }
             }
 
@@ -518,7 +522,7 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
-                    unit.gameObject.SetActive(Config.KeepShowcaseLayoutWhenSynced);
+                    unit.gameObject.SetActive(showUnboundShowcase);
                 }
             }
         }
