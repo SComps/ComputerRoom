@@ -66,6 +66,7 @@ namespace ComputerRoom.Devices
         private Transform _visualRoot;
         private Transform _legFL, _legFR, _legBL, _legBR;
         private Transform _tailPivot;
+        private Transform _tailTipPivot;
         private Transform _headPivot;
         private AudioSource _meowSource;
         private AudioClip _meowClip;
@@ -185,7 +186,9 @@ namespace ComputerRoom.Devices
             if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-swing, 0f, 0f);
 
             if (_tailPivot != null)
-                _tailPivot.localRotation = Quaternion.Euler(-55f, 0f, Mathf.Sin(_walkPhase * 0.6f) * 18f);
+                _tailPivot.localRotation = Quaternion.Euler(-52f, 0f, Mathf.Sin(_walkPhase * 0.6f) * 16f);
+            if (_tailTipPivot != null)
+                _tailTipPivot.localRotation = Quaternion.Euler(28f, 0f, Mathf.Sin(_walkPhase * 0.6f - 0.8f) * 14f);
 
             if (_headPivot != null)
                 _headPivot.localRotation = Quaternion.Euler(Mathf.Sin(_walkPhase * 0.5f) * 3f, 0f, 0f);
@@ -336,7 +339,9 @@ namespace ComputerRoom.Devices
 
             // Slow aloof tail flick while ignoring everyone
             if (_tailPivot != null)
-                _tailPivot.localRotation = Quaternion.Euler(-48f, 0f, Mathf.Sin(_walkPhase) * 24f);
+                _tailPivot.localRotation = Quaternion.Euler(-48f, 0f, Mathf.Sin(_walkPhase) * 20f);
+            if (_tailTipPivot != null)
+                _tailTipPivot.localRotation = Quaternion.Euler(24f, 0f, Mathf.Sin(_walkPhase - 0.7f) * 22f);
 
             if (_headPivot != null)
                 _headPivot.localRotation = Quaternion.Euler(4f, Mathf.Sin(_walkPhase * 0.45f) * 18f, 0f);
@@ -482,59 +487,172 @@ namespace ComputerRoom.Devices
             _visualRoot.SetParent(transform, false);
 
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var matWhite = MakeMat(shader, new Color(0.95f, 0.95f, 0.94f), 0.12f);
-            var matBlack = MakeMat(shader, new Color(0.07f, 0.07f, 0.08f), 0.15f);
-            var matPink = MakeMat(shader, new Color(0.94f, 0.52f, 0.64f), 0.2f);
-            var matEye = MakeMat(shader, new Color(0.68f, 0.72f, 0.34f), 0.8f);
+            var matWhite     = MakeMat(shader, new Color(0.95f, 0.94f, 0.92f), 0.08f);
+            var matCream     = MakeMat(shader, new Color(0.91f, 0.89f, 0.86f), 0.08f);
+            var matBlack     = MakeMat(shader, new Color(0.06f, 0.06f, 0.07f), 0.12f);
+            var matPink      = MakeMat(shader, new Color(0.95f, 0.56f, 0.66f), 0.35f);
+            var matDarkPink  = MakeMat(shader, new Color(0.55f, 0.32f, 0.38f), 0.25f);
+            var matEyeIris   = MakeMat(shader, new Color(0.62f, 0.80f, 0.24f), 0.92f);
+            var matPupil     = MakeMat(shader, new Color(0.02f, 0.02f, 0.03f), 0.95f);
+            var matCatchlight = MakeMat(shader, new Color(1.0f, 1.0f, 1.0f), 1.0f);
+            var matWhisker   = MakeMat(shader, new Color(0.90f, 0.90f, 0.88f), 0.15f);
 
-            // Body (white)
-            MakePart(PrimitiveType.Capsule, "Body", _visualRoot, new Vector3(0f, 0.21f, 0f), new Vector3(0.16f, 0.20f, 0.16f), Quaternion.Euler(90f, 0f, 0f), matWhite);
+            // --- Sculpted Feline Torso (chest, sleek waist, rounded haunches, angled neck) ---
+            MakePart(PrimitiveType.Sphere,  "Chest",    _visualRoot, new Vector3(0f, 0.215f,  0.105f), new Vector3(0.145f, 0.145f, 0.165f), Quaternion.identity, matWhite);
+            MakePart(PrimitiveType.Capsule, "Body",     _visualRoot, new Vector3(0f, 0.210f,  0.000f), new Vector3(0.132f, 0.165f, 0.138f), Quaternion.Euler(90f, 0f, 0f), matWhite);
+            MakePart(PrimitiveType.Sphere,  "Haunches", _visualRoot, new Vector3(0f, 0.218f, -0.105f), new Vector3(0.148f, 0.148f, 0.165f), Quaternion.identity, matWhite);
+            MakePart(PrimitiveType.Sphere,  "Belly",    _visualRoot, new Vector3(0f, 0.178f,  0.005f), new Vector3(0.118f, 0.095f, 0.210f), Quaternion.identity, matCream);
+            MakePart(PrimitiveType.Capsule, "Neck",     _visualRoot, new Vector3(0f, 0.268f,  0.170f), new Vector3(0.088f, 0.068f, 0.088f), Quaternion.Euler(34f, 0f, 0f), matWhite);
 
-            // Head pivot (white)
+            // --- Sculpted Cat Head ---
             _headPivot = new GameObject("HeadPivot").transform;
             _headPivot.SetParent(_visualRoot, false);
-            _headPivot.localPosition = new Vector3(0f, 0.29f, 0.21f);
+            _headPivot.localPosition = new Vector3(0f, 0.305f, 0.215f);
 
-            MakePart(PrimitiveType.Sphere, "Head", _headPivot, Vector3.zero, new Vector3(0.15f, 0.14f, 0.15f), Quaternion.identity, matWhite);
+            // Slightly wider cheekbones and rounded cranium
+            MakePart(PrimitiveType.Sphere, "HeadCranium", _headPivot, new Vector3(0f, 0.005f, 0f), new Vector3(0.152f, 0.128f, 0.138f), Quaternion.identity, matWhite);
+            MakePart(PrimitiveType.Sphere, "Forehead",    _headPivot, new Vector3(0f, 0.022f, 0.014f), new Vector3(0.126f, 0.105f, 0.120f), Quaternion.identity, matWhite);
 
-            // Black patch over RIGHT eye & right side of head (+X is cat's right when facing +Z)
-            MakePart(PrimitiveType.Sphere, "RightEyeBlackPatch", _headPivot, new Vector3(0.036f, 0.022f, 0.028f), new Vector3(0.105f, 0.105f, 0.105f), Quaternion.identity, matBlack);
+            // Signature black patch contoured smoothly over RIGHT eye & right side of forehead/ear (+X is cat's right)
+            MakePart(PrimitiveType.Sphere, "RightEyeBlackPatch", _headPivot, new Vector3(0.032f, 0.018f, 0.016f), new Vector3(0.106f, 0.098f, 0.108f), Quaternion.Euler(0f, 12f, -8f), matBlack);
+            MakePart(PrimitiveType.Sphere, "RightEarBasePatch",  _headPivot, new Vector3(0.042f, 0.044f, -0.005f), new Vector3(0.072f, 0.056f, 0.072f), Quaternion.identity, matBlack);
 
-            // Ears: Left ear white (with pink inner), Right ear BLACK!
-            MakePart(PrimitiveType.Cube, "LeftEar", _headPivot, new Vector3(-0.048f, 0.075f, 0.0f), new Vector3(0.036f, 0.055f, 0.024f), Quaternion.Euler(0f, 0f, 14f), matWhite);
-            MakePart(PrimitiveType.Cube, "LeftEarInner", _headPivot, new Vector3(-0.046f, 0.072f, 0.011f), new Vector3(0.020f, 0.034f, 0.008f), Quaternion.Euler(0f, 0f, 14f), matPink);
-            MakePart(PrimitiveType.Cube, "RightEarBlack", _headPivot, new Vector3(0.048f, 0.075f, 0.0f), new Vector3(0.036f, 0.055f, 0.024f), Quaternion.Euler(0f, 0f, -14f), matBlack);
+            // Soft feline muzzle: twin whisker pads + chin
+            MakePart(PrimitiveType.Sphere, "MuzzlePadL", _headPivot, new Vector3(-0.020f, -0.022f, 0.060f), new Vector3(0.044f, 0.034f, 0.040f), Quaternion.identity, matWhite);
+            MakePart(PrimitiveType.Sphere, "MuzzlePadR", _headPivot, new Vector3( 0.020f, -0.022f, 0.060f), new Vector3(0.044f, 0.034f, 0.040f), Quaternion.identity, matWhite);
+            MakePart(PrimitiveType.Sphere, "Chin",       _headPivot, new Vector3( 0.000f, -0.039f, 0.054f), new Vector3(0.042f, 0.024f, 0.036f), Quaternion.identity, matWhite);
 
-            // Eyes & Pink Nose
-            MakePart(PrimitiveType.Sphere, "LeftEye", _headPivot, new Vector3(-0.034f, 0.014f, 0.068f), new Vector3(0.022f, 0.022f, 0.014f), Quaternion.identity, matEye);
-            MakePart(PrimitiveType.Sphere, "RightEye", _headPivot, new Vector3(0.034f, 0.014f, 0.068f), new Vector3(0.022f, 0.022f, 0.014f), Quaternion.identity, matEye);
-            MakePart(PrimitiveType.Sphere, "Nose", _headPivot, new Vector3(0f, -0.012f, 0.074f), new Vector3(0.022f, 0.016f, 0.016f), Quaternion.identity, matPink);
-            // Patch's signature little pink blep tongue!
-            MakePart(PrimitiveType.Cube, "BlepTongue", _headPivot, new Vector3(0f, -0.032f, 0.076f), new Vector3(0.020f, 0.007f, 0.024f), Quaternion.Euler(22f, 0f, 0f), matPink);
+            // Pointed triangular cat ears (custom mesh — left ear white/pink, right ear BLACK!)
+            Mesh earMesh = CreateCatEarMesh();
+            MakeCustomMesh("LeftEarOuter",  _headPivot, earMesh, new Vector3(-0.046f, 0.058f, -0.002f), new Vector3(0.050f, 0.068f, 0.036f), Quaternion.Euler(6f, -10f,  18f), matWhite);
+            MakeCustomMesh("LeftEarInner",  _headPivot, earMesh, new Vector3(-0.045f, 0.059f,  0.007f), new Vector3(0.030f, 0.044f, 0.018f), Quaternion.Euler(6f, -10f,  18f), matPink);
+            MakeCustomMesh("RightEarBlack", _headPivot, earMesh, new Vector3( 0.046f, 0.058f, -0.002f), new Vector3(0.050f, 0.068f, 0.036f), Quaternion.Euler(6f,  10f, -18f), matBlack);
+            MakeCustomMesh("RightEarInner", _headPivot, earMesh, new Vector3( 0.045f, 0.059f,  0.007f), new Vector3(0.028f, 0.042f, 0.018f), Quaternion.Euler(6f,  10f, -18f), matDarkPink);
 
-            // 4 White Legs with hip pivots
-            _legFL = MakeLeg("LegFL", new Vector3(-0.052f, 0.16f,  0.12f), matWhite);
-            _legFR = MakeLeg("LegFR", new Vector3( 0.052f, 0.16f,  0.12f), matWhite);
-            _legBL = MakeLeg("LegBL", new Vector3(-0.052f, 0.16f, -0.12f), matWhite);
-            _legBR = MakeLeg("LegBR", new Vector3( 0.052f, 0.16f, -0.12f), matWhite);
+            // Expressive almond cat eyes with vertical-slit pupils and specular catchlights
+            BuildCatEye(_headPivot, "LeftEye",  new Vector3(-0.033f, 0.012f, 0.062f), -12f, matEyeIris, matPupil, matCatchlight);
+            BuildCatEye(_headPivot, "RightEye", new Vector3( 0.033f, 0.012f, 0.062f),  12f, matEyeIris, matPupil, matCatchlight);
 
-            // Black Tail with White Tip!
+            // Delicate pink nose & Patch's signature little pink blep tongue
+            MakePart(PrimitiveType.Sphere, "Nose",       _headPivot, new Vector3(0f, -0.011f, 0.077f), new Vector3(0.020f, 0.014f, 0.014f), Quaternion.identity, matPink);
+            MakePart(PrimitiveType.Cube,   "BlepTongue", _headPivot, new Vector3(0f, -0.032f, 0.074f), new Vector3(0.018f, 0.006f, 0.022f), Quaternion.Euler(24f, 0f, 0f), matPink);
+
+            // Delicate fanned whiskers (3 per side)
+            BuildWhiskers(_headPivot, -1f, matWhisker);
+            BuildWhiskers(_headPivot,  1f, matWhisker);
+
+            // --- 4 Articulated Cat Legs with Haunches & Paws ---
+            _legFL = MakeLeg("LegFL", new Vector3(-0.052f, 0.165f,  0.115f), isHind: false, matWhite, matPink);
+            _legFR = MakeLeg("LegFR", new Vector3( 0.052f, 0.165f,  0.115f), isHind: false, matWhite, matPink);
+            _legBL = MakeLeg("LegBL", new Vector3(-0.054f, 0.170f, -0.115f), isHind: true,  matWhite, matPink);
+            _legBR = MakeLeg("LegBR", new Vector3( 0.054f, 0.170f, -0.115f), isHind: true,  matWhite, matPink);
+
+            // --- Gracefully Curved Multi-Segment Black Tail with White Tip ---
             _tailPivot = new GameObject("TailPivot").transform;
             _tailPivot.SetParent(_visualRoot, false);
-            _tailPivot.localPosition = new Vector3(0f, 0.24f, -0.18f);
-            _tailPivot.localRotation = Quaternion.Euler(-55f, 0f, 0f);
+            _tailPivot.localPosition = new Vector3(0f, 0.245f, -0.175f);
+            _tailPivot.localRotation = Quaternion.Euler(-52f, 0f, 0f);
 
-            MakePart(PrimitiveType.Capsule, "TailBlackBase", _tailPivot, new Vector3(0f, 0.11f, 0f), new Vector3(0.032f, 0.11f, 0.032f), Quaternion.identity, matBlack);
-            MakePart(PrimitiveType.Sphere, "TailWhiteTip", _tailPivot, new Vector3(0f, 0.235f, 0f), new Vector3(0.036f, 0.052f, 0.036f), Quaternion.identity, matWhite);
+            MakePart(PrimitiveType.Capsule, "TailSeg1", _tailPivot, new Vector3(0f, 0.055f, 0.000f), new Vector3(0.032f, 0.062f, 0.032f), Quaternion.identity, matBlack);
+            MakePart(PrimitiveType.Capsule, "TailSeg2", _tailPivot, new Vector3(0f, 0.135f, 0.016f), new Vector3(0.029f, 0.058f, 0.029f), Quaternion.Euler(14f, 0f, 0f), matBlack);
+
+            _tailTipPivot = new GameObject("TailTipPivot").transform;
+            _tailTipPivot.SetParent(_tailPivot, false);
+            _tailTipPivot.localPosition = new Vector3(0f, 0.180f, 0.030f);
+            _tailTipPivot.localRotation = Quaternion.Euler(28f, 0f, 0f);
+
+            MakePart(PrimitiveType.Capsule, "TailSeg3",     _tailTipPivot, new Vector3(0f, 0.038f, 0.006f), new Vector3(0.026f, 0.044f, 0.026f), Quaternion.Euler(12f, 0f, 0f), matBlack);
+            MakePart(PrimitiveType.Sphere,  "TailWhiteTip", _tailTipPivot, new Vector3(0f, 0.088f, 0.018f), new Vector3(0.030f, 0.048f, 0.030f), Quaternion.Euler(18f, 0f, 0f), matWhite);
         }
 
-        private Transform MakeLeg(string name, Vector3 hipPos, Material mat)
+        private static void BuildCatEye(Transform head, string name, Vector3 pos, float yaw, Material matIris, Material matPupil, Material matCatchlight)
+        {
+            var eyeRoot = new GameObject(name).transform;
+            eyeRoot.SetParent(head, false);
+            eyeRoot.localPosition = pos;
+            eyeRoot.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Golden-green iris
+            MakePart(PrimitiveType.Sphere, name + "_Iris",       eyeRoot, Vector3.zero,                        new Vector3(0.025f, 0.023f, 0.014f), Quaternion.identity, matIris);
+            // Vertical-slit feline pupil
+            MakePart(PrimitiveType.Sphere, name + "_Pupil",      eyeRoot, new Vector3(0f, 0f, 0.0055f),        new Vector3(0.007f, 0.019f, 0.006f), Quaternion.identity, matPupil);
+            // Bright specular catchlight
+            MakePart(PrimitiveType.Sphere, name + "_Catchlight", eyeRoot, new Vector3(-0.005f, 0.005f, 0.007f), new Vector3(0.005f, 0.005f, 0.004f), Quaternion.identity, matCatchlight);
+        }
+
+        private static void BuildWhiskers(Transform head, float sideSign, Material matWhisker)
+        {
+            float[] pitchAngles = { -8f, 2f, 12f };
+            float[] yOffsets    = { -0.016f, -0.022f, -0.028f };
+            for (int i = 0; i < 3; i++)
+            {
+                var rot = Quaternion.Euler(pitchAngles[i], sideSign * -14f, sideSign * (86f + i * 5f));
+                MakePart(PrimitiveType.Cylinder, $"Whisker_{(sideSign < 0 ? "L" : "R")}_{i}", head,
+                    new Vector3(sideSign * 0.068f, yOffsets[i], 0.058f),
+                    new Vector3(0.0020f, 0.046f, 0.0020f), rot, matWhisker);
+            }
+        }
+
+        private Transform MakeLeg(string name, Vector3 hipPos, bool isHind, Material matFur, Material matPawPad)
         {
             var pivot = new GameObject(name).transform;
             pivot.SetParent(_visualRoot, false);
             pivot.localPosition = hipPos;
-            MakePart(PrimitiveType.Capsule, name + "_Mesh", pivot, new Vector3(0f, -0.08f, 0f), new Vector3(0.042f, 0.08f, 0.042f), Quaternion.identity, mat);
+
+            if (isHind)
+            {
+                // Rounded feline thigh + angled lower leg + neat paw
+                MakePart(PrimitiveType.Sphere,  name + "_Thigh", pivot, new Vector3(0f, -0.025f, -0.006f), new Vector3(0.058f, 0.088f, 0.072f), Quaternion.Euler(14f, 0f, 0f), matFur);
+                MakePart(PrimitiveType.Capsule, name + "_Shin",  pivot, new Vector3(0f, -0.105f, -0.010f), new Vector3(0.036f, 0.058f, 0.036f), Quaternion.Euler(-10f, 0f, 0f), matFur);
+                MakePart(PrimitiveType.Sphere,  name + "_Paw",   pivot, new Vector3(0f, -0.156f,  0.008f), new Vector3(0.042f, 0.028f, 0.054f), Quaternion.identity, matFur);
+            }
+            else
+            {
+                // Slender front upper & lower leg + neat forward paw
+                MakePart(PrimitiveType.Capsule, name + "_Upper", pivot, new Vector3(0f, -0.050f,  0.000f), new Vector3(0.042f, 0.055f, 0.042f), Quaternion.Euler(6f, 0f, 0f), matFur);
+                MakePart(PrimitiveType.Capsule, name + "_Lower", pivot, new Vector3(0f, -0.115f,  0.004f), new Vector3(0.034f, 0.048f, 0.034f), Quaternion.identity, matFur);
+                MakePart(PrimitiveType.Sphere,  name + "_Paw",   pivot, new Vector3(0f, -0.152f,  0.016f), new Vector3(0.040f, 0.026f, 0.050f), Quaternion.identity, matFur);
+            }
             return pivot;
+        }
+
+        private static Mesh CreateCatEarMesh()
+        {
+            // Pointed 3D triangular cat ear with outward-facing normals and crisp edges
+            var mesh = new Mesh { name = "CatEarMesh" };
+            Vector3 fl = new Vector3(-0.5f, 0f,  0.45f);
+            Vector3 fr = new Vector3( 0.5f, 0f,  0.45f);
+            Vector3 bk = new Vector3( 0.0f, 0f, -0.55f);
+            Vector3 tp = new Vector3( 0.0f, 1f,  0.05f);
+
+            mesh.vertices = new[]
+            {
+                fl, fr, tp, // front face (+Z)
+                fr, bk, tp, // right-back face (+X, -Z)
+                bk, fl, tp, // left-back face (-X, -Z)
+                fl, bk, fr  // bottom face (-Y)
+            };
+            mesh.triangles = new[]
+            {
+                0, 1, 2,
+                3, 4, 5,
+                6, 7, 8,
+                9, 10, 11
+            };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static void MakeCustomMesh(string name, Transform parent, Mesh mesh, Vector3 pos, Vector3 scale, Quaternion rot, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
         }
 
         private static void MakePart(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Quaternion rot, Material mat)
