@@ -38,38 +38,59 @@ namespace ComputerRoom.Devices
             return label;
         }
 
-        private void Build()
+        private void EnsureBuilt()
         {
+            if (_backing != null && _face != null && _backingMat != null && _faceMat != null)
+                return;
+
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
-            // Thin vinyl tape body (gives the strip real thickness and edges)
-            var backingGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            backingGo.name = "DymoTapeBody";
-            backingGo.transform.SetParent(transform, false);
-            Destroy(backingGo.GetComponent<Collider>());
-            _backing = backingGo.transform;
-            _backingMat = new Material(shader);
-            if (_backingMat.HasProperty(SmoothnessId)) _backingMat.SetFloat(SmoothnessId, 0.6f);
-            backingGo.GetComponent<Renderer>().sharedMaterial = _backingMat;
+            _backing = transform.Find("DymoTapeBody");
+            if (_backing == null)
+            {
+                var backingGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                backingGo.name = "DymoTapeBody";
+                backingGo.transform.SetParent(transform, false);
+                Destroy(backingGo.GetComponent<Collider>());
+                _backing = backingGo.transform;
+            }
+            if (_backingMat == null)
+            {
+                _backingMat = new Material(shader);
+                if (_backingMat.HasProperty(SmoothnessId)) _backingMat.SetFloat(SmoothnessId, 0.6f);
+            }
+            _backing.GetComponent<Renderer>().sharedMaterial = _backingMat;
 
-            // Printed/embossed face (Quad faces -Z by default, rotate to face +Z toward the operator)
-            var faceGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            faceGo.name = "DymoTapeFace";
-            faceGo.transform.SetParent(transform, false);
-            faceGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            Destroy(faceGo.GetComponent<Collider>());
-            _face = faceGo.transform;
-            _faceMat = new Material(shader);
-            if (_faceMat.HasProperty(SmoothnessId)) _faceMat.SetFloat(SmoothnessId, 0.55f);
-            if (_faceMat.HasProperty(MetallicId)) _faceMat.SetFloat(MetallicId, 0.0f);
-            if (_faceMat.HasProperty(BaseColorId)) _faceMat.SetColor(BaseColorId, Color.white);
-            var faceRenderer = faceGo.GetComponent<Renderer>();
+            _face = transform.Find("DymoTapeFace");
+            if (_face == null)
+            {
+                var faceGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                faceGo.name = "DymoTapeFace";
+                faceGo.transform.SetParent(transform, false);
+                faceGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                Destroy(faceGo.GetComponent<Collider>());
+                _face = faceGo.transform;
+            }
+            if (_faceMat == null)
+            {
+                _faceMat = new Material(shader);
+                if (_faceMat.HasProperty(SmoothnessId)) _faceMat.SetFloat(SmoothnessId, 0.55f);
+                if (_faceMat.HasProperty(MetallicId)) _faceMat.SetFloat(MetallicId, 0.0f);
+                if (_faceMat.HasProperty(BaseColorId)) _faceMat.SetColor(BaseColorId, Color.white);
+            }
+            var faceRenderer = _face.GetComponent<Renderer>();
             faceRenderer.sharedMaterial = _faceMat;
             faceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        private void Build()
+        {
+            EnsureBuilt();
+        }
+
         public void SetLabel(string text, Color tapeColor)
         {
+            EnsureBuilt();
             text = string.IsNullOrEmpty(text) ? " " : text.ToUpperInvariant();
             if (text == _lastText && tapeColor == _lastColor && _texture != null)
                 return;
