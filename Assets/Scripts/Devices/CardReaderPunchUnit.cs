@@ -11,7 +11,7 @@ namespace ComputerRoom.Devices
         public List<Core.HerculesDeviceInfo> BoundReaders = new List<Core.HerculesDeviceInfo>();
         public List<Core.HerculesDeviceInfo> BoundPunches = new List<Core.HerculesDeviceInfo>();
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0f, 1.07f, 0.448f);
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(-0.52f, 1.142f, 0.446f);
         protected override string DymoLabelText => $"RDR {ReaderCuu} / PCH {PunchCuu}";
 
         public override string DisplayName => $"{UnitDisplayName} [RDR:{ReaderCuu} / PCH:{PunchCuu}]";

@@ -28,8 +28,7 @@ namespace ComputerRoom.Devices
             _rattleSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.DasdRattle, 0.28f, 8.5f);
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.08f, 1.24f, 0.472f);
-        protected override Color DymoTapeColor => new Color(0.06f, 0.24f, 0.56f, 1f); // Classic IBM Blue Dymo tape
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.36f, 1.305f, 0.468f);
         protected override string DymoLabelText
         {
             get

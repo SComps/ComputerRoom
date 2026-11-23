@@ -70,10 +70,7 @@ namespace ComputerRoom.Devices
             }
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0f, 1.258f, 0.166f);
-        protected override Color DymoTapeColor => IsMvsConsole
-            ? new Color(0.68f, 0.08f, 0.08f, 1f)  // Crimson Dymo tape for MVS Master Console 0010
-            : new Color(0.07f, 0.07f, 0.08f, 1f); // Classic Black Dymo tape for 3279 terminals
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.14f, 1.262f, 0.166f);
         protected override string DymoLabelText => IsMvsConsole
             ? $"{CuuAddress}  MVS CONS"
             : $"{CuuAddress}  3279";

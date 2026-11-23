@@ -40,7 +40,7 @@ namespace ComputerRoom.Devices
 
         protected virtual bool ShowDymoLabel => true;
         protected virtual Vector3 DymoLabelLocalPosition => new Vector3(0f, 1.25f, 0.46f);
-        protected virtual Color DymoTapeColor => new Color(0.07f, 0.07f, 0.08f, 1f);
+        protected virtual Color DymoTapeColor => new Color(0.96f, 0.96f, 0.94f, 1f); // White vinyl labeler tape
         protected virtual string DymoLabelText =>
             string.IsNullOrWhiteSpace(CuuAddress)
                 ? (DeviceModel ?? UnitId).ToUpperInvariant()

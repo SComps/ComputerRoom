@@ -24,7 +24,7 @@ namespace ComputerRoom.Devices
             _whisperSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.TapeWhisper, 0.09f, 6f);
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(-0.10f, 1.73f, 0.402f);
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.18f, 1.79f, 0.402f);
         protected override string DymoLabelText => $"{CuuAddress}  {(string.IsNullOrWhiteSpace(DeviceModel) ? "3420" : DeviceModel)}";
 
         public override string StatusSummary => HasTapeMounted

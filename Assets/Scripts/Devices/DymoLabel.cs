@@ -1,20 +1,19 @@
-using j3270;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
 {
     /// <summary>
-    /// Embossed Dymo labeler-tape strip rendered as a normal depth-tested Lit mesh
+    /// Compact printed labeler-tape strip rendered as a normal depth-tested Lit mesh
     /// (no TextMesh / GUI shader, so labels never show through other cabinets).
-    /// Text is baked into a small texture using the same 5x7 font as the 3279 CRTs.
+    /// Renders anti-aliased sans-serif monospace black lettering on white vinyl tape.
     /// </summary>
     public sealed class DymoLabel : MonoBehaviour
     {
-        private const int PxPerDot = 4;          // texture pixels per font dot
-        private const int CharAdvanceDots = 6;   // 5 glyph columns + 1 gap
-        private const int PadXDots = 3;
-        private const int PadYDots = 2;
-        private const float StripHeight = 0.034f;
+        private const int TexHeight = 48;         // high-res vertical pixels for crisp sans-serif strokes
+        private const int CharAdvancePx = 26;     // fixed monospace advance per character
+        private const int PadXPx = 14;
+        private const float StripHeight = 0.021f; // compact ~21 mm labeler tape height
 
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -34,7 +33,7 @@ namespace ComputerRoom.Devices
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var label = go.AddComponent<DymoLabel>();
-            label.Build();
+            label.EnsureBuilt();
             return label;
         }
 
@@ -57,7 +56,7 @@ namespace ComputerRoom.Devices
             if (_backingMat == null)
             {
                 _backingMat = new Material(shader);
-                if (_backingMat.HasProperty(SmoothnessId)) _backingMat.SetFloat(SmoothnessId, 0.6f);
+                if (_backingMat.HasProperty(SmoothnessId)) _backingMat.SetFloat(SmoothnessId, 0.45f);
             }
             _backing.GetComponent<Renderer>().sharedMaterial = _backingMat;
 
@@ -74,18 +73,13 @@ namespace ComputerRoom.Devices
             if (_faceMat == null)
             {
                 _faceMat = new Material(shader);
-                if (_faceMat.HasProperty(SmoothnessId)) _faceMat.SetFloat(SmoothnessId, 0.55f);
+                if (_faceMat.HasProperty(SmoothnessId)) _faceMat.SetFloat(SmoothnessId, 0.40f);
                 if (_faceMat.HasProperty(MetallicId)) _faceMat.SetFloat(MetallicId, 0.0f);
                 if (_faceMat.HasProperty(BaseColorId)) _faceMat.SetColor(BaseColorId, Color.white);
             }
             var faceRenderer = _face.GetComponent<Renderer>();
             faceRenderer.sharedMaterial = _faceMat;
             faceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-
-        private void Build()
-        {
-            EnsureBuilt();
         }
 
         public void SetLabel(string text, Color tapeColor)
@@ -97,10 +91,8 @@ namespace ComputerRoom.Devices
             _lastText = text;
             _lastColor = tapeColor;
 
-            int widthDots = PadXDots * 2 + text.Length * CharAdvanceDots - 1;
-            int heightDots = PadYDots * 2 + 7;
-            int texW = widthDots * PxPerDot;
-            int texH = heightDots * PxPerDot;
+            int texW = PadXPx * 2 + text.Length * CharAdvancePx;
+            int texH = TexHeight;
 
             if (_texture == null || _texture.width != texW || _texture.height != texH)
             {
@@ -116,56 +108,44 @@ namespace ComputerRoom.Devices
 
             var pixels = new Color32[texW * texH];
             Color32 tape = tapeColor;
-            // Glossy vinyl sheen: slightly brighter band across the upper third
+            var border = new Color32(
+                (byte)Mathf.Max(0, tape.r - 48),
+                (byte)Mathf.Max(0, tape.g - 48),
+                (byte)Mathf.Max(0, tape.b - 48), 255);
+
+            // Clean white vinyl tape with subtle border so it stays crisp even on light cabinets
             for (int y = 0; y < texH; y++)
             {
-                float t = (float)y / (texH - 1);
-                float sheen = 1f + 0.18f * Mathf.Exp(-Mathf.Pow((t - 0.72f) / 0.16f, 2f));
-                var row = new Color32(
-                    (byte)Mathf.Min(255, tape.r * sheen + 4),
-                    (byte)Mathf.Min(255, tape.g * sheen + 4),
-                    (byte)Mathf.Min(255, tape.b * sheen + 4), 255);
+                bool isEdgeY = y < 2 || y >= texH - 2;
                 int off = y * texW;
                 for (int x = 0; x < texW; x++)
-                    pixels[off + x] = row;
+                {
+                    bool isEdge = isEdgeY || x < 2 || x >= texW - 2;
+                    pixels[off + x] = isEdge ? border : tape;
+                }
             }
 
-            // Embossed lettering: soft shadow offset down-right, then raised off-white letters with a top highlight
-            var shadow = new Color32((byte)(tape.r * 0.45f), (byte)(tape.g * 0.45f), (byte)(tape.b * 0.45f), 255);
-            var letter = new Color32(236, 236, 230, 255);
-            var highlight = new Color32(255, 255, 252, 255);
+            // Crisp black sans-serif monospace lettering
+            var ink = new Color32(18, 18, 22, 255);
+            const float glyphW = 16.5f;
+            const float glyphH = 28.0f;
+            const float yBottom = (TexHeight - glyphH) * 0.5f;
+            const float strokeRadius = 2.05f;
 
-            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < text.Length; i++)
             {
-                for (int i = 0; i < text.Length; i++)
+                char ch = text[i];
+                if (ch == ' ') continue;
+                if (!SansMonoGlyphs.TryGetValue(ch, out var strokes)) continue;
+
+                float x0 = PadXPx + i * CharAdvancePx + (CharAdvancePx - glyphW) * 0.5f;
+                for (int s = 0; s < strokes.Length; s += 4)
                 {
-                    var cols = Crt3279TextureRenderer.GetGlyphColumns(text[i]);
-                    if (cols == null) continue;
-                    int baseXDots = PadXDots + i * CharAdvanceDots;
-
-                    for (int cx = 0; cx < 5; cx++)
-                    {
-                        for (int cy = 0; cy < 7; cy++)
-                        {
-                            if ((cols[cx] & (1 << cy)) == 0) continue;
-
-                            int px0 = (baseXDots + cx) * PxPerDot;
-                            // Font rows are top-down; texture y=0 is bottom
-                            int py0 = (heightDots - 1 - (PadYDots + cy)) * PxPerDot;
-
-                            if (pass == 0)
-                            {
-                                FillBlock(pixels, texW, texH, px0 + 1, py0 - 1, shadow);
-                            }
-                            else
-                            {
-                                FillBlock(pixels, texW, texH, px0, py0, letter);
-                                // Thin specular ridge along the top edge of each raised dot
-                                for (int dx = 0; dx < PxPerDot; dx++)
-                                    SetPx(pixels, texW, texH, px0 + dx, py0 + PxPerDot - 1, highlight);
-                            }
-                        }
-                    }
+                    float ax = x0 + strokes[s] * glyphW;
+                    float ay = yBottom + strokes[s + 1] * glyphH;
+                    float bx = x0 + strokes[s + 2] * glyphW;
+                    float by = yBottom + strokes[s + 3] * glyphH;
+                    DrawCapsule(pixels, texW, texH, ax, ay, bx, by, strokeRadius, ink);
                 }
             }
 
@@ -174,29 +154,99 @@ namespace ComputerRoom.Devices
 
             if (_faceMat.HasProperty(BaseMapId)) _faceMat.SetTexture(BaseMapId, _texture);
             else _faceMat.mainTexture = _texture;
-            if (_backingMat.HasProperty(BaseColorId)) _backingMat.SetColor(BaseColorId, tapeColor * 0.85f);
-            else _backingMat.color = tapeColor * 0.85f;
+            if (_backingMat.HasProperty(BaseColorId)) _backingMat.SetColor(BaseColorId, tapeColor * 0.90f);
+            else _backingMat.color = tapeColor * 0.90f;
 
             float width = StripHeight * texW / texH;
-            const float thickness = 0.0025f;
+            const float thickness = 0.0020f;
             _backing.localScale = new Vector3(width, StripHeight, thickness);
             _backing.localPosition = new Vector3(0f, 0f, thickness * 0.5f);
             _face.localScale = new Vector3(width, StripHeight, 1f);
             _face.localPosition = new Vector3(0f, 0f, thickness + 0.0004f);
         }
 
-        private static void FillBlock(Color32[] px, int w, int h, int x0, int y0, Color32 c)
+        private static void DrawCapsule(Color32[] px, int w, int h, float ax, float ay, float bx, float by, float r, Color32 ink)
         {
-            for (int dy = 0; dy < PxPerDot; dy++)
-                for (int dx = 0; dx < PxPerDot; dx++)
-                    SetPx(px, w, h, x0 + dx, y0 + dy, c);
+            int minX = Mathf.Max(2, Mathf.FloorToInt(Mathf.Min(ax, bx) - r - 1.5f));
+            int maxX = Mathf.Min(w - 3, Mathf.CeilToInt(Mathf.Max(ax, bx) + r + 1.5f));
+            int minY = Mathf.Max(2, Mathf.FloorToInt(Mathf.Min(ay, by) - r - 1.5f));
+            int maxY = Mathf.Min(h - 3, Mathf.CeilToInt(Mathf.Max(ay, by) + r + 1.5f));
+
+            float vx = bx - ax;
+            float vy = by - ay;
+            float lenSq = vx * vx + vy * vy;
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                int rowOff = y * w;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    float wx = x - ax;
+                    float wy = y - ay;
+                    float t = lenSq > 1e-4f ? Mathf.Clamp01((wx * vx + wy * vy) / lenSq) : 0f;
+                    float dx = wx - vx * t;
+                    float dy = wy - vy * t;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01((r + 0.6f - dist) / 1.2f);
+                    if (alpha <= 0f) continue;
+
+                    int idx = rowOff + x;
+                    Color32 bg = px[idx];
+                    px[idx] = new Color32(
+                        (byte)Mathf.RoundToInt(Mathf.Lerp(bg.r, ink.r, alpha)),
+                        (byte)Mathf.RoundToInt(Mathf.Lerp(bg.g, ink.g, alpha)),
+                        (byte)Mathf.RoundToInt(Mathf.Lerp(bg.b, ink.b, alpha)),
+                        255);
+                }
+            }
         }
 
-        private static void SetPx(Color32[] px, int w, int h, int x, int y, Color32 c)
+        // Clean geometric sans-serif monospace stroke definitions in normalized [0..1] glyph space (y=0 bottom, y=1 top)
+        private static readonly Dictionary<char, float[]> SansMonoGlyphs = new Dictionary<char, float[]>
         {
-            if (x >= 0 && x < w && y >= 0 && y < h)
-                px[y * w + x] = c;
-        }
+            ['0'] = new[] { 0.15f,0.82f, 0.30f,1f,  0.30f,1f, 0.70f,1f,  0.70f,1f, 0.85f,0.82f,  0.85f,0.82f, 0.85f,0.18f,  0.85f,0.18f, 0.70f,0f,  0.70f,0f, 0.30f,0f,  0.30f,0f, 0.15f,0.18f,  0.15f,0.18f, 0.15f,0.82f,  0.22f,0.22f, 0.78f,0.78f },
+            ['1'] = new[] { 0.25f,0.78f, 0.55f,1f,  0.55f,1f, 0.55f,0f },
+            ['2'] = new[] { 0.15f,0.82f, 0.32f,1f,  0.32f,1f, 0.70f,1f,  0.70f,1f, 0.85f,0.82f,  0.85f,0.82f, 0.85f,0.62f,  0.85f,0.62f, 0.15f,0f,  0.15f,0f, 0.88f,0f },
+            ['3'] = new[] { 0.18f,0.86f, 0.32f,1f,  0.32f,1f, 0.70f,1f,  0.70f,1f, 0.85f,0.84f,  0.85f,0.84f, 0.85f,0.64f,  0.85f,0.64f, 0.65f,0.52f,  0.40f,0.52f, 0.65f,0.52f,  0.65f,0.52f, 0.86f,0.38f,  0.86f,0.38f, 0.86f,0.16f,  0.86f,0.16f, 0.70f,0f,  0.70f,0f, 0.30f,0f,  0.30f,0f, 0.15f,0.16f },
+            ['4'] = new[] { 0.70f,0f, 0.70f,1f,  0.70f,1f, 0.12f,0.32f,  0.12f,0.32f, 0.90f,0.32f },
+            ['5'] = new[] { 0.84f,1f, 0.20f,1f,  0.20f,1f, 0.18f,0.54f,  0.18f,0.54f, 0.68f,0.54f,  0.68f,0.54f, 0.86f,0.38f,  0.86f,0.38f, 0.86f,0.16f,  0.86f,0.16f, 0.68f,0f,  0.68f,0f, 0.28f,0f,  0.28f,0f, 0.14f,0.14f },
+            ['6'] = new[] { 0.80f,0.88f, 0.66f,1f,  0.66f,1f, 0.32f,1f,  0.32f,1f, 0.15f,0.80f,  0.15f,0.80f, 0.15f,0.18f,  0.15f,0.18f, 0.32f,0f,  0.32f,0f, 0.70f,0f,  0.70f,0f, 0.86f,0.18f,  0.86f,0.18f, 0.86f,0.42f,  0.86f,0.42f, 0.70f,0.58f,  0.70f,0.58f, 0.28f,0.58f,  0.28f,0.58f, 0.15f,0.44f },
+            ['7'] = new[] { 0.14f,1f, 0.88f,1f,  0.88f,1f, 0.36f,0f },
+            ['8'] = new[] { 0.30f,1f, 0.70f,1f,  0.70f,1f, 0.84f,0.84f,  0.84f,0.84f, 0.84f,0.66f,  0.84f,0.66f, 0.70f,0.52f,  0.70f,0.52f, 0.30f,0.52f,  0.30f,0.52f, 0.16f,0.66f,  0.16f,0.66f, 0.16f,0.84f,  0.16f,0.84f, 0.30f,1f,  0.30f,0.52f, 0.14f,0.36f,  0.14f,0.36f, 0.14f,0.16f,  0.14f,0.16f, 0.30f,0f,  0.30f,0f, 0.70f,0f,  0.70f,0f, 0.86f,0.16f,  0.86f,0.16f, 0.86f,0.36f,  0.86f,0.36f, 0.70f,0.52f },
+            ['9'] = new[] { 0.20f,0.12f, 0.34f,0f,  0.34f,0f, 0.68f,0f,  0.68f,0f, 0.85f,0.20f,  0.85f,0.20f, 0.85f,0.82f,  0.85f,0.82f, 0.68f,1f,  0.68f,1f, 0.30f,1f,  0.30f,1f, 0.14f,0.82f,  0.14f,0.82f, 0.14f,0.58f,  0.14f,0.58f, 0.30f,0.42f,  0.30f,0.42f, 0.72f,0.42f,  0.72f,0.42f, 0.85f,0.56f },
+
+            ['A'] = new[] { 0.10f,0f, 0.50f,1f,  0.50f,1f, 0.90f,0f,  0.24f,0.34f, 0.76f,0.34f },
+            ['B'] = new[] { 0.16f,0f, 0.16f,1f,  0.16f,1f, 0.66f,1f,  0.66f,1f, 0.82f,0.86f,  0.82f,0.86f, 0.82f,0.66f,  0.82f,0.66f, 0.66f,0.52f,  0.16f,0.52f, 0.68f,0.52f,  0.68f,0.52f, 0.86f,0.36f,  0.86f,0.36f, 0.86f,0.16f,  0.86f,0.16f, 0.68f,0f,  0.68f,0f, 0.16f,0f },
+            ['C'] = new[] { 0.86f,0.82f, 0.70f,1f,  0.70f,1f, 0.32f,1f,  0.32f,1f, 0.15f,0.80f,  0.15f,0.80f, 0.15f,0.20f,  0.15f,0.20f, 0.32f,0f,  0.32f,0f, 0.70f,0f,  0.70f,0f, 0.86f,0.18f },
+            ['D'] = new[] { 0.16f,0f, 0.16f,1f,  0.16f,1f, 0.60f,1f,  0.60f,1f, 0.85f,0.78f,  0.85f,0.78f, 0.85f,0.22f,  0.85f,0.22f, 0.60f,0f,  0.60f,0f, 0.16f,0f },
+            ['E'] = new[] { 0.84f,1f, 0.16f,1f,  0.16f,1f, 0.16f,0f,  0.16f,0f, 0.86f,0f,  0.16f,0.52f, 0.72f,0.52f },
+            ['F'] = new[] { 0.84f,1f, 0.16f,1f,  0.16f,1f, 0.16f,0f,  0.16f,0.52f, 0.72f,0.52f },
+            ['G'] = new[] { 0.84f,0.84f, 0.68f,1f,  0.68f,1f, 0.32f,1f,  0.32f,1f, 0.15f,0.80f,  0.15f,0.80f, 0.15f,0.20f,  0.15f,0.20f, 0.32f,0f,  0.32f,0f, 0.70f,0f,  0.70f,0f, 0.86f,0.18f,  0.86f,0.18f, 0.86f,0.46f,  0.86f,0.46f, 0.54f,0.46f },
+            ['H'] = new[] { 0.16f,0f, 0.16f,1f,  0.84f,0f, 0.84f,1f,  0.16f,0.52f, 0.84f,0.52f },
+            ['I'] = new[] { 0.50f,0f, 0.50f,1f },
+            ['J'] = new[] { 0.76f,1f, 0.76f,0.20f,  0.76f,0.20f, 0.58f,0f,  0.58f,0f, 0.32f,0f,  0.32f,0f, 0.16f,0.18f },
+            ['K'] = new[] { 0.16f,0f, 0.16f,1f,  0.84f,1f, 0.18f,0.44f,  0.36f,0.58f, 0.86f,0f },
+            ['L'] = new[] { 0.18f,1f, 0.18f,0f,  0.18f,0f, 0.86f,0f },
+            ['M'] = new[] { 0.12f,0f, 0.12f,1f,  0.12f,1f, 0.50f,0.34f,  0.50f,0.34f, 0.88f,1f,  0.88f,1f, 0.88f,0f },
+            ['N'] = new[] { 0.16f,0f, 0.16f,1f,  0.16f,1f, 0.84f,0f,  0.84f,0f, 0.84f,1f },
+            ['O'] = new[] { 0.30f,1f, 0.70f,1f,  0.70f,1f, 0.86f,0.80f,  0.86f,0.80f, 0.86f,0.20f,  0.86f,0.20f, 0.70f,0f,  0.70f,0f, 0.30f,0f,  0.30f,0f, 0.14f,0.20f,  0.14f,0.20f, 0.14f,0.80f,  0.14f,0.80f, 0.30f,1f },
+            ['P'] = new[] { 0.16f,0f, 0.16f,1f,  0.16f,1f, 0.68f,1f,  0.68f,1f, 0.85f,0.84f,  0.85f,0.84f, 0.85f,0.62f,  0.85f,0.62f, 0.68f,0.46f,  0.68f,0.46f, 0.16f,0.46f },
+            ['Q'] = new[] { 0.30f,1f, 0.70f,1f,  0.70f,1f, 0.86f,0.80f,  0.86f,0.80f, 0.86f,0.20f,  0.86f,0.20f, 0.70f,0f,  0.70f,0f, 0.30f,0f,  0.30f,0f, 0.14f,0.20f,  0.14f,0.20f, 0.14f,0.80f,  0.14f,0.80f, 0.30f,1f,  0.58f,0.24f, 0.90f,-0.04f },
+            ['R'] = new[] { 0.16f,0f, 0.16f,1f,  0.16f,1f, 0.68f,1f,  0.68f,1f, 0.85f,0.84f,  0.85f,0.84f, 0.85f,0.62f,  0.85f,0.62f, 0.68f,0.48f,  0.68f,0.48f, 0.16f,0.48f,  0.54f,0.48f, 0.86f,0f },
+            ['S'] = new[] { 0.84f,0.84f, 0.68f,1f,  0.68f,1f, 0.32f,1f,  0.32f,1f, 0.16f,0.84f,  0.16f,0.84f, 0.16f,0.66f,  0.16f,0.66f, 0.32f,0.54f,  0.32f,0.54f, 0.70f,0.46f,  0.70f,0.46f, 0.86f,0.34f,  0.86f,0.34f, 0.86f,0.16f,  0.86f,0.16f, 0.70f,0f,  0.70f,0f, 0.30f,0f,  0.30f,0f, 0.14f,0.16f },
+            ['T'] = new[] { 0.10f,1f, 0.90f,1f,  0.50f,1f, 0.50f,0f },
+            ['U'] = new[] { 0.16f,1f, 0.16f,0.20f,  0.16f,0.20f, 0.32f,0f,  0.32f,0f, 0.68f,0f,  0.68f,0f, 0.84f,0.20f,  0.84f,0.20f, 0.84f,1f },
+            ['V'] = new[] { 0.12f,1f, 0.50f,0f,  0.50f,0f, 0.88f,1f },
+            ['W'] = new[] { 0.08f,1f, 0.28f,0f,  0.28f,0f, 0.50f,0.64f,  0.50f,0.64f, 0.72f,0f,  0.72f,0f, 0.92f,1f },
+            ['X'] = new[] { 0.14f,1f, 0.86f,0f,  0.86f,1f, 0.14f,0f },
+            ['Y'] = new[] { 0.12f,1f, 0.50f,0.46f,  0.88f,1f, 0.50f,0.46f,  0.50f,0.46f, 0.50f,0f },
+            ['Z'] = new[] { 0.14f,1f, 0.86f,1f,  0.86f,1f, 0.14f,0f,  0.14f,0f, 0.86f,0f },
+
+            ['/'] = new[] { 0.20f,0f, 0.80f,1f },
+            ['-'] = new[] { 0.18f,0.50f, 0.82f,0.50f },
+            ['.'] = new[] { 0.48f,0.06f, 0.52f,0.06f },
+            [':'] = new[] { 0.48f,0.70f, 0.52f,0.70f,  0.48f,0.22f, 0.52f,0.22f }
+        };
 
         private void OnDestroy()
         {
