@@ -17,6 +17,12 @@ namespace ComputerRoom.Devices
 
         private int _lastIoCount = -1;
         private float _activityTimer;
+        private AudioSource _whisperSource;
+
+        private void Awake()
+        {
+            _whisperSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.TapeWhisper, 0.09f, 6f);
+        }
 
         public override string StatusSummary => HasTapeMounted
             ? $"{(IsBusy ? "ACTIVE I/O" : "Ready")} • Mounted: {System.IO.Path.GetFileName(MountedFilePath)}"
@@ -77,6 +83,14 @@ namespace ComputerRoom.Devices
 
             if (wasBusy != (_activityTimer > 0f) || _activityTimer > 0f)
                 UpdateLed();
+
+            if (_whisperSource != null)
+            {
+                float targetVol = _activityTimer > 0f ? 0.09f : 0f;
+                if (targetVol > 0f && !_whisperSource.isPlaying) _whisperSource.Play();
+                _whisperSource.volume = Mathf.MoveTowards(_whisperSource.volume, targetVol, Time.deltaTime * 1.5f);
+                if (_whisperSource.volume <= 0.001f && _whisperSource.isPlaying) _whisperSource.Stop();
+            }
         }
 
         private void UpdateLed()

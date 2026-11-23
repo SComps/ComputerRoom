@@ -21,6 +21,12 @@ namespace ComputerRoom.Devices
 
         private int _lastTotalIo = -1;
         private float _activityTimer;
+        private AudioSource _rattleSource;
+
+        private void Awake()
+        {
+            _rattleSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.DasdRattle, 0.28f, 8.5f);
+        }
 
         public override string DisplayName
         {
@@ -137,6 +143,14 @@ namespace ComputerRoom.Devices
 
             if (_activityTimer > 0f)
                 _activityTimer -= Time.deltaTime;
+
+            if (_rattleSource != null)
+            {
+                float targetVol = _activityTimer > 0f ? 0.26f : 0f;
+                if (targetVol > 0f && !_rattleSource.isPlaying) _rattleSource.Play();
+                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, Time.deltaTime * 2.0f);
+                if (_rattleSource.volume <= 0.001f && _rattleSource.isPlaying) _rattleSource.Stop();
+            }
 
             Color c;
             float intensity;

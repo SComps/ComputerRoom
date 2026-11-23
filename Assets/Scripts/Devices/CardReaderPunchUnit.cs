@@ -15,5 +15,24 @@ namespace ComputerRoom.Devices
 
         public override string StatusSummary =>
             $"Readers: {BoundReaders.Count} • Punches: {BoundPunches.Count} • Click to load or inspect card decks";
+
+        private AudioSource _cardSource;
+
+        private void Awake()
+        {
+            _cardSource = gameObject.AddComponent<AudioSource>();
+            _cardSource.clip = MainframeAudioSynth.CardFeed;
+            _cardSource.spatialBlend = 0.9f;
+            _cardSource.volume = 0.30f;
+            _cardSource.minDistance = 1.2f;
+            _cardSource.maxDistance = 9f;
+            _cardSource.playOnAwake = false;
+        }
+
+        public void PlayCardFeedSound()
+        {
+            if (_cardSource != null)
+                _cardSource.Play();
+        }
     }
 }

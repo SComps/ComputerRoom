@@ -1013,6 +1013,7 @@ namespace ComputerRoom.UI
 
         private async System.Threading.Tasks.Task SubmitCardDeckAsync(HerculesDeviceInfo reader, CardDeckFileInfo deck)
         {
+            RoomDeviceManager.Instance?.CardUnit?.PlayCardFeedSound();
             var res = await RoomDeviceManager.Instance.CardService.SubmitDeckAsync(
                 RoomDeviceManager.Instance.Client, reader, deck.FullPath, _cardForceEbcdic);
             _actionFeedback = res.Success

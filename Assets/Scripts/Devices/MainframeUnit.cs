@@ -17,6 +17,14 @@ namespace ComputerRoom.Devices
         private string _lastPswText = "";
         private bool _isCpuWait = true;
         private uint _activityMask = 0x555u;
+        private AudioSource _humSource;
+
+        private void Awake()
+        {
+            _humSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.MainframeHum, 0.14f, 14f);
+            _humSource.volume = 0.12f;
+            _humSource.Play();
+        }
 
         public override string DisplayName => EraProfile != null
             ? $"{EraProfile.DisplayName} ({ActiveArchMode})"

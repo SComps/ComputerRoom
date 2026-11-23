@@ -14,6 +14,7 @@ namespace ComputerRoom.Devices
         private Vector3 _greenbarBasePos;
         private int _lastTotalIo = -1;
         private float _printActivityTimer;
+        private AudioSource _printSource;
 
         public bool IsPrinting => _printActivityTimer > 0f;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
@@ -31,6 +32,7 @@ namespace ComputerRoom.Devices
                 if (_greenbarStack != null)
                     _greenbarBasePos = _greenbarStack.localPosition;
             }
+            _printSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.Printer1403, 0.34f, 11f);
         }
 
         public void UpdateLiveTelemetry(List<HerculesDeviceInfo> printers)
@@ -54,6 +56,14 @@ namespace ComputerRoom.Devices
         {
             if (_printActivityTimer > 0f)
                 _printActivityTimer -= Time.deltaTime;
+
+            if (_printSource != null)
+            {
+                float targetVol = _printActivityTimer > 0f ? 0.34f : 0f;
+                if (targetVol > 0f && !_printSource.isPlaying) _printSource.Play();
+                _printSource.volume = Mathf.MoveTowards(_printSource.volume, targetVol, Time.deltaTime * 2.5f);
+                if (_printSource.volume <= 0.001f && _printSource.isPlaying) _printSource.Stop();
+            }
 
             if (_greenbarStack != null)
             {
