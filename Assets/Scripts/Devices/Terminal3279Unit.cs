@@ -121,8 +121,9 @@ namespace ComputerRoom.Devices
 
                 string host = ResolvedHerculesHost;
                 int port = ResolvedHerculesPort;
+                // MVS Master Console (0010) MUST ALWAYS request LU=CONSOLE.
                 string luName = IsMvsConsole
-                    ? (string.IsNullOrWhiteSpace(LuName) ? "CONSOLE" : LuName.Trim())
+                    ? "CONSOLE"
                     : (!string.IsNullOrWhiteSpace(LuName)
                         ? LuName.Trim()
                         : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : ""));
@@ -134,10 +135,9 @@ namespace ComputerRoom.Devices
                     _crtRenderer.Render(BuiltInSession, true);
                     ApplyLiveTexture(_crtRenderer.Texture);
 
-                    // Wait until Hercules completes Telnet negotiation and sends the first 3270 record
-                    // (proving 0:0010 is attached) before issuing /v 010,console,auth=all.
                     if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
                     {
+                        // 1. Wait for Telnet negotiation & first 3270 record
                         int waitedMs = 0;
                         while (BuiltInSession.IsConnected && !BuiltInSession.HasReceivedFirst3270Record && waitedMs < 4000)
                         {
@@ -145,17 +145,22 @@ namespace ComputerRoom.Devices
                             waitedMs += 100;
                         }
 
-                        if (BuiltInSession.IsConnected && BuiltInSession.HasReceivedFirst3270Record)
+                        // 2. Verify via Hercules' silent device list that 0010 is ACTUALLY attached (open).
+                        //    If 0010 is NOT open, something is wrong—disconnect and do NOT issue /v 010!
+                        string targetCuu = string.IsNullOrWhiteSpace(CuuAddress) ? "0010" : CuuAddress.ToUpperInvariant().PadLeft(4, '0');
+                        bool confirmed0010 = await VerifyHerculesDeviceOpenAsync(targetCuu, 3000);
+                        if (!confirmed0010)
                         {
-                            await Task.Delay(150);
-                            // Dismiss Hercules' MVS/CE welcome banner first so MVS can paint the Master Console
-                            BuiltInSession.SendClear();
-                            await Task.Delay(250);
-                            string shortCuu = CuuAddress.Length == 4 && CuuAddress.StartsWith("0") ? CuuAddress.Substring(1) : CuuAddress;
-                            await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
-                            await Task.Delay(400);
-                            await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                            BuiltInSession.Disconnect();
+                            RestoreOriginalScreen();
+                            return $"ERROR: Hercules did not attach device {targetCuu} with LU=CONSOLE (check if {targetCuu} is already in use).";
                         }
+
+                        // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online from 0009.
+                        string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
+                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+                        await Task.Delay(400);
+                        await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
                     }
 
                     return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");
@@ -173,6 +178,30 @@ namespace ComputerRoom.Devices
         {
             BuiltInSession?.Disconnect();
             RestoreOriginalScreen();
+        }
+
+        private static async Task<bool> VerifyHerculesDeviceOpenAsync(string targetCuu, int maxWaitMs)
+        {
+            var client = RoomDeviceManager.Instance?.Client;
+            if (client == null || client.IsSimulated)
+                return false;
+
+            int elapsed = 0;
+            while (elapsed <= maxWaitMs)
+            {
+                var telemetry = await client.GetSilentTelemetryAsync();
+                if (telemetry.Success)
+                {
+                    foreach (var d in telemetry.Devices)
+                    {
+                        if (d.CuuAddress == targetCuu && d.IsOpen)
+                            return true;
+                    }
+                }
+                await Task.Delay(250);
+                elapsed += 250;
+            }
+            return false;
         }
 
         public string LaunchOrFocusTerminal(RoomConfig config, bool forceNewInstance = false)
