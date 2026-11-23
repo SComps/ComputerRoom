@@ -56,17 +56,22 @@ namespace ComputerRoom.Editor
                 new Color(0.04f, 0.05f, 0.06f),
                 "Modern IBM Z enterprise mainframe cabinet profile (future phase swap option).");
 
-            // 2. URP PBR Materials
-            var matFloor = CreateLitMaterial($"{MaterialsDir}/RaisedFloor.mat", Color.white, $"{TexturesDir}/raised_floor_tile.png", new Vector2(9f, 8f), 0.1f, 0.38f);
-            var matCeiling = CreateLitMaterial($"{MaterialsDir}/AcousticCeiling.mat", Color.white, $"{TexturesDir}/acoustic_ceiling_tile.png", new Vector2(18f, 16f), 0f, 0.12f);
-            var matWall = CreateLitMaterial($"{MaterialsDir}/RoomWall.mat", new Color(0.86f, 0.87f, 0.85f), null, Vector2.one, 0f, 0.2f);
-            var matIbmBlue = CreateLitMaterial($"{MaterialsDir}/IbmClassicBlue.mat", new Color(0.106f, 0.369f, 0.620f), null, Vector2.one, 0.25f, 0.55f);
-            var matOffWhite = CreateLitMaterial($"{MaterialsDir}/IbmOffWhite.mat", new Color(0.90f, 0.89f, 0.86f), null, Vector2.one, 0.12f, 0.45f);
-            var matCharcoal = CreateLitMaterial($"{MaterialsDir}/IbmCharcoal.mat", new Color(0.14f, 0.15f, 0.17f), null, Vector2.one, 0.35f, 0.42f);
-            var matAluminum = CreateLitMaterial($"{MaterialsDir}/BrushedAluminum.mat", new Color(0.76f, 0.78f, 0.80f), null, Vector2.one, 0.82f, 0.68f);
-            var matDesk = CreateLitMaterial($"{MaterialsDir}/OperatorDesk.mat", new Color(0.68f, 0.64f, 0.56f), null, Vector2.one, 0.05f, 0.32f);
-            var matGlass = CreateGlassMaterial($"{MaterialsDir}/ObservationGlass.mat", new Color(0.55f, 0.75f, 0.88f, 0.22f));
-            var matTroffer = CreateEmissiveMaterial($"{MaterialsDir}/FluorescentTroffer.mat", new Color(0.96f, 0.98f, 1f), new Color(1.6f, 1.65f, 1.75f));
+            // 2. URP PBR Materials (balanced albedo & normal maps for ACES tonemapping)
+            ConfigureNormalMap("Assets/Art/Textures/raised_floor_normal.png");
+            var matFloor = CreateLitMaterial($"{MaterialsDir}/RaisedFloor.mat", Color.white, $"{TexturesDir}/raised_floor_tile.png", new Vector2(9f, 8f), 0.14f, 0.48f);
+            AssignNormalMap(matFloor, $"{TexturesDir}/raised_floor_normal.png", new Vector2(9f, 8f), 0.7f);
+            var matVentGrille = CreateLitMaterial($"{MaterialsDir}/VentGrille.mat", Color.white, $"{TexturesDir}/vent_grille.png", new Vector2(4f, 1f), 0.55f, 0.45f);
+            var matCeiling = CreateLitMaterial($"{MaterialsDir}/AcousticCeiling.mat", Color.white, $"{TexturesDir}/acoustic_ceiling_tile.png", new Vector2(18f, 16f), 0f, 0.10f);
+            var matWall = CreateLitMaterial($"{MaterialsDir}/RoomWall.mat", new Color(0.76f, 0.78f, 0.76f), null, Vector2.one, 0f, 0.18f);
+            var matIbmBlue = CreateLitMaterial($"{MaterialsDir}/IbmClassicBlue.mat", new Color(0.095f, 0.34f, 0.58f), null, Vector2.one, 0.28f, 0.58f);
+            var matOffWhite = CreateLitMaterial($"{MaterialsDir}/IbmOffWhite.mat", new Color(0.79f, 0.78f, 0.74f), null, Vector2.one, 0.10f, 0.42f);
+            var matCharcoal = CreateLitMaterial($"{MaterialsDir}/IbmCharcoal.mat", new Color(0.12f, 0.13f, 0.15f), null, Vector2.one, 0.38f, 0.45f);
+            var matAluminum = CreateLitMaterial($"{MaterialsDir}/BrushedAluminum.mat", new Color(0.72f, 0.74f, 0.77f), null, Vector2.one, 0.85f, 0.72f);
+            var matDesk = CreateLitMaterial($"{MaterialsDir}/OperatorDesk.mat", new Color(0.55f, 0.50f, 0.42f), null, Vector2.one, 0.05f, 0.30f);
+            var matGlass = CreateGlassMaterial($"{MaterialsDir}/ObservationGlass.mat", new Color(0.45f, 0.68f, 0.82f, 0.24f));
+            var matTroffer = CreateEmissiveMaterial($"{MaterialsDir}/FluorescentTroffer.mat", new Color(0.96f, 0.98f, 1f), new Color(1.5f, 1.58f, 1.70f));
+            var matRedEpo = CreateEmissiveMaterial($"{MaterialsDir}/EpoRed.mat", new Color(0.85f, 0.12f, 0.12f), new Color(0.6f, 0.05f, 0.05f));
+            var matYellowHazard = CreateLitMaterial($"{MaterialsDir}/YellowHazard.mat", new Color(0.92f, 0.74f, 0.08f), null, Vector2.one, 0.1f, 0.45f);
 
             var matS370Panel = CreateLitMaterial($"{MaterialsDir}/S370FrontPanel.mat", Color.white, $"{TexturesDir}/s370_front_panel.jpg", Vector2.one, 0.18f, 0.45f, true, 0.28f);
             var mat3420Front = CreateLitMaterial($"{MaterialsDir}/Ibm3420Front.mat", Color.white, $"{TexturesDir}/ibm3420_tape_front.jpg", Vector2.one, 0.22f, 0.52f, true, 0.12f);
@@ -95,11 +100,13 @@ namespace ComputerRoom.Editor
             // 4. Create & Populate Scene
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.52f, 0.56f, 0.62f);
-            RenderSettings.ambientEquatorColor = new Color(0.38f, 0.40f, 0.44f);
-            RenderSettings.ambientGroundColor = new Color(0.22f, 0.23f, 0.25f);
+            RenderSettings.ambientSkyColor = new Color(0.36f, 0.40f, 0.46f);
+            RenderSettings.ambientEquatorColor = new Color(0.24f, 0.26f, 0.30f);
+            RenderSettings.ambientGroundColor = new Color(0.14f, 0.15f, 0.17f);
 
-            var roomScaler = BuildArchitecture(matFloor, matCeiling, matWall, matIbmBlue, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matLed);
+            BuildPostProcessingVolume();
+
+            var roomScaler = BuildArchitecture(matFloor, matVentGrille, matCeiling, matWall, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matRedEpo, matYellowHazard, matLed);
 
             // Managers root
             var managersGo = new GameObject("ComputerRoomManagers");
@@ -247,7 +254,10 @@ namespace ComputerRoom.Editor
             cam.nearClipPlane = 0.08f;
             cam.farClipPlane = 80f;
             camGo.AddComponent<AudioListener>();
-            camGo.AddComponent<UniversalAdditionalCameraData>();
+            var urpCam = camGo.AddComponent<UniversalAdditionalCameraData>();
+            urpCam.renderPostProcessing = true;
+            urpCam.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            urpCam.antialiasingQuality = AntialiasingQuality.High;
 
             var fps = player.AddComponent<FirstPersonController>();
             fps.CameraTransform = camGo.transform;
@@ -270,9 +280,9 @@ namespace ComputerRoom.Editor
         }
 
         private static RoomArchitectureScaler BuildArchitecture(
-            Material matFloor, Material matCeiling, Material matWall, Material matBlue,
-            Material matCharcoal, Material matAluminum, Material matGlass, Material matTroffer,
-            Material matExitSign, Material matLed)
+            Material matFloor, Material matVentGrille, Material matCeiling, Material matWall, Material matBlue,
+            Material matOffWhite, Material matCharcoal, Material matAluminum, Material matGlass, Material matTroffer,
+            Material matExitSign, Material matRedEpo, Material matYellowHazard, Material matLed)
         {
             var root = new GameObject("RaisedFloorComputerCenter");
             var scaler = root.AddComponent<RoomArchitectureScaler>();
@@ -296,10 +306,14 @@ namespace ComputerRoom.Editor
             scaler.WallEast = CreateBox("Wall_East", root.transform, new Vector3(width * 0.5f + 0.1f, height * 0.5f, 0f), new Vector3(0.2f, height, depth), matWall).transform;
             scaler.WallWest = CreateBox("Wall_West", root.transform, new Vector3(-width * 0.5f - 0.1f, height * 0.5f, 0f), new Vector3(0.2f, height, depth), matWall).transform;
 
-            // IBM Blue Wall Accent Stripes
+            // IBM Blue Wall Accent Stripes & Dark Rubber Cove Baseboard Trim
             scaler.StripeNorth = CreateBox("BlueStripe_North", root.transform, new Vector3(0f, 1.05f, depth * 0.5f - 0.01f), new Vector3(width, 0.12f, 0.02f), matBlue).transform;
             scaler.StripeEast = CreateBox("BlueStripe_East", root.transform, new Vector3(width * 0.5f - 0.01f, 1.05f, 0f), new Vector3(0.02f, 0.12f, depth), matBlue).transform;
             scaler.StripeWest = CreateBox("BlueStripe_West", root.transform, new Vector3(-width * 0.5f + 0.01f, 1.05f, 0f), new Vector3(0.02f, 0.12f, depth), matBlue).transform;
+
+            CreateBox("Baseboard_North", root.transform, new Vector3(0f, 0.07f, depth * 0.5f - 0.01f), new Vector3(width, 0.14f, 0.03f), matCharcoal, false);
+            CreateBox("Baseboard_East", root.transform, new Vector3(width * 0.5f - 0.01f, 0.07f, 0f), new Vector3(0.03f, 0.14f, depth), matCharcoal, false);
+            CreateBox("Baseboard_West", root.transform, new Vector3(-width * 0.5f + 0.01f, 0.07f, 0f), new Vector3(0.03f, 0.14f, depth), matCharcoal, false);
 
             // South Observation Glass Wall (lower pony wall + header + glass panes + aluminum mullions)
             var southRoot = new GameObject("SouthObservationWall");
@@ -344,12 +358,29 @@ namespace ComputerRoom.Editor
             doorCol.center = new Vector3(0f, 1.15f, 0.02f);
             doorCol.size = new Vector3(1.36f, 2.32f, 0.22f);
 
-            // Airflow Vent Tiles in front of Mainframe, Tape Drives, & DASD Wing
-            CreateBox("VentGrille_Mainframe", root.transform, new Vector3(0f, 0.005f, 2.3f), new Vector3(3.2f, 0.01f, 0.6f), matCharcoal);
-            CreateBox("VentGrille_Tapes", root.transform, new Vector3(4.5f, 0.005f, 0.0f), new Vector3(0.6f, 0.01f, 7.2f), matCharcoal);
-            CreateBox("VentGrille_Dasd", root.transform, new Vector3(-1.8f, 0.005f, 5.4f), new Vector3(8.5f, 0.01f, 0.6f), matCharcoal);
+            // Emergency Power Off (EPO) Big Red Mushroom Switch beside the Exit Door
+            var epoRoot = new GameObject("EPO_WallSwitch");
+            epoRoot.transform.SetParent(southRoot.transform, false);
+            epoRoot.transform.localPosition = new Vector3(-1.15f, 1.25f, 0.06f);
+            CreateBox("EpoBackplate", epoRoot.transform, Vector3.zero, new Vector3(0.24f, 0.28f, 0.03f), matYellowHazard, false);
+            var epoBtn = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            epoBtn.name = "EpoRedButton";
+            epoBtn.transform.SetParent(epoRoot.transform, false);
+            epoBtn.transform.localPosition = new Vector3(0f, 0f, 0.04f);
+            epoBtn.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            epoBtn.transform.localScale = new Vector3(0.11f, 0.035f, 0.11f);
+            epoBtn.GetComponent<Renderer>().sharedMaterial = matRedEpo;
+            Object.DestroyImmediate(epoBtn.GetComponent<Collider>());
 
-            // Recessed Fluorescent Troffers + Ceiling Lights (4x3 grid)
+            // Data Center Realism Props: CRAC Air Conditioning Unit & Magnetic Tape Reel Storage Rack
+            BuildDataCenterProps(root.transform, matBlue, matOffWhite, matCharcoal, matAluminum, matVentGrille, matRedEpo, matYellowHazard, matLed);
+
+            // Perforated Airflow Vent Tiles in front of Mainframe, Tape Drives, & DASD Wing
+            CreateBox("VentGrille_Mainframe", root.transform, new Vector3(0f, 0.005f, 2.3f), new Vector3(3.2f, 0.01f, 0.6f), matVentGrille, false);
+            CreateBox("VentGrille_Tapes", root.transform, new Vector3(4.5f, 0.005f, 0.0f), new Vector3(0.6f, 0.01f, 7.2f), matVentGrille, false);
+            CreateBox("VentGrille_Dasd", root.transform, new Vector3(-1.8f, 0.005f, 5.4f), new Vector3(8.5f, 0.01f, 0.6f), matVentGrille, false);
+
+            // Recessed Fluorescent Troffers + Balanced Enterprise Ceiling Lights (4x3 grid)
             var lightsRoot = new GameObject("CeilingLighting");
             lightsRoot.transform.SetParent(root.transform, false);
             float[] xs = { -6.0f, -2.0f, 2.0f, 6.0f };
@@ -359,15 +390,16 @@ namespace ComputerRoom.Editor
             {
                 foreach (float z in zs)
                 {
-                    CreateBox($"Troffer_{x}_{z}", lightsRoot.transform, new Vector3(x, height - 0.02f, z), new Vector3(1.2f, 0.04f, 0.6f), matTroffer, false);
+                    CreateBox($"TrofferFrame_{x}_{z}", lightsRoot.transform, new Vector3(x, height - 0.01f, z), new Vector3(1.28f, 0.03f, 0.68f), matAluminum, false);
+                    CreateBox($"Troffer_{x}_{z}", lightsRoot.transform, new Vector3(x, height - 0.025f, z), new Vector3(1.2f, 0.03f, 0.6f), matTroffer, false);
                     var lightGo = new GameObject($"CeilingLight_{x}_{z}");
                     lightGo.transform.SetParent(lightsRoot.transform, false);
-                    lightGo.transform.position = new Vector3(x, height - 0.25f, z);
+                    lightGo.transform.position = new Vector3(x, height - 0.28f, z);
                     var l = lightGo.AddComponent<Light>();
                     l.type = LightType.Point;
-                    l.color = new Color(0.96f, 0.98f, 1.0f);
-                    l.intensity = 12f;
-                    l.range = 11.5f;
+                    l.color = new Color(0.93f, 0.97f, 1.0f);
+                    l.intensity = 5.2f;
+                    l.range = 10.0f;
                     l.shadows = (Mathf.Approximately(x, -2.0f) && Mathf.Approximately(z, 0f)) ? LightShadows.Soft : LightShadows.None;
                 }
             }
@@ -646,7 +678,10 @@ namespace ComputerRoom.Editor
             CreateBox("CrtHousing", vis.transform, new Vector3(0f, 1.06f, -0.08f), new Vector3(0.54f, 0.44f, 0.46f), matOffWhite);
             CreateBox("CrtBezel", vis.transform, new Vector3(0f, 1.06f, 0.152f), new Vector3(0.48f, 0.38f, 0.02f), matCharcoal);
             CreateBox("CrtScreen", vis.transform, new Vector3(0f, 1.06f, 0.164f), new Vector3(0.42f, 0.32f, 0.01f), matScreen, false);
-            CreateBox("Keyboard3270", vis.transform, new Vector3(0f, 0.79f, 0.22f), new Vector3(0.52f, 0.05f, 0.21f), matOffWhite);
+            CreateBox("Keyboard3270", vis.transform, new Vector3(0f, 0.79f, 0.22f), new Vector3(0.52f, 0.045f, 0.21f), matOffWhite);
+            CreateBox("KeyboardKeys", vis.transform, new Vector3(0f, 0.818f, 0.22f), new Vector3(0.46f, 0.016f, 0.15f), matCharcoal, false);
+            // Operator Swivel Chair tucked cleanly in front of desk
+            BuildOperatorChair(vis.transform, new Vector3(0f, 0f, 0.66f), matCharcoal, matOffWhite);
             unit.HighlightIndicator = CreateBox("PowerLed", vis.transform, new Vector3(0.20f, 0.89f, 0.165f), new Vector3(0.04f, 0.02f, 0.01f), matLed, false).GetComponent<Renderer>();
 
             var col = root.AddComponent<BoxCollider>();
@@ -768,6 +803,135 @@ namespace ComputerRoom.Editor
             mat.SetFloat("_Smoothness", 0.92f);
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        private static void BuildPostProcessingVolume()
+        {
+            const string profilePath = "Assets/Config/ComputerRoomVolumeProfile.asset";
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, profilePath);
+            }
+
+            if (!profile.TryGet<Tonemapping>(out var tone))
+                tone = profile.Add<Tonemapping>(true);
+            tone.mode.overrideState = true;
+            tone.mode.value = TonemappingMode.ACES;
+
+            if (!profile.TryGet<Bloom>(out var bloom))
+                bloom = profile.Add<Bloom>(true);
+            bloom.threshold.overrideState = true;
+            bloom.threshold.value = 0.95f;
+            bloom.intensity.overrideState = true;
+            bloom.intensity.value = 0.32f;
+            bloom.scatter.overrideState = true;
+            bloom.scatter.value = 0.65f;
+
+            if (!profile.TryGet<ColorAdjustments>(out var colorAdj))
+                colorAdj = profile.Add<ColorAdjustments>(true);
+            colorAdj.postExposure.overrideState = true;
+            colorAdj.postExposure.value = -0.10f;
+            colorAdj.contrast.overrideState = true;
+            colorAdj.contrast.value = 10f;
+            colorAdj.saturation.overrideState = true;
+            colorAdj.saturation.value = 6f;
+
+            if (!profile.TryGet<Vignette>(out var vig))
+                vig = profile.Add<Vignette>(true);
+            vig.intensity.overrideState = true;
+            vig.intensity.value = 0.16f;
+            vig.smoothness.overrideState = true;
+            vig.smoothness.value = 0.35f;
+
+            EditorUtility.SetDirty(profile);
+
+            var volGo = new GameObject("GlobalPostProcessVolume");
+            var vol = volGo.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.sharedProfile = profile;
+        }
+
+        private static void BuildDataCenterProps(
+            Transform parent, Material matBlue, Material matOffWhite, Material matCharcoal,
+            Material matAluminum, Material matVentGrille, Material matRed, Material matYellow, Material matLed)
+        {
+            var props = new GameObject("DataCenterProps").transform;
+            props.SetParent(parent, false);
+
+            // 1. CRAC (Computer Room Air Conditioning) Unit in North-East corner
+            var crac = new GameObject("CRAC_AirConditioner").transform;
+            crac.SetParent(props, false);
+            crac.position = new Vector3(7.4f, 0f, 6.2f);
+            crac.rotation = Quaternion.Euler(0f, -90f, 0f);
+            CreateBox("CracPlinth", crac, new Vector3(0f, 0.08f, 0f), new Vector3(1.8f, 0.16f, 0.95f), matCharcoal);
+            CreateBox("CracBody", crac, new Vector3(0f, 1.15f, 0f), new Vector3(1.85f, 2.0f, 0.96f), matOffWhite);
+            CreateBox("CracIntake", crac, new Vector3(0f, 1.65f, 0.49f), new Vector3(1.55f, 0.65f, 0.03f), matVentGrille, false);
+            CreateBox("CracStripe", crac, new Vector3(0f, 1.15f, 0.49f), new Vector3(1.85f, 0.10f, 0.02f), matBlue, false);
+            CreateBox("CracStatusLed", crac, new Vector3(0.65f, 1.15f, 0.505f), new Vector3(0.08f, 0.03f, 0.015f), matLed, false);
+
+            // 2. Magnetic Tape Reel Storage Rack (South-East wall beside the 3420 tape bank)
+            var rack = new GameObject("MagneticTapeStorageRack").transform;
+            rack.SetParent(props, false);
+            rack.position = new Vector3(7.9f, 0f, -5.6f);
+            rack.rotation = Quaternion.Euler(0f, -90f, 0f);
+            CreateBox("RackPostL", rack, new Vector3(-0.95f, 0.95f, 0f), new Vector3(0.06f, 1.9f, 0.38f), matCharcoal);
+            CreateBox("RackPostR", rack, new Vector3( 0.95f, 0.95f, 0f), new Vector3(0.06f, 1.9f, 0.38f), matCharcoal);
+            Material[] reelMats = { matBlue, matRed, matYellow, matOffWhite, matCharcoal };
+            for (int shelf = 0; shelf < 4; shelf++)
+            {
+                float sy = 0.35f + shelf * 0.42f;
+                CreateBox($"Shelf_{shelf}", rack, new Vector3(0f, sy, 0f), new Vector3(1.9f, 0.03f, 0.36f), matAluminum, false);
+                for (int r = 0; r < 14; r++)
+                {
+                    float rx = -0.82f + r * 0.125f;
+                    var canister = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    canister.name = $"TapeCanister_{shelf}_{r}";
+                    canister.transform.SetParent(rack, false);
+                    canister.transform.localPosition = new Vector3(rx, sy + 0.16f, 0.02f);
+                    canister.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    canister.transform.localScale = new Vector3(0.28f, 0.022f, 0.28f);
+                    canister.GetComponent<Renderer>().sharedMaterial = reelMats[(shelf * 3 + r) % reelMats.Length];
+                    Object.DestroyImmediate(canister.GetComponent<Collider>());
+                }
+            }
+        }
+
+        private static void BuildOperatorChair(Transform parent, Vector3 localPos, Material matVinyl, Material matFrame)
+        {
+            var chair = new GameObject("OperatorChair").transform;
+            chair.SetParent(parent, false);
+            chair.localPosition = localPos;
+            CreateBox("ChairBaseX", chair, new Vector3(0f, 0.04f, 0f), new Vector3(0.48f, 0.04f, 0.06f), matFrame, false);
+            CreateBox("ChairBaseZ", chair, new Vector3(0f, 0.04f, 0f), new Vector3(0.06f, 0.04f, 0.48f), matFrame, false);
+            CreateBox("ChairPost", chair, new Vector3(0f, 0.24f, 0f), new Vector3(0.06f, 0.38f, 0.06f), matFrame, false);
+            CreateBox("ChairSeat", chair, new Vector3(0f, 0.46f, 0f), new Vector3(0.46f, 0.07f, 0.44f), matVinyl, false);
+            CreateBox("ChairBack", chair, new Vector3(0f, 0.72f, 0.20f), new Vector3(0.44f, 0.42f, 0.06f), matVinyl, false);
+        }
+
+        private static void ConfigureNormalMap(string path)
+        {
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null && importer.textureType != TextureImporterType.NormalMap)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static void AssignNormalMap(Material mat, string normalPath, Vector2 tiling, float bumpScale)
+        {
+            if (mat == null) return;
+            var normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+            if (normalTex != null)
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normalTex);
+                mat.SetTextureScale("_BumpMap", tiling);
+                mat.SetFloat("_BumpScale", bumpScale);
+                EditorUtility.SetDirty(mat);
+            }
         }
 
         private static void ConfigureSplashScreen()
