@@ -1,0 +1,22 @@
+{
+    "name": "ComputerRoom.Editor",
+    "rootNamespace": "ComputerRoom.Editor",
+    "references": [
+        "ComputerRoom.Core",
+        "ComputerRoom.Devices",
+        "ComputerRoom.Player",
+        "ComputerRoom.UI",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

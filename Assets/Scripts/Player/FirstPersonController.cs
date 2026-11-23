@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using ComputerRoom.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ComputerRoom.Player
+{
+    [Serializable]
+    public class StationBookmark
+    {
+        public string StationName = "Mainframe";
+        public Vector3 Position;
+        public float YawDegrees;
+        public float PitchDegrees;
+    }
+
+    /// <summary>
+    /// First-person walk-through controller supporting Keyboard/Mouse, Xbox Gamepad,
+    /// and quick-station teleport hotkeys (1-5 or Gamepad D-Pad).
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class FirstPersonController : MonoBehaviour
+    {
+        [Header("Movement")]
+        public float WalkSpeed = 3.2f;
+        public float SprintSpeed = 5.4f;
+        public float Gravity = -15f;
+
+        [Header("Look Sensitivity")]
+        public Transform CameraTransform;
+        public float MouseSensitivity = 0.14f;
+        public float GamepadLookSensitivity = 135f;
+        public float GamepadDeadzone = 0.15f;
+        public float MinPitch = -80f;
+        public float MaxPitch = 80f;
+
+        [Header("Quick-Teleport Stations (Keys 1-5 / D-Pad)")]
+        public List<StationBookmark> Stations = new List<StationBookmark>();
+
+        private CharacterController _controller;
+        private float _pitch;
+        private float _verticalVelocity;
+        private bool _cursorLocked = true;
+
+        private void Awake()
+        {
+            _controller = GetComponent<CharacterController>();
+            if (CameraTransform == null)
+            {
+                var cam = GetComponentInChildren<Camera>();
+                if (cam != null)
+                    CameraTransform = cam.transform;
+            }
+        }
+
+        private void OnEnable()
+        {
+            ComputerRoomUiState.PanelStateChanged += HandlePanelStateChanged;
+            SetCursorLock(!ComputerRoomUiState.IsPanelOpen);
+        }
+
+        private void OnDisable()
+        {
+            ComputerRoomUiState.PanelStateChanged -= HandlePanelStateChanged;
+            SetCursorLock(false);
+        }
+
+        private void HandlePanelStateChanged(bool isPanelOpen)
+        {
+            SetCursorLock(!isPanelOpen);
+        }
+
+        public void SetCursorLock(bool locked)
+        {
+            _cursorLocked = locked;
+            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !locked;
+        }
+
+        private void Update()
+        {
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            var pad = Gamepad.current;
+
+            // Toggle Settings (F10 or Xbox Start)
+            if ((kb != null && kb.f10Key.wasPressedThisFrame) ||
+                (pad != null && pad.startButton.wasPressedThisFrame))
+            {
+                ComputerRoomUiState.RequestToggleSettings();
+                return;
+            }
+
+            // Close open panel (Escape or Xbox B)
+            if (ComputerRoomUiState.IsPanelOpen)
+            {
+                if ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
+                    (pad != null && pad.buttonEast.wasPressedThisFrame))
+                {
+                    ComputerRoomUiState.RequestClosePanel();
+                }
+                return;
+            }
+
+            // Cursor lock toggle with Escape / Left-Click when free
+            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+                SetCursorLock(!_cursorLocked);
+            else if (!_cursorLocked && mouse != null && mouse.leftButton.wasPressedThisFrame)
+                SetCursorLock(true);
+
+            HandleQuickStationTeleport(kb, pad);
+            HandleLook(mouse, pad);
+            HandleMovement(kb, pad);
+        }
+
+        private void HandleLook(Mouse mouse, Gamepad pad)
+        {
+            float yawDelta = 0f;
+            float pitchDelta = 0f;
+
+            if (_cursorLocked && mouse != null)
+            {
+                var delta = mouse.delta.ReadValue();
+                yawDelta += delta.x * MouseSensitivity;
+                pitchDelta -= delta.y * MouseSensitivity;
+            }
+
+            if (pad != null)
+            {
+                var rightStick = pad.rightStick.ReadValue();
+                if (rightStick.magnitude > GamepadDeadzone)
+                {
+                    yawDelta += rightStick.x * GamepadLookSensitivity * Time.deltaTime;
+                    pitchDelta -= rightStick.y * GamepadLookSensitivity * Time.deltaTime;
+                }
+            }
+
+            if (Mathf.Abs(yawDelta) > 0.0001f)
+                transform.Rotate(Vector3.up, yawDelta, Space.World);
+
+            if (CameraTransform != null && Mathf.Abs(pitchDelta) > 0.0001f)
+            {
+                _pitch = Mathf.Clamp(_pitch + pitchDelta, MinPitch, MaxPitch);
+                CameraTransform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            }
+        }
+
+        private void HandleMovement(Keyboard kb, Gamepad pad)
+        {
+            Vector2 moveInput = Vector2.zero;
+
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) moveInput.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) moveInput.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput.x -= 1f;
+            }
+
+            if (pad != null)
+            {
+                var leftStick = pad.leftStick.ReadValue();
+                if (leftStick.magnitude > GamepadDeadzone)
+                    moveInput += leftStick;
+            }
+
+            if (moveInput.sqrMagnitude > 1f)
+                moveInput.Normalize();
+
+            bool sprint = (kb != null && kb.leftShiftKey.isPressed) ||
+                          (pad != null && pad.leftStickButton.isPressed);
+            float speed = sprint ? SprintSpeed : WalkSpeed;
+
+            Vector3 move = (transform.forward * moveInput.y + transform.right * moveInput.x) * speed;
+
+            if (_controller.isGrounded && _verticalVelocity < 0f)
+                _verticalVelocity = -2f;
+            _verticalVelocity += Gravity * Time.deltaTime;
+            move.y = _verticalVelocity;
+
+            _controller.Move(move * Time.deltaTime);
+        }
+
+        private void HandleQuickStationTeleport(Keyboard kb, Gamepad pad)
+        {
+            if (Stations == null || Stations.Count == 0)
+                return;
+
+            int index = -1;
+            if (kb != null)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) index = 0;
+                else if (kb.digit2Key.wasPressedThisFrame) index = 1;
+                else if (kb.digit3Key.wasPressedThisFrame) index = 2;
+                else if (kb.digit4Key.wasPressedThisFrame) index = 3;
+                else if (kb.digit5Key.wasPressedThisFrame) index = 4;
+            }
+
+            if (index < 0 && pad != null)
+            {
+                if (pad.dpad.up.wasPressedThisFrame) index = 0;
+                else if (pad.dpad.right.wasPressedThisFrame) index = 2;
+                else if (pad.dpad.down.wasPressedThisFrame) index = 3;
+                else if (pad.dpad.left.wasPressedThisFrame) index = 4;
+            }
+
+            if (index >= 0 && index < Stations.Count)
+                TeleportToStation(index);
+        }
+
+        public void TeleportToStation(int index)
+        {
+            if (index < 0 || index >= Stations.Count)
+                return;
+
+            var s = Stations[index];
+            _controller.enabled = false;
+            transform.position = s.Position;
+            transform.rotation = Quaternion.Euler(0f, s.YawDegrees, 0f);
+            _pitch = Mathf.Clamp(s.PitchDegrees, MinPitch, MaxPitch);
+            if (CameraTransform != null)
+                CameraTransform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            _controller.enabled = true;
+        }
+    }
+}

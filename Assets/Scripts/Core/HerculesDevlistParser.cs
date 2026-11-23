@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace ComputerRoom.Core
+{
+    public static class HerculesDevlistParser
+    {
+        private static readonly Regex PreBlockRegex =
+            new Regex(@"<PRE[^>]*>(.*?)</PRE>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+
+        // Matches: [optional HHCxxxxxI] <subchan>:<cuu> <devtype> <rest>
+        // Example: HHC02279I 0:0100 3420 * IO[6] maxsize=0 eotmargin=128K deonirq=N
+        private static readonly Regex DeviceLineRegex =
+            new Regex(@"^(?:HHC\w+\s+)?([0-9A-Fa-f]+):([0-9A-Fa-f]{3,4})\s+(\S+)\s*(.*)$", RegexOptions.Compiled);
+
+        private static readonly Regex IoCountRegex =
+            new Regex(@"IO\[(\d+)\]", RegexOptions.Compiled);
+
+        public static string ExtractPreText(string htmlOrText)
+        {
+            if (string.IsNullOrEmpty(htmlOrText))
+                return string.Empty;
+
+            var match = PreBlockRegex.Match(htmlOrText);
+            var raw = match.Success ? match.Groups[1].Value : htmlOrText;
+            return WebUtility.HtmlDecode(raw).Trim();
+        }
+
+        public static List<HerculesDeviceInfo> ParseDevlist(string rawResponse)
+        {
+            var text = ExtractPreText(rawResponse);
+            var devices = new List<HerculesDeviceInfo>();
+            if (string.IsNullOrWhiteSpace(text))
+                return devices;
+
+            var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            HerculesDeviceInfo current = null;
+
+            foreach (var rawLine in lines)
+            {
+                var line = rawLine.Trim();
+                if (string.IsNullOrEmpty(line))
+                    continue;
+
+                var match = DeviceLineRegex.Match(line);
+                if (match.Success)
+                {
+                    var dev = new HerculesDeviceInfo
+                    {
+                        Subchannel = match.Groups[1].Value.ToUpperInvariant(),
+                        CuuAddress = match.Groups[2].Value.ToUpperInvariant().PadLeft(4, '0'),
+                        DeviceType = match.Groups[3].Value.ToUpperInvariant(),
+                        RawLine = line
+                    };
+
+                    var remainder = match.Groups[4].Value.Trim();
+                    ParseRemainder(dev, remainder);
+                    dev.Category = ClassifyDevice(dev.DeviceType, remainder);
+
+                    devices.Add(dev);
+                    current = dev;
+                }
+                else if (current != null && line.Contains("("))
+                {
+                    // Continuation line such as: HHC02279I      (no one currently connected)
+                    var note = Regex.Replace(line, @"^HHC\w+\s+", "").Trim();
+                    current.StatusNote = string.IsNullOrEmpty(current.StatusNote)
+                        ? note
+                        : current.StatusNote + " " + note;
+                }
+            }
+
+            return devices;
+        }
+
+        public static string ParseArchMode(string rawResponse)
+        {
+            var text = ExtractPreText(rawResponse);
+            if (string.IsNullOrWhiteSpace(text))
+                return "S/370";
+
+            if (text.IndexOf("z/Arch", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                text.IndexOf("ESAME", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "z/Arch";
+
+            if (text.IndexOf("ESA/390", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "ESA/390";
+
+            if (text.IndexOf("S/370", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "S/370";
+
+            return "S/370";
+        }
+
+        private static void ParseRemainder(HerculesDeviceInfo dev, string remainder)
+        {
+            if (string.IsNullOrWhiteSpace(remainder))
+                return;
+
+            var ioMatch = IoCountRegex.Match(remainder);
+            if (ioMatch.Success && int.TryParse(ioMatch.Groups[1].Value, out var ioCount))
+                dev.IoCount = ioCount;
+
+            dev.IsOpen = Regex.IsMatch(remainder, @"\bopen\b", RegexOptions.IgnoreCase);
+            dev.IsSockDev = Regex.IsMatch(remainder, @"\bsockdev\b", RegexOptions.IgnoreCase);
+
+            if (Regex.IsMatch(remainder, @"\bebcdic\b", RegexOptions.IgnoreCase))
+                dev.CardEncodingMode = "ebcdic";
+            else
+                dev.CardEncodingMode = "ascii";
+
+            var tokens = remainder.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length > 0)
+            {
+                dev.AttachedResource = tokens[0];
+                if (dev.IsSockDev && int.TryParse(tokens[0], out var port))
+                    dev.SockDevPort = port;
+            }
+        }
+
+        private static HerculesDeviceCategory ClassifyDevice(string devType, string remainder)
+        {
+            if (devType.StartsWith("3215") || devType.StartsWith("1052"))
+                return HerculesDeviceCategory.Console;
+
+            if (devType.StartsWith("3270") || devType.StartsWith("3279") || devType.StartsWith("3278") || devType.StartsWith("3287"))
+            {
+                if (!string.IsNullOrEmpty(remainder) &&
+                    remainder.IndexOf("GROUP=CONSOLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return HerculesDeviceCategory.Console;
+                return HerculesDeviceCategory.Terminal3270;
+            }
+
+            if (devType.StartsWith("3420") || devType.StartsWith("3480") || devType.StartsWith("3490") ||
+                devType.StartsWith("3590") || devType.StartsWith("3410") || devType.StartsWith("3411") ||
+                devType.StartsWith("3422") || devType.StartsWith("3430") || devType.StartsWith("8809"))
+                return HerculesDeviceCategory.TapeDrive;
+
+            if (devType.StartsWith("3505") || devType.StartsWith("2501") || devType.StartsWith("1442"))
+                return HerculesDeviceCategory.CardReader;
+
+            if (devType.StartsWith("3525") || devType.StartsWith("2520"))
+                return HerculesDeviceCategory.CardPunch;
+
+            if (devType.StartsWith("2540"))
+            {
+                if (!string.IsNullOrEmpty(remainder) && remainder.IndexOf("pch", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return HerculesDeviceCategory.CardPunch;
+                return HerculesDeviceCategory.CardReader;
+            }
+
+            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203"))
+                return HerculesDeviceCategory.Printer;
+
+            if (devType.StartsWith("2311") || devType.StartsWith("2314") || devType.StartsWith("3330") ||
+                devType.StartsWith("3340") || devType.StartsWith("3350") || devType.StartsWith("3375") ||
+                devType.StartsWith("3380") || devType.StartsWith("3390") || devType.StartsWith("9345") ||
+                devType.StartsWith("3310") || devType.StartsWith("3370"))
+                return HerculesDeviceCategory.Dasd;
+
+            return HerculesDeviceCategory.Other;
+        }
+    }
+}

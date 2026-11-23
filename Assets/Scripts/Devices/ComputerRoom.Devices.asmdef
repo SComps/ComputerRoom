@@ -1,0 +1,16 @@
+{
+    "name": "ComputerRoom.Devices",
+    "rootNamespace": "ComputerRoom.Devices",
+    "references": [
+        "ComputerRoom.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

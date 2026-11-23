@@ -1,0 +1,662 @@
+using System;
+using System.Collections.Generic;
+using ComputerRoom.Core;
+using ComputerRoom.Devices;
+using ComputerRoom.Player;
+using UnityEngine;
+
+namespace ComputerRoom.UI
+{
+    /// <summary>
+    /// Renders the walking HUD, center reticle, device interaction prompts,
+    /// and themed modal control panels for every mainframe & peripheral unit.
+    /// </summary>
+    public class ComputerRoomUiController : MonoBehaviour
+    {
+        public InteractionController Interaction;
+
+        private BaseDeviceUnit _activeDevice;
+        private bool _showSettings;
+        private string _connectionBanner = "Initializing Hercules connection...";
+        private string _actionFeedback = "";
+
+        // Mainframe / Inventory state
+        private int _mainframeTab; // 0 = Control, 1 = Discovered Inventory
+        private string _iplAddressInput = "0150";
+        private string _inventoryFilter = "";
+        private Vector2 _inventoryScroll;
+
+        // Console state
+        private string _consoleLog = "Click 'Refresh Syslog' to fetch Hercules console output.";
+        private string _consoleCmdInput = "";
+        private Vector2 _consoleScroll;
+
+        // Tape drive state
+        private List<TapeFileInfo> _tapeFiles = new List<TapeFileInfo>();
+        private int _selectedTapeIndex = -1;
+        private Vector2 _tapeScroll;
+
+        // Card unit state
+        private int _cardTab; // 0 = Reader, 1 = Punch
+        private List<CardDeckFileInfo> _readerDecks = new List<CardDeckFileInfo>();
+        private List<CardDeckFileInfo> _punchDecks = new List<CardDeckFileInfo>();
+        private int _selectedReaderIndex = -1;
+        private int _selectedPunchIndex = -1;
+        private int _selectedHerculesReaderIdx = 0;
+        private bool _cardForceEbcdic;
+        private string _cardPreviewText = "(select a card deck to inspect 80-column card images)";
+        private Vector2 _cardListScroll;
+        private Vector2 _cardPreviewScroll;
+
+        // Settings state
+        private RoomConfig _editConfig;
+
+        // Styles
+        private bool _stylesReady;
+        private GUIStyle _boxStyle;
+        private GUIStyle _headerStyle;
+        private GUIStyle _subHeaderStyle;
+        private GUIStyle _monoStyle;
+        private GUIStyle _promptStyle;
+        private GUIStyle _hudBadgeStyle;
+        private Texture2D _darkBgTex;
+        private Texture2D _panelBgTex;
+
+        private void OnEnable()
+        {
+            BaseDeviceUnit.DeviceInteracted += HandleDeviceInteracted;
+            ComputerRoomUiState.CloseRequested += CloseAllPanels;
+            ComputerRoomUiState.SettingsToggleRequested += ToggleSettings;
+
+            if (RoomDeviceManager.Instance != null)
+                RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
+        }
+
+        private void Start()
+        {
+            if (RoomDeviceManager.Instance != null)
+                RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
+        }
+
+        private void OnDisable()
+        {
+            BaseDeviceUnit.DeviceInteracted -= HandleDeviceInteracted;
+            ComputerRoomUiState.CloseRequested -= CloseAllPanels;
+            ComputerRoomUiState.SettingsToggleRequested -= ToggleSettings;
+
+            if (RoomDeviceManager.Instance != null)
+                RoomDeviceManager.Instance.StatusMessageChanged -= HandleStatusChanged;
+        }
+
+        private void HandleStatusChanged(string msg) => _connectionBanner = msg;
+
+        private void HandleDeviceInteracted(BaseDeviceUnit unit)
+        {
+            _showSettings = false;
+            _activeDevice = unit;
+            _actionFeedback = "";
+            ComputerRoomUiState.SetPanelOpen(true);
+
+            if (unit is TapeDriveUnit)
+                RefreshTapeList();
+            else if (unit is CardReaderPunchUnit)
+                RefreshCardLists();
+            else if (unit is OperatorConsoleUnit)
+                _ = RefreshConsoleSyslogAsync();
+            else if (unit is MainframeUnit mf)
+                _iplAddressInput = mf.DefaultIplAddress;
+        }
+
+        private void ToggleSettings()
+        {
+            if (_showSettings)
+            {
+                CloseAllPanels();
+                return;
+            }
+
+            _activeDevice = null;
+            _showSettings = true;
+            _actionFeedback = "";
+            var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
+            _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+            ComputerRoomUiState.SetPanelOpen(true);
+        }
+
+        private void CloseAllPanels()
+        {
+            _activeDevice = null;
+            _showSettings = false;
+            ComputerRoomUiState.SetPanelOpen(false);
+        }
+
+        private void EnsureStyles()
+        {
+            if (_stylesReady) return;
+            _stylesReady = true;
+
+            _darkBgTex = MakeSolidTex(new Color(0.06f, 0.09f, 0.14f, 0.90f));
+            _panelBgTex = MakeSolidTex(new Color(0.08f, 0.12f, 0.19f, 0.96f));
+
+            _boxStyle = new GUIStyle(GUI.skin.box)
+            {
+                normal = { background = _panelBgTex, textColor = Color.white },
+                padding = new RectOffset(14, 14, 12, 12)
+            };
+
+            _headerStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.55f, 0.85f, 1f) }
+            };
+
+            _subHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.85f, 0.92f, 0.98f) }
+            };
+
+            _monoStyle = new GUIStyle(GUI.skin.textArea)
+            {
+                fontSize = 12,
+                wordWrap = false,
+                normal = { textColor = new Color(0.45f, 1f, 0.55f) }
+            };
+
+            _promptStyle = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { background = _darkBgTex, textColor = Color.white }
+            };
+
+            _hudBadgeStyle = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(10, 10, 6, 6),
+                normal = { background = _darkBgTex, textColor = new Color(0.88f, 0.94f, 1f) }
+            };
+        }
+
+        private static Texture2D MakeSolidTex(Color c)
+        {
+            var tex = new Texture2D(1, 1);
+            tex.SetPixel(0, 0, c);
+            tex.Apply();
+            return tex;
+        }
+
+        private void OnGUI()
+        {
+            EnsureStyles();
+
+            DrawTopHud();
+
+            if (_showSettings)
+            {
+                DrawSettingsWindow();
+                return;
+            }
+
+            if (_activeDevice != null)
+            {
+                DrawDeviceWindow(_activeDevice);
+                return;
+            }
+
+            DrawReticleAndPrompt();
+        }
+
+        private void DrawTopHud()
+        {
+            var hudRect = new Rect(14, 14, Mathf.Min(760, Screen.width - 28), 52);
+            GUILayout.BeginArea(hudRect, _hudBadgeStyle);
+            GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
+            GUILayout.Label("Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / A  •  Stations: 1-5 / D-Pad  •  Settings: F10 / Start");
+            GUILayout.EndArea();
+        }
+
+        private void DrawReticleAndPrompt()
+        {
+            float cx = Screen.width * 0.5f;
+            float cy = Screen.height * 0.5f;
+            GUI.color = new Color(0.5f, 0.9f, 1f, 0.85f);
+            GUI.Box(new Rect(cx - 3, cy - 3, 6, 6), GUIContent.none);
+            GUI.color = Color.white;
+
+            if (Interaction != null && Interaction.CurrentTarget != null)
+            {
+                var t = Interaction.CurrentTarget;
+                var text = $"[E / A]  {t.DisplayName}\n{t.StatusSummary}";
+                var rect = new Rect(cx - 260, Screen.height - 96, 520, 56);
+                GUI.Box(rect, text, _promptStyle);
+            }
+        }
+
+        private void DrawDeviceWindow(BaseDeviceUnit unit)
+        {
+            float w = Mathf.Min(860, Screen.width - 60);
+            float h = Mathf.Min(600, Screen.height - 110);
+            var rect = new Rect((Screen.width - w) * 0.5f, 80, w, h);
+
+            GUILayout.BeginArea(rect, _boxStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(unit.DisplayName, _headerStyle);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Close (Esc / B)", GUILayout.Width(130), GUILayout.Height(28)))
+                CloseAllPanels();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+
+            if (unit is MainframeUnit mf)
+                DrawMainframeBody(mf);
+            else if (unit is OperatorConsoleUnit console)
+                DrawConsoleBody(console);
+            else if (unit is TapeDriveUnit tape)
+                DrawTapeDriveBody(tape);
+            else if (unit is CardReaderPunchUnit card)
+                DrawCardUnitBody(card);
+            else if (unit is Terminal3279Unit term)
+                DrawTerminal3279Body(term);
+
+            if (!string.IsNullOrEmpty(_actionFeedback))
+            {
+                GUILayout.FlexibleSpace();
+                GUILayout.Label($"Status: {_actionFeedback}", _subHeaderStyle);
+            }
+
+            GUILayout.EndArea();
+        }
+
+        private void DrawMainframeBody(MainframeUnit mf)
+        {
+            _mainframeTab = GUILayout.Toolbar(_mainframeTab, new[] { "System/370 Control Panel", "Discovered Hercules Device Inventory" });
+            GUILayout.Space(8);
+
+            if (_mainframeTab == 0)
+            {
+                GUILayout.Label($"Era Profile: {(mf.EraProfile != null ? mf.EraProfile.DisplayName : "IBM System/370")}", _subHeaderStyle);
+                GUILayout.Label($"Active Architecture Mode: {mf.ActiveArchMode}   |   State: {(mf.IsRunning ? "RUNNING" : "STOPPED")}");
+                GUILayout.Label("Note: Modular era profile architecture is ready for adding an IBM Z cabinet option in a future phase.");
+                GUILayout.Space(10);
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("IPL Device CUU:", GUILayout.Width(120));
+                _iplAddressInput = GUILayout.TextField(_iplAddressInput, GUILayout.Width(90));
+                if (GUILayout.Button("IPL", GUILayout.Width(90)))
+                    _ = SendMainframeCmdAsync($"ipl {_iplAddressInput}");
+                if (GUILayout.Button("Start CPU", GUILayout.Width(100)))
+                {
+                    mf.IsRunning = true;
+                    _ = SendMainframeCmdAsync("start");
+                }
+                if (GUILayout.Button("Stop CPU", GUILayout.Width(100)))
+                {
+                    mf.IsRunning = false;
+                    _ = SendMainframeCmdAsync("stop");
+                }
+                if (GUILayout.Button("Discover & Sync Devices", GUILayout.Width(180)))
+                    _ = SyncHerculesNowAsync();
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                var snap = RoomDeviceManager.Instance?.LatestSnapshot;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Filter CUU / Type:", GUILayout.Width(120));
+                _inventoryFilter = GUILayout.TextField(_inventoryFilter, GUILayout.Width(220));
+                if (GUILayout.Button("Refresh from Hercules", GUILayout.Width(160)))
+                    _ = SyncHerculesNowAsync();
+                GUILayout.EndHorizontal();
+
+                GUILayout.Space(6);
+                _inventoryScroll = GUILayout.BeginScrollView(_inventoryScroll, GUILayout.ExpandHeight(true));
+                if (snap == null || snap.Devices.Count == 0)
+                {
+                    GUILayout.Label("No devices discovered yet.");
+                }
+                else
+                {
+                    foreach (var d in snap.Devices)
+                    {
+                        if (!string.IsNullOrWhiteSpace(_inventoryFilter))
+                        {
+                            var f = _inventoryFilter.Trim();
+                            if (d.CuuAddress.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0 &&
+                                d.DeviceType.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0 &&
+                                d.Category.ToString().IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0 &&
+                                d.AttachedResource.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0)
+                                continue;
+                        }
+
+                        var extra = d.IsSockDev ? $" [sockdev:{d.SockDevPort} {d.CardEncodingMode}]" : "";
+                        var note = string.IsNullOrEmpty(d.StatusNote) ? "" : $" {d.StatusNote}";
+                        GUILayout.Label($"{d.CuuAddress}  |  {d.DeviceType,-7}  |  {d.Category,-12}  |  {d.AttachedResource}{extra}{note}");
+                    }
+                }
+                GUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawConsoleBody(OperatorConsoleUnit console)
+        {
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh Syslog", GUILayout.Width(130)))
+                _ = RefreshConsoleSyslogAsync();
+            if (GUILayout.Button("devlist", GUILayout.Width(80)))
+                _ = SendConsoleCmdAsync("devlist");
+            if (GUILayout.Button("archmode", GUILayout.Width(90)))
+                _ = SendConsoleCmdAsync("archmode");
+            if (GUILayout.Button("version", GUILayout.Width(80)))
+                _ = SendConsoleCmdAsync("version");
+            if (GUILayout.Button("cpu", GUILayout.Width(60)))
+                _ = SendConsoleCmdAsync("cpu");
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.Height(390));
+            GUILayout.TextArea(_consoleLog, _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.EndScrollView();
+
+            GUILayout.Space(6);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Command:", GUILayout.Width(75));
+            _consoleCmdInput = GUILayout.TextField(_consoleCmdInput);
+            if (GUILayout.Button("Send", GUILayout.Width(90)) && !string.IsNullOrWhiteSpace(_consoleCmdInput))
+            {
+                var cmd = _consoleCmdInput;
+                _consoleCmdInput = "";
+                _ = SendConsoleCmdAsync(cmd);
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawTapeDriveBody(TapeDriveUnit tape)
+        {
+            GUILayout.Label($"Unit CUU: {tape.CuuAddress} ({tape.DeviceModel})   |   Mounted: {(tape.HasTapeMounted ? tape.MountedFilePath : "(Empty)")}", _subHeaderStyle);
+            GUILayout.Label($"Tape Library Directory: {RoomDeviceManager.Instance?.Config.TapeDirectory}");
+            GUILayout.Space(6);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(170)))
+                RefreshTapeList();
+            if (GUILayout.Button("Mount Selected Tape", GUILayout.Width(160)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
+                _ = MountSelectedTapeAsync(tape, _tapeFiles[_selectedTapeIndex]);
+            if (GUILayout.Button("Dismount / Unload", GUILayout.Width(150)))
+                _ = DismountTapeAsync(tape);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            _tapeScroll = GUILayout.BeginScrollView(_tapeScroll, GUILayout.Height(360));
+            if (_tapeFiles.Count == 0)
+            {
+                GUILayout.Label("No .aws or .het tape files found in configured Tape Directory.");
+            }
+            else
+            {
+                for (int i = 0; i < _tapeFiles.Count; i++)
+                {
+                    var f = _tapeFiles[i];
+                    var vol = string.IsNullOrEmpty(f.VolumeLabel) ? "" : $"  [VOL1: {f.VolumeLabel}]";
+                    var label = $"{(i == _selectedTapeIndex ? "▶ " : "   ")}{f.FileName}  ({f.Format}, {f.SizeBytes:N0} bytes){vol}";
+                    if (GUILayout.Button(label, GUI.skin.label))
+                        _selectedTapeIndex = i;
+                }
+            }
+            GUILayout.EndScrollView();
+        }
+
+        private void DrawCardUnitBody(CardReaderPunchUnit card)
+        {
+            _cardTab = GUILayout.Toolbar(_cardTab, new[] { "Card Reader (Submit Deck)", "Card Punch (Inspect Output)" });
+            GUILayout.Space(6);
+
+            if (_cardTab == 0)
+            {
+                if (card.BoundReaders.Count > 0)
+                {
+                    var readerNames = new string[card.BoundReaders.Count];
+                    for (int i = 0; i < card.BoundReaders.Count; i++)
+                    {
+                        var r = card.BoundReaders[i];
+                        readerNames[i] = r.IsSockDev
+                            ? $"{r.CuuAddress} ({r.DeviceType} sockdev:{r.SockDevPort} {r.CardEncodingMode})"
+                            : $"{r.CuuAddress} ({r.DeviceType} file)";
+                    }
+                    _selectedHerculesReaderIdx = Mathf.Clamp(_selectedHerculesReaderIdx, 0, readerNames.Length - 1);
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Target Reader:", GUILayout.Width(100));
+                    _selectedHerculesReaderIdx = GUILayout.SelectionGrid(_selectedHerculesReaderIdx, readerNames, Mathf.Min(3, readerNames.Length));
+                    GUILayout.EndHorizontal();
+                }
+
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Refresh Decks", GUILayout.Width(120)))
+                    RefreshCardLists();
+                _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Preview/Send as EBCDIC CP037", GUILayout.Width(220));
+                if (GUILayout.Button("Submit Selected Deck", GUILayout.Width(160)) && _selectedReaderIndex >= 0 && _selectedReaderIndex < _readerDecks.Count)
+                {
+                    var target = card.BoundReaders.Count > 0
+                        ? card.BoundReaders[_selectedHerculesReaderIdx]
+                        : new HerculesDeviceInfo { CuuAddress = card.ReaderCuu, DeviceType = "3505" };
+                    _ = SubmitCardDeckAsync(target, _readerDecks[_selectedReaderIndex]);
+                }
+                GUILayout.EndHorizontal();
+
+                DrawCardSplitPane(_readerDecks, ref _selectedReaderIndex);
+            }
+            else
+            {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Refresh Punched Decks", GUILayout.Width(160)))
+                    RefreshCardLists();
+                _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Decode as EBCDIC CP037", GUILayout.Width(200));
+                GUILayout.EndHorizontal();
+
+                DrawCardSplitPane(_punchDecks, ref _selectedPunchIndex);
+            }
+        }
+
+        private void DrawCardSplitPane(List<CardDeckFileInfo> decks, ref int selectedIdx)
+        {
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal(GUILayout.Height(360));
+
+            _cardListScroll = GUILayout.BeginScrollView(_cardListScroll, GUILayout.Width(250));
+            if (decks.Count == 0)
+            {
+                GUILayout.Label("(no card files found)");
+            }
+            else
+            {
+                for (int i = 0; i < decks.Count; i++)
+                {
+                    var d = decks[i];
+                    var enc = d.DetectedEbcdic ? "EBCDIC" : "ASCII";
+                    var label = $"{(i == selectedIdx ? "▶ " : "  ")}{d.FileName} ({enc})";
+                    if (GUILayout.Button(label, GUI.skin.label))
+                    {
+                        selectedIdx = i;
+                        _cardPreviewText = RoomDeviceManager.Instance.CardService.PreviewDeck(d.FullPath, _cardForceEbcdic);
+                    }
+                }
+            }
+            GUILayout.EndScrollView();
+
+            _cardPreviewScroll = GUILayout.BeginScrollView(_cardPreviewScroll, GUILayout.ExpandWidth(true));
+            GUILayout.TextArea(_cardPreviewText, _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.EndScrollView();
+
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawTerminal3279Body(Terminal3279Unit term)
+        {
+            GUILayout.Label($"IBM 3279 Color Display Terminal — CUU {term.CuuAddress}", _subHeaderStyle);
+            GUILayout.Space(6);
+            GUILayout.Label($"Status: {term.StatusSummary}");
+            GUILayout.Label($"Hercules Host: {RoomDeviceManager.Instance?.Config.GetHerculesHost()} (TN3270 Port: 3270)");
+            GUILayout.Space(12);
+            GUILayout.TextArea(
+                "  MVS/CE 3.8J — IBM 3279-S2B COLOR DISPLAY STATION\n" +
+                "  ================================================\n" +
+                "  Device CUU : " + term.CuuAddress + "\n" +
+                "  Group      : " + term.TerminalGroup + "\n\n" +
+                "  Phase 2 Ready: Connect a live TN3270 session (c3270 / x3270 / built-in TN3270 client)\n" +
+                "  directly onto this 3279 workstation screen.",
+                _monoStyle, GUILayout.Height(260));
+        }
+
+        private void DrawSettingsWindow()
+        {
+            float w = Mathf.Min(700, Screen.width - 60);
+            float h = Mathf.Min(470, Screen.height - 110);
+            var rect = new Rect((Screen.width - w) * 0.5f, 80, w, h);
+
+            GUILayout.BeginArea(rect, _boxStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Computer Room Settings & Hercules Connection", _headerStyle);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Close", GUILayout.Width(90)))
+                CloseAllPanels();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(10);
+
+            _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
+            _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
+            _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
+            _editConfig.TapeDirectory = LabeledField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory);
+            _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
+            _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
+
+            GUILayout.Space(6);
+            _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
+            _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
+
+            GUILayout.Space(14);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Save & Discover Devices from Hercules", GUILayout.Height(34)))
+            {
+                RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
+                _ = SyncHerculesNowAsync();
+            }
+            if (GUILayout.Button("Cancel", GUILayout.Width(110), GUILayout.Height(34)))
+                CloseAllPanels();
+            GUILayout.EndHorizontal();
+
+            if (!string.IsNullOrEmpty(_actionFeedback))
+            {
+                GUILayout.Space(10);
+                GUILayout.Label(_actionFeedback, _subHeaderStyle);
+            }
+
+            GUILayout.EndArea();
+        }
+
+        private static string LabeledField(string label, string value)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(170));
+            var next = GUILayout.TextField(value ?? "");
+            GUILayout.EndHorizontal();
+            return next;
+        }
+
+        private void RefreshTapeList()
+        {
+            _tapeFiles = RoomDeviceManager.Instance != null
+                ? RoomDeviceManager.Instance.TapeService.ListTapes()
+                : new List<TapeFileInfo>();
+            _selectedTapeIndex = _tapeFiles.Count > 0 ? 0 : -1;
+        }
+
+        private void RefreshCardLists()
+        {
+            if (RoomDeviceManager.Instance == null) return;
+            _readerDecks = RoomDeviceManager.Instance.CardService.ListReaderDecks();
+            _punchDecks = RoomDeviceManager.Instance.CardService.ListPunchedDecks();
+        }
+
+        private async System.Threading.Tasks.Task SyncHerculesNowAsync()
+        {
+            _actionFeedback = "Discovering devices from Hercules...";
+            var snap = await RoomDeviceManager.Instance.DiscoverAndSyncDevicesAsync();
+            _actionFeedback = snap.IsSimulated
+                ? $"Offline Simulation active ({snap.Devices.Count} devices). {snap.ErrorMessage}"
+                : $"Synced {snap.Devices.Count} devices from {snap.SourceUrl} (Arch: {snap.ArchMode}).";
+        }
+
+        private async System.Threading.Tasks.Task SendMainframeCmdAsync(string cmd)
+        {
+            var res = await RoomDeviceManager.Instance.Client.SendCommandAsync(cmd);
+            _actionFeedback = res.Success ? res.Output : $"Error: {res.ErrorMessage}";
+        }
+
+        private async System.Threading.Tasks.Task RefreshConsoleSyslogAsync()
+        {
+            try
+            {
+                _consoleLog = await RoomDeviceManager.Instance.Client.GetSyslogAsync(100);
+            }
+            catch (Exception ex)
+            {
+                _consoleLog = $"Failed to fetch syslog: {ex.Message}";
+            }
+        }
+
+        private async System.Threading.Tasks.Task SendConsoleCmdAsync(string cmd)
+        {
+            var res = await RoomDeviceManager.Instance.Client.SendCommandAsync(cmd);
+            _actionFeedback = res.Success ? $"Sent: {cmd}" : $"Error: {res.ErrorMessage}";
+            if (res.Success && !string.IsNullOrEmpty(res.Output))
+                _consoleLog += $"\n> {cmd}\n{res.Output}";
+            else
+                await RefreshConsoleSyslogAsync();
+        }
+
+        private async System.Threading.Tasks.Task MountSelectedTapeAsync(TapeDriveUnit tape, TapeFileInfo file)
+        {
+            var res = await RoomDeviceManager.Instance.TapeService.MountTapeAsync(
+                RoomDeviceManager.Instance.Client, tape.CuuAddress, file.FullPath);
+            if (res.Success)
+            {
+                tape.SetMountedTape(file.FullPath);
+                _actionFeedback = $"Mounted {file.FileName} on {tape.CuuAddress}.";
+            }
+            else
+            {
+                _actionFeedback = $"Mount failed: {res.ErrorMessage}";
+            }
+        }
+
+        private async System.Threading.Tasks.Task DismountTapeAsync(TapeDriveUnit tape)
+        {
+            var res = await RoomDeviceManager.Instance.TapeService.DismountTapeAsync(
+                RoomDeviceManager.Instance.Client, tape.CuuAddress);
+            if (res.Success)
+            {
+                tape.SetMountedTape("");
+                _actionFeedback = $"Dismounted tape from {tape.CuuAddress}.";
+            }
+            else
+            {
+                _actionFeedback = $"Dismount failed: {res.ErrorMessage}";
+            }
+        }
+
+        private async System.Threading.Tasks.Task SubmitCardDeckAsync(HerculesDeviceInfo reader, CardDeckFileInfo deck)
+        {
+            var res = await RoomDeviceManager.Instance.CardService.SubmitDeckAsync(
+                RoomDeviceManager.Instance.Client, reader, deck.FullPath, _cardForceEbcdic);
+            _actionFeedback = res.Success
+                ? $"Submitted {deck.FileName} to reader {reader.CuuAddress}: {res.Output}"
+                : $"Submit failed: {res.ErrorMessage}";
+        }
+    }
+}

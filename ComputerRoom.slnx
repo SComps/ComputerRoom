@@ -1,0 +1,10 @@
+﻿<Solution>
+  <Project Path="ComputerRoom.Tests.EditMode.csproj" />
+  <Project Path="ComputerRoom.Devices.csproj" />
+  <Project Path="ComputerRoom.Core.csproj" />
+  <Project Path="ComputerRoom.Player.csproj" />
+  <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="ComputerRoom.Editor.csproj" />
+  <Project Path="Assembly-CSharp-Editor.csproj" />
+  <Project Path="ComputerRoom.UI.csproj" />
+</Solution>

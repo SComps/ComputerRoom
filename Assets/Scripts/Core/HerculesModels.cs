@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+
+namespace ComputerRoom.Core
+{
+    public enum HerculesDeviceCategory
+    {
+        Console,
+        CardReader,
+        CardPunch,
+        TapeDrive,
+        Terminal3270,
+        Printer,
+        Dasd,
+        Other
+    }
+
+    [Serializable]
+    public class HerculesDeviceInfo
+    {
+        public string Subchannel = "0";
+        public string CuuAddress = "";
+        public string DeviceType = "";
+        public HerculesDeviceCategory Category = HerculesDeviceCategory.Other;
+        public string AttachedResource = "*";
+        public string StatusNote = "";
+        public string RawLine = "";
+        public bool IsOpen;
+        public bool IsSockDev;
+        public int SockDevPort;
+        public string CardEncodingMode = "ascii";
+        public int IoCount;
+
+        public bool HasMediaMounted =>
+            !string.IsNullOrWhiteSpace(AttachedResource) &&
+            AttachedResource != "*" &&
+            !IsSockDev;
+
+        public string DisplayLabel => $"{CuuAddress} ({DeviceType})";
+    }
+
+    [Serializable]
+    public class HerculesSystemSnapshot
+    {
+        public bool Connected;
+        public bool IsSimulated;
+        public string SourceUrl = "";
+        public string ArchMode = "S/370";
+        public string VersionText = "";
+        public string ErrorMessage = "";
+        public string TimestampUtc = "";
+        public List<HerculesDeviceInfo> Devices = new List<HerculesDeviceInfo>();
+
+        public List<HerculesDeviceInfo> GetByCategory(HerculesDeviceCategory category)
+        {
+            var result = new List<HerculesDeviceInfo>();
+            foreach (var d in Devices)
+            {
+                if (d.Category == category)
+                    result.Add(d);
+            }
+            return result;
+        }
+    }
+
+    [Serializable]
+    public class HerculesCommandResult
+    {
+        public bool Success;
+        public string Command = "";
+        public string Output = "";
+        public string ErrorMessage = "";
+    }
+}
