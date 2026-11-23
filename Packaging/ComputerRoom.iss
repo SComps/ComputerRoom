@@ -63,8 +63,8 @@ Name: "{app}\mvs-tk5\dasd"; Components: tk5; Permissions: users-modify
 Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
 
 [Files]
-; Core Unity Windows x64 build (excluding mvs-tk5 so it can be an optional component)
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,ComputerRoom_BurstDebugInformation_DoNotShip\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Core Unity Windows x64 build (excluding mvs-tk5 so it can be an optional component, and Unity's DoNotShip debug folders)
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Bundled MVS 3.8j TK5 distribution
 Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Flags: ignoreversion recursesubdirs createallsubdirs

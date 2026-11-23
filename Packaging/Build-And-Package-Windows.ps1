@@ -19,6 +19,7 @@
 [CmdletBinding()]
 param(
     [string]$Version = "1.0.0",
+    [string]$BuildDir = "",
     [switch]$SkipUnityBuild,
     [switch]$SkipPortableZip,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
@@ -27,7 +28,15 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
-$BuildDir    = Join-Path $ProjectRoot "Builds\Windows"
+if ([string]::IsNullOrWhiteSpace($BuildDir)) {
+    $buildsWin = Join-Path $ProjectRoot "Builds\Windows"
+    $legacyBuild = Join-Path $ProjectRoot "Build"
+    if ($SkipUnityBuild -and -not (Test-Path (Join-Path $buildsWin "ComputerRoom.exe")) -and (Test-Path (Join-Path $legacyBuild "ComputerRoom.exe"))) {
+        $BuildDir = $legacyBuild
+    } else {
+        $BuildDir = $buildsWin
+    }
+}
 $ReleaseDir  = Join-Path $ProjectRoot "Releases"
 $Tk5Src      = Join-Path $ProjectRoot "mvs-tk5"
 $Tk5Dst      = Join-Path $BuildDir "mvs-tk5"
@@ -87,7 +96,10 @@ if (-not $SkipPortableZip) {
     $zipPath = Join-Path $ReleaseDir "ComputerRoom-Windows-Portable-$Version.zip"
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Write-Host "[3/4] Creating portable ZIP -> $zipPath ..." -ForegroundColor Yellow
-    Compress-Archive -Path (Join-Path $BuildDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+    $zipItems = Get-ChildItem -Path $BuildDir | Where-Object {
+        $_.Name -notlike "*_ButDontShipItWithYourGame" -and $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
+    } | Select-Object -ExpandProperty FullName
+    Compress-Archive -Path $zipItems -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host "      Portable ZIP created." -ForegroundColor Green
 } else {
     Write-Host "[3/4] Skipping portable ZIP (-SkipPortableZip)." -ForegroundColor DarkGray
