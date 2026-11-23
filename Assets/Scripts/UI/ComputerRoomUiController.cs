@@ -98,8 +98,8 @@ namespace ComputerRoom.UI
                 {
                     _showFirstRunWizard = true;
                     _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(cfg));
-                    if (!string.IsNullOrEmpty(_detectedTk5Dir) && string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory))
-                        _editConfig.BundledHerculesDirectory = _detectedTk5Dir;
+                    if (!string.IsNullOrEmpty(_detectedTk5Dir))
+                        BundledTk5Launcher.ApplyTk5ConfigDefaults(_editConfig, _detectedTk5Dir);
                     ComputerRoomUiState.SetPanelOpen(true);
                 }
             }
@@ -1065,7 +1065,14 @@ namespace ComputerRoom.UI
             }
             GUI.backgroundColor = Color.white;
 
-            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(235), GUILayout.Height(36)))
+            if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(185), GUILayout.Height(36)))
+            {
+                _editConfig = RoomConfig.CreateFactoryDefaults(firstRunCompleted: false);
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                _actionFeedback = "Reset fields to factory mvs-tk5 defaults.";
+            }
+
+            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(215), GUILayout.Height(36)))
             {
                 _editConfig.FirstRunCompleted = true;
                 _editConfig.UseOfflineSimulation = true;
@@ -1136,11 +1143,17 @@ namespace ComputerRoom.UI
                 RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
                 _ = SyncHerculesNowAsync();
             }
+            if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(180), GUILayout.Height(34)))
+            {
+                _editConfig = RoomConfig.CreateFactoryDefaults(firstRunCompleted: true);
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                _actionFeedback = "Reset to factory mvs-tk5 defaults. Click 'Save & Discover Devices from Hercules' to apply.";
+            }
             GUI.enabled = true;
-            if (GUILayout.Button("Cancel", GUILayout.Width(95), GUILayout.Height(34)))
+            if (GUILayout.Button("Cancel", GUILayout.Width(80), GUILayout.Height(34)))
                 CloseAllPanels();
             GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
-            if (GUILayout.Button("Exit Computer Room", GUILayout.Width(165), GUILayout.Height(34)))
+            if (GUILayout.Button("Exit Computer Room", GUILayout.Width(150), GUILayout.Height(34)))
                 ExitSimulationOnly();
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();

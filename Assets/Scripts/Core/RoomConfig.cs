@@ -8,7 +8,7 @@ namespace ComputerRoom.Core
     public class RoomConfig
     {
         public bool FirstRunCompleted = false;
-        public string HerculesBaseUrl = "http://10.10.10.101:8038";
+        public string HerculesBaseUrl = "http://127.0.0.1:8038";
         public string BasicAuthUsername = "";
         public string BasicAuthPassword = "";
         public bool UseOfflineSimulation = false;
@@ -20,15 +20,46 @@ namespace ComputerRoom.Core
         public string CardReaderDirectory = "";
         public string CardPunchDirectory = "";
         public string PrinterOutputDirectory = "";
-        public string FlashbackPrinterUrl = "https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1";
+        public string FlashbackPrinterUrl = "";
         public bool AutoConnectJ3270OnStart = true;
         public string ExternalTerminalPath = "";
         public string ExternalTerminalArgs = "{host}:{port}";
         public int Tn3270Port = 3270;
         public int HttpTimeoutSeconds = 5;
 
+        public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
+        {
+            var cfg = new RoomConfig
+            {
+                FirstRunCompleted = firstRunCompleted
+            };
+            string tk5Dir = BundledTk5Launcher.DetectBundledTk5Directory();
+            if (!string.IsNullOrEmpty(tk5Dir))
+                BundledTk5Launcher.ApplyTk5ConfigDefaults(cfg, tk5Dir);
+            cfg.EnsurePlatformDefaults();
+            return cfg;
+        }
+
         public void EnsurePlatformDefaults()
         {
+            string tk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(BundledHerculesDirectory);
+            if (!string.IsNullOrEmpty(tk5Dir))
+            {
+                if (string.IsNullOrWhiteSpace(BundledHerculesDirectory))
+                    BundledHerculesDirectory = tk5Dir;
+                if (string.IsNullOrWhiteSpace(TapeDirectory))
+                    TapeDirectory = Path.Combine(tk5Dir, "tape");
+                if (string.IsNullOrWhiteSpace(CardReaderDirectory))
+                {
+                    string jclDir = Path.Combine(tk5Dir, "jcl");
+                    CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : Path.Combine(tk5Dir, "rdr");
+                }
+                if (string.IsNullOrWhiteSpace(CardPunchDirectory))
+                    CardPunchDirectory = Path.Combine(tk5Dir, "pch");
+                if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
+                    PrinterOutputDirectory = Path.Combine(tk5Dir, "prt");
+            }
+
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             const string defaultBase = @"E:\ComputerRoom\ExternalData";
 #else
@@ -63,7 +94,7 @@ namespace ComputerRoom.Core
         {
             if (Uri.TryCreate(HerculesBaseUrl, UriKind.Absolute, out var uri))
                 return uri.Host;
-            return "10.10.10.101";
+            return "127.0.0.1";
         }
 
         public int GetHerculesPort()
@@ -101,9 +132,7 @@ namespace ComputerRoom.Core
                 Debug.LogWarning($"[RoomConfigService] Failed to load config: {ex.Message}. Using defaults.");
             }
 
-            var defaults = new RoomConfig();
-            defaults.EnsurePlatformDefaults();
-            return defaults;
+            return RoomConfig.CreateFactoryDefaults(firstRunCompleted: false);
         }
 
         public static void Save(RoomConfig config)

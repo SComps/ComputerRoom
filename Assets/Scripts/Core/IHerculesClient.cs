@@ -36,7 +36,7 @@ namespace ComputerRoom.Core
 
         public HttpHerculesClient(string baseUrl, string username = "", string password = "", int timeoutSeconds = 5)
         {
-            EndpointUrl = string.IsNullOrWhiteSpace(baseUrl) ? "http://10.10.10.101:8038" : baseUrl.TrimEnd('/');
+            EndpointUrl = string.IsNullOrWhiteSpace(baseUrl) ? "http://127.0.0.1:8038" : baseUrl.TrimEnd('/');
             if (Uri.TryCreate(EndpointUrl, UriKind.Absolute, out var uri))
             {
                 _host = uri.Host;
@@ -44,7 +44,7 @@ namespace ComputerRoom.Core
             }
             else
             {
-                _host = "10.10.10.101";
+                _host = "127.0.0.1";
                 _port = 8038;
             }
 
