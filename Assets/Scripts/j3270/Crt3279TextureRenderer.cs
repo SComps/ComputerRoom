@@ -179,14 +179,30 @@ namespace j3270
                     bool suppressGlyph = blink && !cursorVisible;
                     if (!suppressGlyph && cell.EbcdicChar != 0x00)
                     {
-                        char ch = (cs == DS3270Constants.CS_APL_GE)
-                            ? EbcdicConverter.MapAplGraphicEscape(cell.EbcdicChar)
-                            : EbcdicConverter.EbcdicByteToUnicode(cell.EbcdicChar);
-
-                        if (ch > ' ')
+                        bool drawnAsPs = false;
+                        if (cs >= 0x40 && cs != DS3270Constants.CS_APL_GE && session.ProgramSymbols != null)
                         {
-                            if (!TryDrawBoxDrawingChar(ch, x, y, drawFg))
-                                DrawGlyph(ch, x, y, drawFg, bold);
+                            var slot = session.ProgramSymbols.GetSymbol(cs, cell.EbcdicChar);
+                            if (slot != null && slot.IsLoaded)
+                            {
+                                uint fgArgb = PackArgb(drawFg);
+                                uint bgArgb = (paintBg || isCursor) ? PackArgb(isCursor ? fg : drawBg) : 0x00000000u;
+                                DrawProgramSymbolSlot(slot, x, y, fgArgb, bgArgb);
+                                drawnAsPs = true;
+                            }
+                        }
+
+                        if (!drawnAsPs)
+                        {
+                            char ch = (cs == DS3270Constants.CS_APL_GE)
+                                ? EbcdicConverter.MapAplGraphicEscape(cell.EbcdicChar)
+                                : EbcdicConverter.EbcdicByteToUnicode(cell.EbcdicChar);
+
+                            if (ch > ' ')
+                            {
+                                if (!TryDrawBoxDrawingChar(ch, x, y, drawFg))
+                                    DrawGlyph(ch, x, y, drawFg, bold);
+                            }
                         }
                     }
 
@@ -441,6 +457,39 @@ namespace j3270
                 {
                     if ((bits & (1 << cy)) == 0) continue;
                     FillRect(ox + cx * 3, oy + cy * 3, bold ? 3 : 2, 3, color);
+                }
+            }
+        }
+
+        private static uint PackArgb(Color32 c) =>
+            ((uint)c.a << 24) | ((uint)c.r << 16) | ((uint)c.g << 8) | c.b;
+
+        private void DrawProgramSymbolSlot(ProgramSymbolSet.SymbolSlot slot, int x, int yTop, uint fgArgb, uint bgArgb)
+        {
+            uint[] argb = slot.GetScaledArgbPixels(CellW, CellH, fgArgb, bgArgb);
+            if (argb == null || argb.Length < CellW * CellH)
+                return;
+
+            for (int sy = 0; sy < CellH; sy++)
+            {
+                int py = _texH - 1 - (yTop + sy);
+                if (py < 0 || py >= _texH) continue;
+                int dstRow = py * _texW;
+                int srcRow = sy * CellW;
+                for (int sx = 0; sx < CellW; sx++)
+                {
+                    uint p = argb[srcRow + sx];
+                    byte a = (byte)((p >> 24) & 0xFF);
+                    if (a == 0) continue;
+                    int px = x + sx;
+                    if (px >= 0 && px < _texW)
+                    {
+                        _pixels[dstRow + px] = new Color32(
+                            (byte)((p >> 16) & 0xFF),
+                            (byte)((p >> 8) & 0xFF),
+                            (byte)(p & 0xFF),
+                            255);
+                    }
                 }
             }
         }

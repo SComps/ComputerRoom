@@ -160,13 +160,69 @@ namespace j3270
         public const byte COLOR_MUSTARD = 0xFF;
 
         // ========== Structured Fields ==========
+        public const byte SFID_QREPLY = 0x81;
         public const byte SF_READ_PARTITION = 0x01;
         public const byte SF_RP_QUERY = 0x02;
         public const byte SF_RP_QCodeList = 0x03;
+        public const byte SF_RP_QLIST = 0x03;
+        public const byte SF_RPQ_LIST = 0x00;
+        public const byte SF_RPQ_EQUIV = 0x40;
+        public const byte SF_RPQ_ALL = 0x80;
+
+        public const byte SF_ERASE_RESET = 0x03;
+        public const byte SF_ER_DEFAULT = 0x00;
+        public const byte SF_ER_ALT = 0x80;
+
+        public const byte SF_LOADPS_DIRECT = 0x06;
+
+        public const byte SF_SET_REPLY_MODE = 0x09;
+        public const byte SF_SRM_FIELD = 0x00;
+        public const byte SF_SRM_XFIELD = 0x01;
+        public const byte SF_SRM_CHAR = 0x02;
+
+        public const byte SF_CREATE_PART = 0x0C;
+        public const byte SF_DESTROY_PART = 0x0D;
+        public const byte SF_ACTIVATE_PART = 0x0E;
+        public const byte SF_SET_WINDOW = 0x0F;
+        public const byte SF_LOADPS_SUB = 0x06;
+        public const byte SF_LOADLT_SUB = 0x07;
+        public const byte SF_OBJDATA_SUB = 0x0F;
+        public const byte SF_OBJPICT_SUB = 0x10;
+        public const byte SF_OBJCNTL_SUB = 0x11;
+
+        public const byte SF_3270_GRAPHICS = 0x20;
+        public const byte SF_DOCUMENT_DATA = 0x24;
+        public const byte SF_OUTBOUND_DS = 0x40;
+        public const byte SF_OBJDATA = 0x85;
+        public const byte SF_TRANSFER_DATA = 0xD0;
+
+        // ========== Query Reply Codes ==========
+        public const byte QR_SUMMARY = 0x80;
+        public const byte QR_USABLE_AREA = 0x81;
+        public const byte QR_ALPHA_PART = 0x84;
+        public const byte QR_CHARSETS = 0x85;
+        public const byte QR_COLOR = 0x86;
+        public const byte QR_HIGHLIGHTING = 0x87;
+        public const byte QR_REPLY_MODES = 0x88;
+        public const byte QR_OUTLINING = 0x8C;
+        public const byte QR_DBCS_ASIA = 0x91;
+        public const byte QR_DDM = 0x95;
+        public const byte QR_AUXDA = 0x99;
+        public const byte QR_IMP_PART = 0xA6;
+        public const byte QR_TRANSPARENCY = 0xA8;
+        public const byte QR_SEGMENT = 0xB0;
+        public const byte QR_PROCEDURE = 0xB1;
+        public const byte QR_LINETYPE = 0xB2;
+        public const byte QR_PORT = 0xB3;
+        public const byte QR_GRCOLOR = 0xB4;
+        public const byte QR_GRSYMBOLSET = 0xB6;
+        public const byte QR_NULL = 0xFF;
 
         // ========== Attention Identifiers (AIDs) ==========
         public const byte AID_NO = 0x60;
+        public const byte AID_QREPLY_RM = 0x61;
         public const byte AID_QREPLY = 0x88;
+        public const byte AID_SF = 0x88;
         public const byte AID_ENTER = 0x7D;
         public const byte AID_PF1 = 0xF1;
         public const byte AID_PF2 = 0xF2;
@@ -230,6 +286,19 @@ namespace j3270
         {
             b1 = CodeTable[(addr >> 6) & 0x3F];
             b2 = CodeTable[addr & 0x3F];
+        }
+
+        public static void EncodeBufferAddress(int addr, int bufferSize, out byte b1, out byte b2)
+        {
+            if (bufferSize > 0x1000)
+            {
+                b1 = (byte)((addr >> 8) & 0x3F);
+                b2 = (byte)(addr & 0xFF);
+            }
+            else
+            {
+                EncodeBufferAddress12(addr, out b1, out b2);
+            }
         }
     }
 }

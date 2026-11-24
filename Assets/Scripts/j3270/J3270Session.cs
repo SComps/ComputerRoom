@@ -18,6 +18,8 @@ namespace j3270
     public sealed class J3270Session : IDisposable
     {
         public ScreenBuffer3270 Screen { get; }
+        public ProgramSymbolManager ProgramSymbols { get; }
+        public string TerminalTypeName { get; private set; } = "IBM-3279-2-E";
         public bool IsConnected { get; private set; }
         public bool IsTn3270E { get; private set; }
         public bool HasReceivedFirst3270Record { get; private set; }
@@ -40,7 +42,38 @@ namespace j3270
         public J3270Session(int rows = 24, int cols = 80)
         {
             Screen = new ScreenBuffer3270(rows, cols);
-            _processor = new DataStreamProcessor3270(Screen, Send3270Record);
+            ProgramSymbols = new ProgramSymbolManager(QueryReplyBuilder3270.CharWidth, QueryReplyBuilder3270.CharHeight);
+            _processor = new DataStreamProcessor3270(Screen, Send3270Record, ProgramSymbols);
+            SetTerminalModel(rows, cols);
+        }
+
+        public void SetTerminalModel(int altRows, int altCols, string modelOverride = null)
+        {
+            Screen.SetAlternateDimensions(altRows, altCols);
+            if (!string.IsNullOrWhiteSpace(modelOverride))
+            {
+                TerminalTypeName = modelOverride.Trim();
+            }
+            else if (altRows == 32 && altCols == 80)
+            {
+                TerminalTypeName = "IBM-3279-3-E";
+            }
+            else if (altRows == 43 && altCols == 80)
+            {
+                TerminalTypeName = "IBM-3279-4-E";
+            }
+            else if (altRows == 27 && altCols == 132)
+            {
+                TerminalTypeName = "IBM-3279-5-E";
+            }
+            else if (altRows != 24 || altCols != 80)
+            {
+                TerminalTypeName = "IBM-DYNAMIC";
+            }
+            else
+            {
+                TerminalTypeName = "IBM-3279-2-E";
+            }
         }
 
         public async Task<bool> ConnectAsync(string host, int port, string luName = "")
@@ -69,7 +102,8 @@ namespace j3270
                 _state = TelnetState.Data;
                 _recordBuf.Clear();
                 _sbBuf.Clear();
-                Screen.Clear();
+                ProgramSymbols.ClearAll();
+                Screen.SwitchSize(false);
                 StatusMessage = $"Connected to {host}:{port}";
 
                 _ = Task.Run(() => ReceiveLoopAsync(_cts.Token));
@@ -272,8 +306,8 @@ namespace j3270
             if (sb[0] == DS3270Constants.TELOPT_TTYPE && sb[1] == DS3270Constants.TELQUAL_SEND)
             {
                 var termType = string.IsNullOrWhiteSpace(RequestedLuName)
-                    ? "IBM-3279-2-E"
-                    : $"IBM-3279-2-E@{RequestedLuName.Trim()}";
+                    ? TerminalTypeName
+                    : $"{TerminalTypeName}@{RequestedLuName.Trim()}";
 
                 var reply = new List<byte>
                 {
@@ -296,7 +330,7 @@ namespace j3270
                         DS3270Constants.TN3270E_OP_DEVICE_TYPE,
                         DS3270Constants.TN3270E_OP_REQUEST
                     };
-                    reply.AddRange(Encoding.ASCII.GetBytes("IBM-3279-2-E"));
+                    reply.AddRange(Encoding.ASCII.GetBytes(TerminalTypeName));
                     if (!string.IsNullOrWhiteSpace(RequestedLuName))
                     {
                         reply.Add(DS3270Constants.TN3270E_OP_CONNECT);

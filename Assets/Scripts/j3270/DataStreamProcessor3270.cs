@@ -7,18 +7,23 @@ using System.Collections.Generic;
 namespace j3270
 {
     /// <summary>
-    /// Processes outbound IBM 3270 Data Stream commands and orders into ScreenBuffer3270,
-    /// and generates IBM 3279 7-color Query Replies for WSF Read Partition Query.
+    /// Processes outbound IBM 3270 Data Stream commands, orders, and structured fields
+    /// into ScreenBuffer3270 and ProgramSymbolManager, and dispatches 3279/3179G Query Replies.
     /// </summary>
     public class DataStreamProcessor3270
     {
         private readonly ScreenBuffer3270 _screen;
         private readonly Action<byte[]> _sendOutbound;
+        private readonly QueryReplyBuilder3270 _queryReplyBuilder;
 
-        public DataStreamProcessor3270(ScreenBuffer3270 screen, Action<byte[]> sendOutbound)
+        public ProgramSymbolManager ProgramSymbols { get; }
+
+        public DataStreamProcessor3270(ScreenBuffer3270 screen, Action<byte[]> sendOutbound, ProgramSymbolManager programSymbols = null)
         {
             _screen = screen;
             _sendOutbound = sendOutbound;
+            ProgramSymbols = programSymbols ?? new ProgramSymbolManager();
+            _queryReplyBuilder = new QueryReplyBuilder3270(_screen);
         }
 
         public void ProcessRecord(byte[] data, int offset, int length)
@@ -34,9 +39,13 @@ namespace j3270
             {
                 case DS3270Constants.CMD_EW:
                 case DS3270Constants.SNA_CMD_EW:
+                    _screen.SwitchSize(false);
+                    ProcessWrite(data, pos, end);
+                    break;
+
                 case DS3270Constants.CMD_EWA:
                 case DS3270Constants.SNA_CMD_EWA:
-                    _screen.Clear();
+                    _screen.SwitchSize(true);
                     ProcessWrite(data, pos, end);
                     break;
 
@@ -62,12 +71,19 @@ namespace j3270
 
                 case DS3270Constants.CMD_RM:
                 case DS3270Constants.SNA_CMD_RM:
+                    {
+                        byte aid = _screen.LastAid != 0 ? _screen.LastAid : DS3270Constants.AID_NO;
+                        _screen.LastAid = DS3270Constants.AID_NO;
+                        _sendOutbound?.Invoke(_screen.BuildReadModified(aid, false));
+                    }
+                    break;
+
                 case DS3270Constants.CMD_RMA:
                 case DS3270Constants.SNA_CMD_RMA:
                     {
                         byte aid = _screen.LastAid != 0 ? _screen.LastAid : DS3270Constants.AID_NO;
                         _screen.LastAid = DS3270Constants.AID_NO;
-                        _sendOutbound?.Invoke(_screen.BuildReadModified(aid));
+                        _sendOutbound?.Invoke(_screen.BuildReadModified(aid, true));
                     }
                     break;
 
@@ -281,63 +297,120 @@ namespace j3270
             while (pos + 2 <= end)
             {
                 int sfLen = (data[pos] << 8) | data[pos + 1];
+                if (sfLen == 0)
+                    sfLen = end - pos;
                 if (sfLen < 3 || pos + sfLen > end)
                     break;
 
                 byte sfId = data[pos + 2];
-                if (sfId == DS3270Constants.SF_READ_PARTITION && sfLen >= 5)
+                switch (sfId)
                 {
-                    byte op = data[pos + 4];
-                    if (op == DS3270Constants.SF_RP_QUERY || op == DS3270Constants.SF_RP_QCodeList)
-                        _sendOutbound?.Invoke(Build3279QueryReply());
+                    case DS3270Constants.SF_READ_PARTITION:
+                        ProcessSfReadPartition(data, pos, sfLen);
+                        break;
+
+                    case DS3270Constants.SF_ERASE_RESET:
+                        {
+                            bool alt = sfLen >= 4 && data[pos + 3] == DS3270Constants.SF_ER_ALT;
+                            _screen.SwitchSize(alt);
+                        }
+                        break;
+
+                    case DS3270Constants.SF_SET_REPLY_MODE:
+                        if (sfLen >= 5)
+                            _screen.ReplyMode = data[pos + 4];
+                        break;
+
+                    case DS3270Constants.SF_LOADPS_DIRECT:
+                        if (sfLen > 3)
+                        {
+                            ProgramSymbols.LoadPs(data, pos + 3, sfLen - 3);
+                            _screen.Touch();
+                        }
+                        break;
+
+                    case DS3270Constants.SF_SET_WINDOW:
+                        ProcessSfSetWindow(data, pos, sfLen);
+                        break;
+
+                    case DS3270Constants.SF_OUTBOUND_DS:
+                        if (sfLen > 4)
+                            ProcessRecord(data, pos + 4, sfLen - 4);
+                        break;
                 }
+
                 pos += sfLen;
             }
         }
 
-        /// <summary>
-        /// Standard IBM 3279-2-E (24x80, 7-color, extended highlighting) Query Reply.
-        /// </summary>
-        private byte[] Build3279QueryReply()
+        private void ProcessSfReadPartition(byte[] data, int offset, int fieldLen)
         {
-            var r = new List<byte> { DS3270Constants.AID_QREPLY };
+            if (fieldLen < 5)
+                return;
 
-            // Summary Query Reply (0x80)
-            r.AddRange(new byte[] { 0x00, 0x09, 0x81, 0x80, 0x80, 0x81, 0x85, 0x86, 0x87 });
-
-            // Usable Area (0x81) — 80x24
-            r.AddRange(new byte[]
+            byte type = data[offset + 4];
+            switch (type)
             {
-                0x00, 0x17, 0x81, 0x81, 0x01, 0x00,
-                0x00, (byte)_screen.Cols, 0x00, (byte)_screen.Rows,
-                0x01, 0x00, 0x0A, 0x02, 0xE5, 0x00, 0x02, 0x00, 0x6F,
-                0x09, 0x0C, 0x07, 0x80
-            });
+                case DS3270Constants.SF_RP_QUERY:
+                    _sendOutbound?.Invoke(_queryReplyBuilder.BuildAllQueryReplies());
+                    break;
 
-            // Color Query Reply (0x86) — 7 IBM 3279 colors
-            r.AddRange(new byte[]
+                case DS3270Constants.SF_RP_QLIST:
+                    if (fieldLen >= 6)
+                    {
+                        byte listType = data[offset + 5];
+                        if (listType == DS3270Constants.SF_RPQ_ALL)
+                        {
+                            _sendOutbound?.Invoke(_queryReplyBuilder.BuildCompleteQueryReplies());
+                        }
+                        else if (listType == DS3270Constants.SF_RPQ_EQUIV)
+                        {
+                            _sendOutbound?.Invoke(_queryReplyBuilder.BuildAllQueryReplies());
+                        }
+                        else if (listType == DS3270Constants.SF_RPQ_LIST)
+                        {
+                            var req = new byte[fieldLen - 6];
+                            Array.Copy(data, offset + 6, req, 0, req.Length);
+                            _sendOutbound?.Invoke(_queryReplyBuilder.BuildQueryReplies(req));
+                        }
+                        else
+                        {
+                            _sendOutbound?.Invoke(_queryReplyBuilder.BuildAllQueryReplies());
+                        }
+                    }
+                    else
+                    {
+                        _sendOutbound?.Invoke(_queryReplyBuilder.BuildAllQueryReplies());
+                    }
+                    break;
+
+                case DS3270Constants.CMD_RM:
+                case DS3270Constants.SNA_CMD_RM:
+                    _sendOutbound?.Invoke(_screen.BuildReadModified(DS3270Constants.AID_QREPLY_RM, false));
+                    break;
+
+                case DS3270Constants.CMD_RMA:
+                case DS3270Constants.SNA_CMD_RMA:
+                    _sendOutbound?.Invoke(_screen.BuildReadModified(DS3270Constants.AID_QREPLY_RM, true));
+                    break;
+
+                case DS3270Constants.SNA_CMD_RB:
+                    _sendOutbound?.Invoke(_screen.BuildReadBuffer(DS3270Constants.AID_QREPLY_RM));
+                    break;
+            }
+        }
+
+        private void ProcessSfSetWindow(byte[] data, int offset, int fieldLen)
+        {
+            if (fieldLen < 4)
+                return;
+
+            byte subId = data[offset + 3];
+            if (subId == DS3270Constants.SF_LOADPS_SUB && fieldLen > 4)
             {
-                0x00, 0x16, 0x81, 0x86, 0x00, 0x08,
-                0x00, 0xF4, 0xF1, 0xF1, 0xF2, 0xF2, 0xF3, 0xF3,
-                0xF4, 0xF4, 0xF5, 0xF5, 0xF6, 0xF6, 0xF7, 0xF7
-            });
-
-            // Highlighting Query Reply (0x87)
-            r.AddRange(new byte[]
-            {
-                0x00, 0x0F, 0x81, 0x87, 0x05,
-                0x00, 0xF0, 0xF1, 0xF1, 0xF2, 0xF2, 0xF4, 0xF4, 0xF8, 0xF8
-            });
-
-            // Implicit Partition (0xA6)
-            r.AddRange(new byte[]
-            {
-                0x00, 0x11, 0x81, 0xA6, 0x00, 0x00, 0x0B, 0x01, 0x00, 0x00,
-                0x00, (byte)_screen.Cols, 0x00, (byte)_screen.Rows,
-                0x00, (byte)_screen.Cols, 0x00, (byte)_screen.Rows
-            });
-
-            return r.ToArray();
+                ProgramSymbols.LoadPs(data, offset + 4, fieldLen - 4);
+                _screen.Touch();
+            }
         }
     }
 }

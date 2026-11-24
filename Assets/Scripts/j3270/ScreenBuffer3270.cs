@@ -39,6 +39,7 @@ namespace j3270
         public int BufferPos { get; set; }
         public bool KeyboardLocked { get; set; }
         public byte LastAid { get; set; } = DS3270Constants.AID_NO;
+        public byte ReplyMode { get; set; } = DS3270Constants.SF_SRM_FIELD;
         public int Version { get; private set; }
 
         private Cell3270[] _cells;
@@ -82,6 +83,7 @@ namespace j3270
                 }
                 CursorPos = 0;
                 BufferPos = 0;
+                ReplyMode = DS3270Constants.SF_SRM_FIELD;
                 Version++;
             }
         }
@@ -100,6 +102,7 @@ namespace j3270
                 Array.Clear(_cells, 0, _cells.Length);
                 CursorPos = 0;
                 BufferPos = 0;
+                ReplyMode = DS3270Constants.SF_SRM_FIELD;
                 Version++;
             }
         }
@@ -287,22 +290,22 @@ namespace j3270
             return -1;
         }
 
-        public byte[] BuildReadModified(byte aid)
+        public byte[] BuildReadModified(byte aid, bool all = false)
         {
             lock (_sync)
             {
                 var outBytes = new List<byte> { aid };
 
-                // Short-read AIDs (CLEAR, PA1-PA3) send ONLY the AID byte
-                if (aid == DS3270Constants.AID_CLEAR ||
-                    aid == DS3270Constants.AID_PA1 ||
-                    aid == DS3270Constants.AID_PA2 ||
-                    aid == DS3270Constants.AID_PA3)
+                // Short-read AIDs (CLEAR, PA1-PA3) send ONLY the AID byte unless RMA (all=true)
+                if (!all && (aid == DS3270Constants.AID_CLEAR ||
+                             aid == DS3270Constants.AID_PA1 ||
+                             aid == DS3270Constants.AID_PA2 ||
+                             aid == DS3270Constants.AID_PA3))
                 {
                     return outBytes.ToArray();
                 }
 
-                DS3270Constants.EncodeBufferAddress12(CursorPos, out byte c1, out byte c2);
+                DS3270Constants.EncodeBufferAddress(CursorPos, _cells.Length, out byte c1, out byte c2);
                 outBytes.Add(c1);
                 outBytes.Add(c2);
 
@@ -312,12 +315,12 @@ namespace j3270
                     if (!_cells[i].IsFieldStart) continue;
                     hasAnyFields = true;
 
-                    if (!DS3270Constants.FaIsModified(_cells[i].FieldAttribute))
+                    if (!all && !DS3270Constants.FaIsModified(_cells[i].FieldAttribute))
                         continue;
 
                     int start = Wrap(i + 1);
                     outBytes.Add(DS3270Constants.ORDER_SBA);
-                    DS3270Constants.EncodeBufferAddress12(start, out byte f1, out byte f2);
+                    DS3270Constants.EncodeBufferAddress(start, _cells.Length, out byte f1, out byte f2);
                     outBytes.Add(f1);
                     outBytes.Add(f2);
 
@@ -347,33 +350,106 @@ namespace j3270
         }
 
         /// <summary>
-        /// Builds a standard 3270 Read Buffer (CMD_RB / SNA_CMD_RB) inbound stream:
-        /// AID + 2-byte Cursor Address + full screen buffer (0x1D + FA for field starts, EBCDIC byte for data).
+        /// Builds a standard 3270 Read Buffer (CMD_RB / SNA_CMD_RB) inbound stream,
+        /// honoring active ReplyMode (SF_SRM_FIELD, SF_SRM_XFIELD, SF_SRM_CHAR).
         /// </summary>
         public byte[] BuildReadBuffer(byte aid)
         {
             lock (_sync)
             {
-                var outBytes = new List<byte>(_cells.Length + 64) { aid };
-                DS3270Constants.EncodeBufferAddress12(CursorPos, out byte c1, out byte c2);
+                var outBytes = new List<byte>(_cells.Length + 128) { aid };
+                DS3270Constants.EncodeBufferAddress(CursorPos, _cells.Length, out byte c1, out byte c2);
                 outBytes.Add(c1);
                 outBytes.Add(c2);
 
-                for (int i = 0; i < _cells.Length; i++)
+                if (ReplyMode == DS3270Constants.SF_SRM_XFIELD || ReplyMode == DS3270Constants.SF_SRM_CHAR)
                 {
-                    if (_cells[i].IsFieldStart)
+                    byte curFg = 0, curBg = 0, curHl = 0, curCs = 0, curTr = 0;
+                    for (int i = 0; i < _cells.Length; i++)
                     {
-                        outBytes.Add(DS3270Constants.ORDER_SF);
-                        outBytes.Add(_cells[i].FieldAttribute);
+                        var cell = _cells[i];
+                        if (cell.IsFieldStart)
+                        {
+                            int count = 1;
+                            if (cell.ForegroundColor != 0) count++;
+                            if (cell.BackgroundColor != 0) count++;
+                            if (cell.Highlighting != 0) count++;
+                            if (cell.CharSet != 0) count++;
+                            if (cell.Outlining != 0) count++;
+                            if (cell.Transparency != 0) count++;
+
+                            outBytes.Add(DS3270Constants.ORDER_SFE);
+                            outBytes.Add((byte)count);
+                            outBytes.Add(DS3270Constants.XA_3270);
+                            outBytes.Add(cell.FieldAttribute);
+                            if (cell.ForegroundColor != 0) { outBytes.Add(DS3270Constants.XA_FOREGROUND); outBytes.Add(cell.ForegroundColor); }
+                            if (cell.BackgroundColor != 0) { outBytes.Add(DS3270Constants.XA_BACKGROUND); outBytes.Add(cell.BackgroundColor); }
+                            if (cell.Highlighting != 0) { outBytes.Add(DS3270Constants.XA_HIGHLIGHTING); outBytes.Add(UnmapHighlight(cell.Highlighting)); }
+                            if (cell.CharSet != 0) { outBytes.Add(DS3270Constants.XA_CHARSET); outBytes.Add(cell.CharSet); }
+                            if (cell.Outlining != 0) { outBytes.Add(DS3270Constants.XA_OUTLINING); outBytes.Add(cell.Outlining); }
+                            if (cell.Transparency != 0) { outBytes.Add(DS3270Constants.XA_TRANSPARENCY); outBytes.Add(cell.Transparency); }
+                        }
+                        else
+                        {
+                            if (ReplyMode == DS3270Constants.SF_SRM_CHAR)
+                            {
+                                if (cell.ForegroundColor != curFg)
+                                {
+                                    outBytes.Add(DS3270Constants.ORDER_SA); outBytes.Add(DS3270Constants.XA_FOREGROUND); outBytes.Add(cell.ForegroundColor);
+                                    curFg = cell.ForegroundColor;
+                                }
+                                if (cell.BackgroundColor != curBg)
+                                {
+                                    outBytes.Add(DS3270Constants.ORDER_SA); outBytes.Add(DS3270Constants.XA_BACKGROUND); outBytes.Add(cell.BackgroundColor);
+                                    curBg = cell.BackgroundColor;
+                                }
+                                if (cell.Highlighting != curHl)
+                                {
+                                    outBytes.Add(DS3270Constants.ORDER_SA); outBytes.Add(DS3270Constants.XA_HIGHLIGHTING); outBytes.Add(UnmapHighlight(cell.Highlighting));
+                                    curHl = cell.Highlighting;
+                                }
+                                if (cell.CharSet != curCs)
+                                {
+                                    outBytes.Add(DS3270Constants.ORDER_SA); outBytes.Add(DS3270Constants.XA_CHARSET); outBytes.Add(cell.CharSet);
+                                    curCs = cell.CharSet;
+                                }
+                                if (cell.Transparency != curTr)
+                                {
+                                    outBytes.Add(DS3270Constants.ORDER_SA); outBytes.Add(DS3270Constants.XA_TRANSPARENCY); outBytes.Add(cell.Transparency);
+                                    curTr = cell.Transparency;
+                                }
+                            }
+                            outBytes.Add(cell.EbcdicChar);
+                        }
                     }
-                    else
+                }
+                else
+                {
+                    for (int i = 0; i < _cells.Length; i++)
                     {
-                        outBytes.Add(_cells[i].EbcdicChar);
+                        if (_cells[i].IsFieldStart)
+                        {
+                            outBytes.Add(DS3270Constants.ORDER_SF);
+                            outBytes.Add(_cells[i].FieldAttribute);
+                        }
+                        else
+                        {
+                            outBytes.Add(_cells[i].EbcdicChar);
+                        }
                     }
                 }
 
                 return outBytes.ToArray();
             }
+        }
+
+        private static byte UnmapHighlight(byte gr)
+        {
+            if ((gr & DS3270Constants.GR_BLINK) != 0) return DS3270Constants.XAH_BLINK;
+            if ((gr & DS3270Constants.GR_REVERSE) != 0) return DS3270Constants.XAH_REVERSE;
+            if ((gr & DS3270Constants.GR_UNDERLINE) != 0) return DS3270Constants.XAH_UNDERSCORE;
+            if ((gr & DS3270Constants.GR_INTENSIFY) != 0) return DS3270Constants.XAH_INTENSIFY;
+            return DS3270Constants.XAH_NORMAL;
         }
 
         public Cell3270[] SnapshotCells(out int cursorPos, out bool locked)
