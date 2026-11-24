@@ -269,6 +269,255 @@ namespace j3270
             }
         }
 
+        public void ResetKeyboardLock()
+        {
+            lock (_sync)
+            {
+                KeyboardLocked = false;
+                Version++;
+            }
+        }
+
+        public void Home()
+        {
+            lock (_sync)
+            {
+                int first = FindNextUnprotectedUnsafe(_cells.Length - 1);
+                CursorPos = first >= 0 ? first : 0;
+                Version++;
+            }
+        }
+
+        public void BackTab()
+        {
+            lock (_sync)
+            {
+                int p = Wrap(CursorPos - 1);
+                int curFs = FindFieldStartUnsafe(p);
+                int searchFrom = curFs >= 0 ? Wrap(curFs - 1) : p;
+                for (int step = 0; step < _cells.Length; step++)
+                {
+                    int idx = Wrap(searchFrom - step);
+                    if (_cells[idx].IsFieldStart && !DS3270Constants.FaIsProtected(_cells[idx].FieldAttribute))
+                    {
+                        CursorPos = Wrap(idx + 1);
+                        Version++;
+                        return;
+                    }
+                }
+            }
+        }
+
+        public void EraseEof()
+        {
+            lock (_sync)
+            {
+                if (KeyboardLocked || IsProtectedUnsafe(CursorPos))
+                    return;
+                int fs = FindFieldStartUnsafe(CursorPos);
+                if (fs >= 0)
+                    _cells[fs].FieldAttribute = (byte)(_cells[fs].FieldAttribute | DS3270Constants.FA_MODIFY);
+
+                int p = CursorPos;
+                for (int step = 0; step < _cells.Length; step++)
+                {
+                    if (_cells[p].IsFieldStart)
+                        break;
+                    _cells[p].EbcdicChar = 0x00;
+                    p = Wrap(p + 1);
+                }
+                Version++;
+            }
+        }
+
+        public void DeleteChar()
+        {
+            lock (_sync)
+            {
+                if (KeyboardLocked || IsProtectedUnsafe(CursorPos))
+                    return;
+                int fs = FindFieldStartUnsafe(CursorPos);
+                if (fs >= 0)
+                    _cells[fs].FieldAttribute = (byte)(_cells[fs].FieldAttribute | DS3270Constants.FA_MODIFY);
+
+                int p = CursorPos;
+                for (int step = 0; step < _cells.Length; step++)
+                {
+                    int next = Wrap(p + 1);
+                    if (_cells[next].IsFieldStart || next == fs)
+                    {
+                        _cells[p].EbcdicChar = 0x00;
+                        break;
+                    }
+                    _cells[p].EbcdicChar = _cells[next].EbcdicChar;
+                    p = next;
+                }
+                Version++;
+            }
+        }
+
+        public byte GetCellEbcdic(int pos)
+        {
+            lock (_sync)
+            {
+                if (pos < 0 || pos >= _cells.Length) return 0;
+                return _cells[pos].IsFieldStart ? (byte)0 : _cells[pos].EbcdicChar;
+            }
+        }
+
+        public byte GetCellFieldAttr(int pos)
+        {
+            lock (_sync)
+            {
+                if (pos < 0 || pos >= _cells.Length) return 0;
+                return _cells[pos].IsFieldStart ? _cells[pos].FieldAttribute : (byte)0;
+            }
+        }
+
+        public void SetCellEbcdicRaw(int pos, byte ebcdic)
+        {
+            lock (_sync)
+            {
+                if (pos < 0 || pos >= _cells.Length) return;
+                _cells[pos].IsFieldStart = false;
+                _cells[pos].FieldAttribute = 0;
+                _cells[pos].EbcdicChar = ebcdic;
+                Version++;
+            }
+        }
+
+        public void SetCellFieldAttrRaw(int pos, byte fa)
+        {
+            lock (_sync)
+            {
+                if (pos < 0 || pos >= _cells.Length) return;
+                _cells[pos].IsFieldStart = true;
+                _cells[pos].FieldAttribute = fa;
+                _cells[pos].EbcdicChar = 0x00;
+                Version++;
+            }
+        }
+
+        /// <summary>
+        /// Prepares the active unprotected input field for an IND$FILE command (ported from kybdPrime in InputProcessor).
+        /// Returns available field capacity, -1 if keyboard locked, or -3 if no unprotected field exists.
+        /// </summary>
+        public int PrimeInputFieldForCommand()
+        {
+            lock (_sync)
+            {
+                if (KeyboardLocked)
+                    return -1;
+
+                bool formatted = false;
+                for (int i = 0; i < _cells.Length; i++)
+                {
+                    if (_cells[i].IsFieldStart) { formatted = true; break; }
+                }
+
+                if (!formatted)
+                {
+                    CursorPos = 0;
+                    for (int i = 0; i < _cells.Length; i++)
+                        _cells[i].EbcdicChar = 0x00;
+                    Version++;
+                    return _cells.Length;
+                }
+
+                if (IsProtectedUnsafe(CursorPos))
+                {
+                    int next = FindNextUnprotectedUnsafe(CursorPos);
+                    if (next < 0)
+                        return -3;
+                    CursorPos = next;
+                }
+
+                int fs = FindFieldStartUnsafe(CursorPos);
+                if (fs < 0 || DS3270Constants.FaIsProtected(_cells[fs].FieldAttribute))
+                    return -3;
+
+                int start = Wrap(fs + 1);
+                CursorPos = start;
+                _cells[fs].FieldAttribute = (byte)(_cells[fs].FieldAttribute | DS3270Constants.FA_MODIFY);
+
+                int capacity = 0;
+                int p = start;
+                while (!_cells[p].IsFieldStart && capacity < _cells.Length)
+                {
+                    _cells[p].EbcdicChar = 0x00;
+                    capacity++;
+                    p = Wrap(p + 1);
+                    if (p == start) break;
+                }
+                Version++;
+                return capacity;
+            }
+        }
+
+        public string ExtractScreenText()
+        {
+            lock (_sync)
+            {
+                var sb = new System.Text.StringBuilder((Cols + 2) * Rows);
+                byte activeFa = 0;
+                for (int i = _cells.Length - 1; i >= 0; i--)
+                {
+                    if (_cells[i].IsFieldStart) { activeFa = _cells[i].FieldAttribute; break; }
+                }
+
+                for (int r = 0; r < Rows; r++)
+                {
+                    var line = new System.Text.StringBuilder(Cols);
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        var cell = _cells[r * Cols + c];
+                        if (cell.IsFieldStart)
+                        {
+                            activeFa = cell.FieldAttribute;
+                            line.Append(' ');
+                        }
+                        else if (DS3270Constants.FaIsZero(activeFa) || cell.EbcdicChar == 0x00)
+                        {
+                            line.Append(' ');
+                        }
+                        else
+                        {
+                            char ch = cell.CharSet == DS3270Constants.CS_APL_GE
+                                ? EbcdicConverter.MapAplGraphicEscape(cell.EbcdicChar)
+                                : EbcdicConverter.EbcdicByteToUnicode(cell.EbcdicChar);
+                            line.Append(ch >= ' ' ? ch : ' ');
+                        }
+                    }
+                    sb.AppendLine(line.ToString().TrimEnd());
+                }
+                return sb.ToString().TrimEnd();
+            }
+        }
+
+        public int PasteText(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return 0;
+
+            int typed = 0;
+            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            for (int l = 0; l < lines.Length; l++)
+            {
+                string line = lines[l];
+                for (int i = 0; i < line.Length; i++)
+                {
+                    char ch = line[i];
+                    if (ch == '\t')
+                        TabNext();
+                    else if (ch >= 0x20 && ch <= 0x7E && TypeAsciiChar(ch))
+                        typed++;
+                }
+                if (l + 1 < lines.Length)
+                    TabNext();
+            }
+            return typed;
+        }
+
         public int FindNextUnprotectedUnsafe(int fromPos)
         {
             int p = Wrap(fromPos);

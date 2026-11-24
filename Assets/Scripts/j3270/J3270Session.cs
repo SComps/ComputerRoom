@@ -21,6 +21,7 @@ namespace j3270
         public ProgramSymbolManager ProgramSymbols { get; }
         public GraphicsPlane GraphicsPlane { get; }
         public GocaDecoder GocaDecoder { get; }
+        public FileTransferCoordinator FileTransfer { get; }
         public string TerminalTypeName { get; private set; } = "IBM-3279-2-E";
         public bool IsConnected { get; private set; }
         public bool IsTn3270E { get; private set; }
@@ -51,6 +52,8 @@ namespace j3270
             };
             GocaDecoder = new GocaDecoder(GraphicsPlane, ProgramSymbols);
             _processor = new DataStreamProcessor3270(Screen, Send3270Record, ProgramSymbols, GraphicsPlane, GocaDecoder);
+            FileTransfer = new FileTransferCoordinator(this);
+            _processor.FileTransfer = FileTransfer;
             SetTerminalModel(rows, cols);
         }
 
@@ -130,6 +133,7 @@ namespace j3270
         {
             IsConnected = false;
             IsTn3270E = false;
+            FileTransfer?.Dispose();
             try { _cts?.Cancel(); } catch { }
             try { _stream?.Close(); } catch { }
             try { _tcp?.Close(); } catch { }
@@ -214,6 +218,18 @@ namespace j3270
             if (paNumber == 1) SendAid(DS3270Constants.AID_PA1);
             else if (paNumber == 2) SendAid(DS3270Constants.AID_PA2);
             else if (paNumber == 3) SendAid(DS3270Constants.AID_PA3);
+        }
+
+        public void SendSysReq() => SendAid(DS3270Constants.AID_SYSREQ);
+
+        public void SendAttn()
+        {
+            if (!IsConnected) return;
+            // Telnet Interrupt Process (IAC IP = 255, 244) or PA1 fallback for TSO attention
+            if (IsTn3270E)
+                SendRaw(new byte[] { DS3270Constants.IAC, 244 });
+            else
+                SendAid(DS3270Constants.AID_PA1);
         }
 
         private async Task ReceiveLoopAsync(CancellationToken ct)
@@ -478,12 +494,18 @@ namespace j3270
         private void SendTelnetCmd(byte cmd, byte opt) =>
             SendRaw(new byte[] { DS3270Constants.IAC, cmd, opt });
 
+        internal void Send3270RecordInternal(byte[] payload) => Send3270Record(payload);
+
         private void Send3270Record(byte[] payload)
         {
             if (payload == null || !IsConnected)
                 return;
 
-            var framed = new List<byte>(payload.Length + 16);
+            int len = payload.Length;
+            if (len >= 2 && payload[len - 2] == DS3270Constants.IAC && payload[len - 1] == DS3270Constants.EOR)
+                len -= 2;
+
+            var framed = new List<byte>(len + 16);
             if (IsTn3270E)
             {
                 framed.Add(DS3270Constants.TN3270E_DT_3270_DATA);
@@ -493,8 +515,9 @@ namespace j3270
                 framed.Add(0x00);
             }
 
-            foreach (byte b in payload)
+            for (int i = 0; i < len; i++)
             {
+                byte b = payload[i];
                 framed.Add(b);
                 if (b == DS3270Constants.IAC)
                     framed.Add(DS3270Constants.IAC);

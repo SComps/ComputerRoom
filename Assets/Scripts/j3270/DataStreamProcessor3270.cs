@@ -21,6 +21,7 @@ namespace j3270
         public ProgramSymbolManager ProgramSymbols { get; }
         public GraphicsPlane GraphicsPlane { get; }
         public GocaDecoder GocaDecoder { get; }
+        public FileTransferCoordinator FileTransfer { get; set; }
 
         public DataStreamProcessor3270(
             ScreenBuffer3270 screen,
@@ -88,6 +89,8 @@ namespace j3270
                 case DS3270Constants.CMD_RM:
                 case DS3270Constants.SNA_CMD_RM:
                     {
+                        if (FileTransfer != null && FileTransfer.TryHandleReadModified())
+                            break;
                         byte aid = _screen.LastAid != 0 ? _screen.LastAid : DS3270Constants.AID_NO;
                         _screen.LastAid = DS3270Constants.AID_NO;
                         _sendOutbound?.Invoke(_screen.BuildReadModified(aid, false));
@@ -97,6 +100,8 @@ namespace j3270
                 case DS3270Constants.CMD_RMA:
                 case DS3270Constants.SNA_CMD_RMA:
                     {
+                        if (FileTransfer != null && FileTransfer.TryHandleReadModified())
+                            break;
                         byte aid = _screen.LastAid != 0 ? _screen.LastAid : DS3270Constants.AID_NO;
                         _screen.LastAid = DS3270Constants.AID_NO;
                         _sendOutbound?.Invoke(_screen.BuildReadModified(aid, true));
@@ -294,6 +299,8 @@ namespace j3270
 
                 _screen.Touch();
             }
+
+            FileTransfer?.OnScreenUpdated();
         }
 
         private static byte MapHighlightValue(byte val)
@@ -381,6 +388,10 @@ namespace j3270
                     case DS3270Constants.SF_OUTBOUND_DS:
                         if (sfLen > 4)
                             ProcessRecord(data, pos + 4, sfLen - 4);
+                        break;
+
+                    case DS3270Constants.SF_TRANSFER_DATA:
+                        FileTransfer?.OnHostStructuredFieldD0(data, pos, sfLen);
                         break;
                 }
 

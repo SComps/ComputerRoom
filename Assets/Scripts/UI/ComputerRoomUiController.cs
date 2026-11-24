@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using ComputerRoom.Core;
 using ComputerRoom.Devices;
 using ComputerRoom.Player;
+using j3270;
 using UnityEngine;
 
 namespace ComputerRoom.UI
@@ -67,6 +69,17 @@ namespace ComputerRoom.UI
         private RoomConfig _editConfig;
         private string _detectedTk5Dir;
         private bool _isStartingTk5;
+
+        // 3279 j3270 user terminal & IND$FILE state
+        private bool _showIndFilePanel;
+        private bool _showPf13To24;
+        private bool _ftIsSend;
+        private int _ftHostSystemIdx; // 0 = TSO, 1 = CMS, 2 = CICS
+        private bool _ftIsBinary;
+        private bool _ftIsAppend;
+        private string _ftHostDataset = "'HERC01.TEST.CNTL(TEST1)'";
+        private string _ftLocalPath = "";
+        private string _ftExtraOptions = "RECFM(F) LRECL(80) BLKSIZE(3120) SPACE(5,5) TRACKS";
 
         // Styles
         private bool _stylesReady;
@@ -886,77 +899,320 @@ namespace ComputerRoom.UI
         private void DrawTerminal3279Body(Terminal3279Unit term)
         {
             var cfg = RoomDeviceManager.Instance?.Config;
+            var session = term.BuiltInSession;
+            bool isUserTerm = !term.IsMvsConsole;
+
+            if (string.IsNullOrEmpty(_ftLocalPath))
+            {
+                string baseDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Transfers"));
+                _ftLocalPath = Path.Combine(baseDir, "host_file.txt");
+            }
 
             GUILayout.BeginHorizontal();
             if (!term.IsBuiltInConnected)
             {
                 GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-                if (GUILayout.Button($"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(280), GUILayout.Height(28)))
+                if (GUILayout.Button($"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(270), GUILayout.Height(26)))
                     _ = ConnectJ3270Async(term);
                 GUI.backgroundColor = Color.white;
             }
             else
             {
                 GUI.backgroundColor = new Color(0.85f, 0.30f, 0.25f);
-                if (GUILayout.Button("Disconnect j3270", GUILayout.Width(145), GUILayout.Height(28)))
+                if (GUILayout.Button("Disconnect", GUILayout.Width(95), GUILayout.Height(26)))
                 {
                     term.DisconnectBuiltInJ3270();
                     _actionFeedback = "Disconnected j3270 session.";
                 }
                 GUI.backgroundColor = Color.white;
 
-                if (GUILayout.Button("Reconnect j3270", GUILayout.Width(140), GUILayout.Height(28)))
+                if (GUILayout.Button("Reconnect", GUILayout.Width(90), GUILayout.Height(26)))
                     _ = ConnectJ3270Async(term);
 
-                if (term.IsMvsConsole && GUILayout.Button("Vary 010 Console", GUILayout.Width(135), GUILayout.Height(28)))
+                if (term.IsMvsConsole && GUILayout.Button("Vary 010 Console", GUILayout.Width(135), GUILayout.Height(26)))
                     _ = VaryConsoleAndSendEnterAsync(term);
             }
 
+            if (isUserTerm && session != null)
+            {
+                GUILayout.Space(6);
+                GUILayout.Label("Model:", GUILayout.Width(44));
+                DrawModelButton(term, "M2 24x80", 24, 80);
+                DrawModelButton(term, "M3 32x80", 32, 80);
+                DrawModelButton(term, "M4 43x80", 43, 80);
+                DrawModelButton(term, "M5 27x132", 27, 132);
+
+                GUILayout.Space(6);
+                bool ftActive = session.FileTransfer != null && session.FileTransfer.IsTransferActive;
+                if (ftActive)
+                    GUI.backgroundColor = new Color(0.20f, 0.78f, 0.42f);
+                else if (_showIndFilePanel)
+                    GUI.backgroundColor = new Color(0.28f, 0.55f, 0.88f);
+
+                if (GUILayout.Button(ftActive ? "IND$FILE (ACTIVE)" : "IND$FILE", GUILayout.Width(ftActive ? 132 : 84), GUILayout.Height(26)))
+                    _showIndFilePanel = !_showIndFilePanel;
+                GUI.backgroundColor = Color.white;
+
+                if (term.IsBuiltInConnected)
+                {
+                    if (GUILayout.Button("Copy", GUILayout.Width(50), GUILayout.Height(26)))
+                    {
+                        GUIUtility.systemCopyBuffer = session.Screen.ExtractScreenText();
+                        _actionFeedback = "Copied 3270 screen text to clipboard.";
+                    }
+                    if (GUILayout.Button("Paste", GUILayout.Width(52), GUILayout.Height(26)))
+                    {
+                        int n = session.Screen.PasteText(GUIUtility.systemCopyBuffer);
+                        _actionFeedback = $"Pasted {n} character(s) into 3270 screen.";
+                    }
+                }
+            }
+
+            GUILayout.FlexibleSpace();
             if (cfg != null && !string.IsNullOrWhiteSpace(cfg.ExternalTerminalPath))
             {
-                if (GUILayout.Button("Open External Terminal", GUILayout.Width(175), GUILayout.Height(28)))
+                if (GUILayout.Button("External Term", GUILayout.Width(110), GUILayout.Height(26)))
                     _actionFeedback = term.LaunchOrFocusTerminal(cfg, false);
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(6);
+            if (isUserTerm && _showIndFilePanel && session != null)
+            {
+                DrawIndFileTransferDrawer(session);
+            }
+
+            GUILayout.Space(4);
 
             if (term.IsBuiltInConnected && term.BuiltInScreenTexture != null)
             {
-                HandleJ3270KeyboardInput(term);
+                string focusedControl = GUI.GetNameOfFocusedControl();
+                bool ftTextFocused = !string.IsNullOrEmpty(focusedControl) && focusedControl.StartsWith("Ft", StringComparison.Ordinal);
+                if (!ftTextFocused)
+                    HandleJ3270KeyboardInput(term);
 
-                // Dynamically fill all available vertical space so the entire 24x80 CRT and AID/PF key bar are never clipped
-                var crtRect = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true), GUILayout.MinHeight(180f));
+                // Dynamically fill all available vertical space so the entire CRT and AID/PF key bar are never clipped
+                var crtRect = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true), GUILayout.MinHeight(160f));
                 GUI.DrawTexture(crtRect, term.BuiltInScreenTexture, ScaleMode.ScaleToFit);
+                HandleCrtPointerClick(crtRect, term);
 
                 GUILayout.Space(4);
-                // 3270 AID Key Bar (Enter, Clear, Tab, PA1-PA2, PF1-PF12)
+                // 3270 AID Key Bar
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Enter", GUILayout.MinWidth(46))) term.BuiltInSession.SendEnter();
-                if (GUILayout.Button("Clear", GUILayout.MinWidth(44))) term.BuiltInSession.SendClear();
-                if (GUILayout.Button("Tab", GUILayout.MinWidth(34))) term.BuiltInSession.Screen.TabNext();
-                if (GUILayout.Button("PA1", GUILayout.MinWidth(34))) term.BuiltInSession.SendPa(1);
-                if (GUILayout.Button("PA2", GUILayout.MinWidth(34))) term.BuiltInSession.SendPa(2);
-                for (int pf = 1; pf <= 12; pf++)
+                if (GUILayout.Button("Enter", GUILayout.MinWidth(44))) session.SendEnter();
+                if (GUILayout.Button("Clear", GUILayout.MinWidth(42))) session.SendClear();
+                if (GUILayout.Button("Reset", GUILayout.MinWidth(42))) session.Screen.ResetKeyboardLock();
+                if (GUILayout.Button("Tab", GUILayout.MinWidth(32))) session.Screen.TabNext();
+                if (isUserTerm && GUILayout.Button("ErEOF", GUILayout.MinWidth(44))) session.Screen.EraseEof();
+                if (GUILayout.Button("PA1", GUILayout.MinWidth(32))) session.SendPa(1);
+                if (GUILayout.Button("PA2", GUILayout.MinWidth(32))) session.SendPa(2);
+                if (isUserTerm)
                 {
+                    if (GUILayout.Button("PA3", GUILayout.MinWidth(32))) session.SendPa(3);
+                    if (GUILayout.Button("Attn", GUILayout.MinWidth(36))) session.SendAttn();
+                    if (GUILayout.Button("SysRq", GUILayout.MinWidth(44))) session.SendSysReq();
+
+                    GUI.backgroundColor = _showPf13To24 ? new Color(0.32f, 0.62f, 0.95f) : Color.white;
+                    if (GUILayout.Button(_showPf13To24 ? "PF1-12" : "PF13-24", GUILayout.MinWidth(58)))
+                        _showPf13To24 = !_showPf13To24;
+                    GUI.backgroundColor = Color.white;
+                }
+
+                int pfBase = (isUserTerm && _showPf13To24) ? 13 : 1;
+                for (int i = 0; i < 12; i++)
+                {
+                    int pf = pfBase + i;
                     if (GUILayout.Button($"PF{pf}", GUILayout.MinWidth(32)))
-                        term.BuiltInSession.SendPf(pf);
+                        session.SendPf(pf);
                 }
                 GUILayout.EndHorizontal();
-                GUILayout.Label("j3270 live session (mirrored onto this 3D 3279 monitor) — Type directly, Tab/Arrows/Backspace, Enter or Right Ctrl, or F1-F12.");
+
+                string ftBanner = (isUserTerm && session.FileTransfer != null && session.FileTransfer.StatusMessage != "Idle")
+                    ? $"  •  IND$FILE: {session.FileTransfer.StatusMessage}"
+                    : "";
+                GUILayout.Label($"IBM 3279 / 3179G (GDDM PSS + GOCA Vector + IND$FILE) — Click screen to place cursor, F1-F12 (Shift=PF13-24), Right Ctrl/Enter.{ftBanner}");
             }
             else
             {
                 GUILayout.TextArea(
-                    "  j3270 — IBM 3279-S2B COLOR DISPLAY STATION\n" +
-                    "  ==========================================\n" +
+                    "  j3270 — IBM 3279 / 3179G COLOR GRAPHICS DISPLAY STATION\n" +
+                    "  =======================================================\n" +
                     $"  Device CUU     : {term.CuuAddress}\n" +
                     $"  Hercules Host  : {term.ResolvedHerculesHost}\n" +
                     $"  Hercules Port  : {term.ResolvedHerculesPort} (discovered via Hercules cnslport / devlist)\n" +
-                    $"  Status         : {(term.BuiltInSession != null ? term.BuiltInSession.StatusMessage : "Connecting...")}\n\n" +
+                    $"  Status         : {(session != null ? session.StatusMessage : "Connecting...")}\n\n" +
                     "  Waiting for j3270 TN3270 connection to Hercules...",
                     _monoStyle, GUILayout.Height(310));
             }
+        }
+
+        private void DrawModelButton(Terminal3279Unit term, string label, int altRows, int altCols)
+        {
+            var s = term.BuiltInSession;
+            bool selected = s != null && s.Screen.AlternateRows == altRows && s.Screen.AlternateCols == altCols;
+            if (selected)
+                GUI.backgroundColor = new Color(0.28f, 0.58f, 0.92f);
+            if (GUILayout.Button(label, GUILayout.Width(68), GUILayout.Height(26)))
+            {
+                s?.SetTerminalModel(altRows, altCols);
+                if (term.IsBuiltInConnected)
+                    _ = ConnectJ3270Async(term);
+            }
+            GUI.backgroundColor = Color.white;
+        }
+
+        private void DrawIndFileTransferDrawer(J3270Session session)
+        {
+            var ft = session.FileTransfer;
+            GUILayout.Space(3);
+            GUILayout.BeginVertical(_hudBadgeStyle);
+
+            // Row 1: Direction, Host OS, Transfer Mode, Exist Action, Start/Cancel
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("IND$FILE:", _subHeaderStyle, GUILayout.Width(68));
+
+            GUI.backgroundColor = !_ftIsSend ? new Color(0.25f, 0.65f, 0.95f) : Color.white;
+            if (GUILayout.Button("Receive (GET)", GUILayout.Width(96))) _ftIsSend = false;
+            GUI.backgroundColor = _ftIsSend ? new Color(0.92f, 0.58f, 0.22f) : Color.white;
+            if (GUILayout.Button("Send (PUT)", GUILayout.Width(86))) _ftIsSend = true;
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.Space(8);
+            string[] hosts = { "TSO", "CMS", "CICS" };
+            for (int i = 0; i < hosts.Length; i++)
+            {
+                GUI.backgroundColor = _ftHostSystemIdx == i ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+                if (GUILayout.Button(hosts[i], GUILayout.Width(44))) _ftHostSystemIdx = i;
+            }
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.Space(8);
+            GUI.backgroundColor = !_ftIsBinary ? new Color(0.25f, 0.72f, 0.45f) : Color.white;
+            if (GUILayout.Button("ASCII+CRLF", GUILayout.Width(84))) _ftIsBinary = false;
+            GUI.backgroundColor = _ftIsBinary ? new Color(0.25f, 0.72f, 0.45f) : Color.white;
+            if (GUILayout.Button("Binary", GUILayout.Width(58))) _ftIsBinary = true;
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.Space(8);
+            _ftIsAppend = GUILayout.Toggle(_ftIsAppend, "Append", GUILayout.Width(66));
+
+            GUILayout.FlexibleSpace();
+            if (ft != null && ft.IsTransferActive)
+            {
+                GUI.backgroundColor = new Color(0.90f, 0.28f, 0.25f);
+                if (GUILayout.Button("Cancel Transfer", GUILayout.Width(120), GUILayout.Height(24)))
+                {
+                    ft.Cancel();
+                    _actionFeedback = "Cancelling IND$FILE transfer...";
+                }
+                GUI.backgroundColor = Color.white;
+            }
+            else
+            {
+                GUI.backgroundColor = new Color(0.22f, 0.78f, 0.38f);
+                if (GUILayout.Button(_ftIsSend ? "Upload to Host" : "Download to PC", GUILayout.Width(126), GUILayout.Height(24)))
+                {
+                    GUI.FocusControl(null);
+                    var ftCfg = new FTConfig
+                    {
+                        HostFilename = _ftHostDataset ?? "",
+                        LocalFilename = _ftLocalPath ?? "",
+                        Direction = _ftIsSend ? FTConfig.TransferDirection.Send : FTConfig.TransferDirection.Receive,
+                        HostType = _ftHostSystemIdx == 1 ? FTConfig.HostSystem.Cms : _ftHostSystemIdx == 2 ? FTConfig.HostSystem.Cics : FTConfig.HostSystem.Tso,
+                        Mode = _ftIsBinary ? FTConfig.TransferMode.Binary : FTConfig.TransferMode.Ascii,
+                        CrHandling = _ftIsBinary ? FTConfig.CrAction.Keep : FTConfig.CrAction.Remove,
+                        Exists = _ftIsAppend ? FTConfig.ExistAction.Append : FTConfig.ExistAction.Replace
+                    };
+                    if (_ftIsSend && !string.IsNullOrWhiteSpace(_ftExtraOptions))
+                        ftCfg.ParseOptions(_ftExtraOptions);
+
+                    string err = ft?.StartTransfer(ftCfg);
+                    _actionFeedback = err ?? $"IND$FILE started ({ft?.StatusMessage})";
+                }
+                GUI.backgroundColor = Color.white;
+            }
+            GUILayout.EndHorizontal();
+
+            // Row 2: Host Dataset & Local File Path
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Host DSN:", GUILayout.Width(68));
+            GUI.SetNextControlName("FtHostField");
+            _ftHostDataset = GUILayout.TextField(_ftHostDataset ?? "", GUILayout.Width(250));
+
+            GUILayout.Space(8);
+            GUILayout.Label("Local File:", GUILayout.Width(64));
+            GUI.SetNextControlName("FtLocalField");
+            _ftLocalPath = GUILayout.TextField(_ftLocalPath ?? "", GUILayout.ExpandWidth(true));
+
+            if (GUILayout.Button("Folder", GUILayout.Width(56)))
+            {
+                try
+                {
+                    string dir = Path.GetDirectoryName(_ftLocalPath);
+                    if (string.IsNullOrEmpty(dir))
+                        dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Transfers"));
+                    Directory.CreateDirectory(dir);
+                    System.Diagnostics.Process.Start("explorer.exe", $"\"{dir}\"");
+                }
+                catch { }
+            }
+            GUILayout.EndHorizontal();
+
+            // Row 3: Upload DCB/SPACE options (only when Send PUT is selected) + live status
+            GUILayout.BeginHorizontal();
+            if (_ftIsSend)
+            {
+                GUILayout.Label("PUT Opts:", GUILayout.Width(68));
+                GUI.SetNextControlName("FtOptsField");
+                _ftExtraOptions = GUILayout.TextField(_ftExtraOptions ?? "", GUILayout.Width(350));
+                GUILayout.Space(8);
+            }
+            GUILayout.Label($"Transfer Status: {(ft != null ? ft.StatusMessage : "Idle")}");
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndVertical();
+        }
+
+        private static void HandleCrtPointerClick(Rect crtRect, Terminal3279Unit term)
+        {
+            var e = Event.current;
+            if (e == null || e.type != EventType.MouseDown || !crtRect.Contains(e.mousePosition))
+                return;
+
+            GUI.FocusControl(null);
+            var tex = term.BuiltInScreenTexture;
+            var session = term.BuiltInSession;
+            if (tex == null || session == null || tex.width <= 0 || tex.height <= 0)
+                return;
+
+            // Compute actual ScaleToFit inner rectangle inside crtRect
+            float texAspect = (float)tex.width / tex.height;
+            float rectAspect = crtRect.width / Mathf.Max(1f, crtRect.height);
+            Rect fitted;
+            if (rectAspect > texAspect)
+            {
+                float w = crtRect.height * texAspect;
+                fitted = new Rect(crtRect.x + (crtRect.width - w) * 0.5f, crtRect.y, w, crtRect.height);
+            }
+            else
+            {
+                float h = crtRect.width / texAspect;
+                fitted = new Rect(crtRect.x, crtRect.y + (crtRect.height - h) * 0.5f, crtRect.width, h);
+            }
+
+            if (!fitted.Contains(e.mousePosition))
+                return;
+
+            int rows = session.Screen.Rows;
+            float activeHeightFraction = (float)rows / (rows + 1); // exclude OIA status row at bottom
+            float relX = (e.mousePosition.x - fitted.x) / Mathf.Max(1f, fitted.width);
+            float relYTotal = (e.mousePosition.y - fitted.y) / Mathf.Max(1f, fitted.height);
+            if (relYTotal >= activeHeightFraction)
+                return;
+
+            float normY = relYTotal / activeHeightFraction;
+            int btn = e.button == 1 ? 2 : 1;
+            session.HandleScreenPointerClick(relX, normY, btn, transmitGraphicPick: true, shift: e.shift, ctrl: e.control);
+            e.Use();
         }
 
         private async System.Threading.Tasks.Task ConnectJ3270Async(Terminal3279Unit term)
@@ -972,6 +1228,8 @@ namespace ComputerRoom.UI
                 return;
 
             var session = term.BuiltInSession;
+            int pfShiftOffset = e.shift ? 12 : 0;
+
             switch (e.keyCode)
             {
                 case KeyCode.Return:
@@ -981,7 +1239,20 @@ namespace ComputerRoom.UI
                     e.Use();
                     return;
                 case KeyCode.Tab:
-                    session.Screen.TabNext();
+                    if (e.shift) session.Screen.BackTab();
+                    else session.Screen.TabNext();
+                    e.Use();
+                    return;
+                case KeyCode.Home:
+                    session.Screen.Home();
+                    e.Use();
+                    return;
+                case KeyCode.End:
+                    session.Screen.EraseEof();
+                    e.Use();
+                    return;
+                case KeyCode.Delete:
+                    session.Screen.DeleteChar();
                     e.Use();
                     return;
                 case KeyCode.Backspace:
@@ -1004,17 +1275,20 @@ namespace ComputerRoom.UI
                     session.Screen.MoveCursor(0, 1);
                     e.Use();
                     return;
-                case KeyCode.F1: session.SendPf(1); e.Use(); return;
-                case KeyCode.F2: session.SendPf(2); e.Use(); return;
-                case KeyCode.F3: session.SendPf(3); e.Use(); return;
-                case KeyCode.F4: session.SendPf(4); e.Use(); return;
-                case KeyCode.F5: session.SendPf(5); e.Use(); return;
-                case KeyCode.F6: session.SendPf(6); e.Use(); return;
-                case KeyCode.F7: session.SendPf(7); e.Use(); return;
-                case KeyCode.F8: session.SendPf(8); e.Use(); return;
-                case KeyCode.F9: session.SendPf(9); e.Use(); return;
-                case KeyCode.F11: session.SendPf(11); e.Use(); return;
-                case KeyCode.F12: session.SendPf(12); e.Use(); return;
+                case KeyCode.F1: session.SendPf(1 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F2: session.SendPf(2 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F3: session.SendPf(3 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F4: session.SendPf(4 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F5: session.SendPf(5 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F6: session.SendPf(6 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F7: session.SendPf(7 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F8: session.SendPf(8 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F9: session.SendPf(9 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F10:
+                    if (e.shift) { session.SendPf(22); e.Use(); return; }
+                    break;
+                case KeyCode.F11: session.SendPf(11 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F12: session.SendPf(12 + pfShiftOffset); e.Use(); return;
             }
 
             if (e.character >= 0x20 && e.character <= 0x7E)

@@ -30,6 +30,7 @@ namespace ComputerRoom.Core
         };
 
         private static readonly byte[] AsciiToEbcdicTable = BuildReverseTable();
+        private static readonly short[] Latin1ToEbcdicTable = BuildFullReverseTable();
 
         private static byte[] BuildReverseTable()
         {
@@ -45,6 +46,19 @@ namespace ComputerRoom.Core
             }
             return table;
         }
+
+        private static short[] BuildFullReverseTable()
+        {
+            var table = new short[256];
+            for (int i = 0; i < 256; i++)
+                table[i] = -1;
+            for (int e = 0; e < 256; e++)
+                table[EbcdicToAsciiTable[e]] = (short)e;
+            return table;
+        }
+
+        public static int UnicodeCharToEbcdic(char ch) =>
+            ch < 256 ? Latin1ToEbcdicTable[ch] : -1;
 
         public static string EbcdicToAscii(byte[] ebcdicBytes)
         {

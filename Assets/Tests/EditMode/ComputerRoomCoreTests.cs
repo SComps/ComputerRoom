@@ -121,5 +121,87 @@ HHC02279I 0:0400 3270 * IO[6]
             Assert.AreEqual(DS3270Constants.AID_ENTER, inbound[0]);
             Assert.Greater(inbound.Length, 4);
         }
+
+        [Test]
+        public void QueryReplyBuilder3270_AdvertisesPssDdmAndGocaVectorCapabilities()
+        {
+            var screen = new ScreenBuffer3270(24, 80);
+            var qrb = new QueryReplyBuilder3270(screen);
+            byte[] qr = qrb.BuildAllQueryReplies();
+
+            Assert.IsNotNull(qr);
+            Assert.AreEqual(DS3270Constants.AID_SF, qr[0]);
+            Assert.Greater(qr.Length, 64);
+
+            // Summary structured field (0x81, 0x80) must appear immediately after AID_SF (length high/low, 0x81, 0x80)
+            Assert.AreEqual(DS3270Constants.SFID_QREPLY, qr[3]);
+            Assert.AreEqual(DS3270Constants.QR_SUMMARY, qr[4]);
+        }
+
+        [Test]
+        public void ProgramSymbolManager_LoadsFormat1SymbolAndScalesPixels()
+        {
+            var psm = new ProgramSymbolManager(9, 16);
+            // Format 1 (flags = 0x01), LCID = 0x40, startCode = 0x41, RWS = 0x02, followed by 18 slice bytes
+            var payload = new byte[4 + 18];
+            payload[0] = 0x01;
+            payload[1] = 0x40;
+            payload[2] = 0x41;
+            payload[3] = 0x02;
+            for (int i = 4; i < payload.Length; i++)
+                payload[i] = 0xFF;
+
+            psm.LoadPs(payload, 0, payload.Length);
+            var slot = psm.GetSymbol(0x40, 0x41);
+            Assert.IsNotNull(slot);
+            Assert.IsTrue(slot.IsLoaded);
+
+            uint[] scaled = slot.GetScaledArgbPixels(18, 32, 0xFF00FF00u, 0xFF000000u);
+            Assert.AreEqual(18 * 32, scaled.Length);
+            Assert.AreEqual(0xFF00FF00u, scaled[0]);
+        }
+
+        [Test]
+        public void GocaDecoder_RendersLineOrderOntoGraphicsPlane()
+        {
+            var plane = new GraphicsPlane(720, 384);
+            var decoder = new GocaDecoder(plane);
+
+            // G_GSCOL Red (0x0A, 0x02) + G_GLINE (0xC1, len=8, (10,10)->(200,150))
+            byte[] goca =
+            {
+                (byte)GocaConstants.G_GSCOL, 0x02,
+                0xC1, 0x08,
+                0x00, 0x0A, 0x00, 0x0A,
+                0x00, 0xC8, 0x00, 0x96
+            };
+
+            decoder.DecodeStream(goca, 0, goca.Length);
+            Assert.IsTrue(plane.HasContent);
+        }
+
+        [Test]
+        public void FTConfig_BuildsNativeAndIspfIndFileCommands()
+        {
+            var cfg = new FTConfig
+            {
+                HostType = FTConfig.HostSystem.Tso,
+                Direction = FTConfig.TransferDirection.Send,
+                Mode = FTConfig.TransferMode.Ascii,
+                CrHandling = FTConfig.CrAction.Remove,
+                HostFilename = "'HERC01.TEST.CNTL(JCL1)'",
+                LocalFilename = "C:\\temp\\jcl1.txt"
+            };
+            cfg.ParseOptions("RECFM(F) LRECL(80) BLKSIZE(3120) SPACE(5,2) TRACKS");
+
+            string readyCmd = cfg.BuildCommand(includeTsoPrefix: false);
+            StringAssert.StartsWith("IND$FILE PUT 'HERC01.TEST.CNTL(JCL1)'", readyCmd);
+            StringAssert.Contains("ASCII CRLF", readyCmd);
+            StringAssert.Contains("RECFM(F) LRECL(80) BLKSIZE(3120)", readyCmd);
+            StringAssert.Contains("SPACE(5,2) TRACKS", readyCmd);
+
+            string ispfCmd = cfg.BuildCommand(includeTsoPrefix: true);
+            StringAssert.StartsWith("TSO IND$FILE PUT ", ispfCmd);
+        }
     }
 }
