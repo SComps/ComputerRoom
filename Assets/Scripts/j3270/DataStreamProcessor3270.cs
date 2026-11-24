@@ -15,14 +15,26 @@ namespace j3270
         private readonly ScreenBuffer3270 _screen;
         private readonly Action<byte[]> _sendOutbound;
         private readonly QueryReplyBuilder3270 _queryReplyBuilder;
+        private readonly List<byte> _gocaAccumulator = new List<byte>(4096);
+        private byte _currentGocaSubtype;
 
         public ProgramSymbolManager ProgramSymbols { get; }
+        public GraphicsPlane GraphicsPlane { get; }
+        public GocaDecoder GocaDecoder { get; }
 
-        public DataStreamProcessor3270(ScreenBuffer3270 screen, Action<byte[]> sendOutbound, ProgramSymbolManager programSymbols = null)
+        public DataStreamProcessor3270(
+            ScreenBuffer3270 screen,
+            Action<byte[]> sendOutbound,
+            ProgramSymbolManager programSymbols = null,
+            GraphicsPlane graphicsPlane = null,
+            GocaDecoder gocaDecoder = null)
         {
             _screen = screen;
             _sendOutbound = sendOutbound;
             ProgramSymbols = programSymbols ?? new ProgramSymbolManager();
+            GraphicsPlane = graphicsPlane ?? new GraphicsPlane(720, 384);
+            GraphicsPlane.ProgramSymbols = ProgramSymbols;
+            GocaDecoder = gocaDecoder ?? new GocaDecoder(GraphicsPlane, ProgramSymbols);
             _queryReplyBuilder = new QueryReplyBuilder3270(_screen);
         }
 
@@ -40,12 +52,16 @@ namespace j3270
                 case DS3270Constants.CMD_EW:
                 case DS3270Constants.SNA_CMD_EW:
                     _screen.SwitchSize(false);
+                    GraphicsPlane.Clear();
+                    GocaDecoder.IsGraphicsCursorActive = false;
                     ProcessWrite(data, pos, end);
                     break;
 
                 case DS3270Constants.CMD_EWA:
                 case DS3270Constants.SNA_CMD_EWA:
                     _screen.SwitchSize(true);
+                    GraphicsPlane.Clear();
+                    GocaDecoder.IsGraphicsCursorActive = false;
                     ProcessWrite(data, pos, end);
                     break;
 
@@ -313,6 +329,8 @@ namespace j3270
                         {
                             bool alt = sfLen >= 4 && data[pos + 3] == DS3270Constants.SF_ER_ALT;
                             _screen.SwitchSize(alt);
+                            GraphicsPlane.Clear();
+                            GocaDecoder.ResetDefaults();
                         }
                         break;
 
@@ -333,6 +351,33 @@ namespace j3270
                         ProcessSfSetWindow(data, pos, sfLen);
                         break;
 
+                    case DS3270Constants.SF_3270_GRAPHICS:
+                        if (sfLen > 3)
+                        {
+                            SyncGraphicsDimensions();
+                            GocaDecoder.DecodeStream(data, pos + 3, sfLen - 3);
+                            _screen.Touch();
+                        }
+                        break;
+
+                    case DS3270Constants.SF_DOCUMENT_DATA:
+                        if (sfLen > 3)
+                        {
+                            SyncGraphicsDimensions();
+                            GocaDecoder.ProcessProcedureOrders(data, pos + 3, sfLen - 3);
+                            _screen.Touch();
+                        }
+                        break;
+
+                    case DS3270Constants.SF_OBJDATA:
+                        if (sfLen > 3)
+                        {
+                            SyncGraphicsDimensions();
+                            GocaDecoder.DecodeStream(data, pos + 3, sfLen - 3);
+                            _screen.Touch();
+                        }
+                        break;
+
                     case DS3270Constants.SF_OUTBOUND_DS:
                         if (sfLen > 4)
                             ProcessRecord(data, pos + 4, sfLen - 4);
@@ -341,6 +386,15 @@ namespace j3270
 
                 pos += sfLen;
             }
+        }
+
+        private void SyncGraphicsDimensions()
+        {
+            GraphicsPlane.SetScreenAndCharDimensions(
+                _screen.Cols,
+                _screen.Rows,
+                QueryReplyBuilder3270.CharWidth,
+                QueryReplyBuilder3270.CharHeight);
         }
 
         private void ProcessSfReadPartition(byte[] data, int offset, int fieldLen)
@@ -352,6 +406,8 @@ namespace j3270
             switch (type)
             {
                 case DS3270Constants.SF_RP_QUERY:
+                    GraphicsPlane.Clear();
+                    GocaDecoder.ResetDefaults();
                     _sendOutbound?.Invoke(_queryReplyBuilder.BuildAllQueryReplies());
                     break;
 
@@ -406,10 +462,75 @@ namespace j3270
                 return;
 
             byte subId = data[offset + 3];
-            if (subId == DS3270Constants.SF_LOADPS_SUB && fieldLen > 4)
+            switch (subId)
             {
-                ProgramSymbols.LoadPs(data, offset + 4, fieldLen - 4);
-                _screen.Touch();
+                case DS3270Constants.SF_LOADPS_SUB:
+                    if (fieldLen > 4)
+                    {
+                        ProgramSymbols.LoadPs(data, offset + 4, fieldLen - 4);
+                        _screen.Touch();
+                    }
+                    break;
+
+                case DS3270Constants.SF_OBJDATA_SUB:
+                    GocaDecoder.IsGraphicsCursorActive = true;
+                    _screen.Touch();
+                    break;
+
+                case DS3270Constants.SF_OBJPICT_SUB:
+                case DS3270Constants.SF_OBJCNTL_SUB:
+                    {
+                        int flags = fieldLen >= 6 ? (data[offset + 5] & 0xC0) : 0xC0;
+                        int orderOffset = fieldLen >= 7 ? (offset + 7) : (offset + 4);
+                        int orderLen = Math.Max(0, fieldLen - (orderOffset - offset));
+                        SyncGraphicsDimensions();
+
+                        if (flags == 0x80) // SPAN_FIRST
+                        {
+                            _gocaAccumulator.Clear();
+                            _currentGocaSubtype = subId;
+                            for (int i = 0; i < orderLen; i++)
+                                _gocaAccumulator.Add(data[orderOffset + i]);
+                        }
+                        else if (flags == 0x00) // SPAN_MIDDLE
+                        {
+                            for (int i = 0; i < orderLen; i++)
+                                _gocaAccumulator.Add(data[orderOffset + i]);
+                        }
+                        else if (flags == 0x40) // SPAN_LAST
+                        {
+                            for (int i = 0; i < orderLen; i++)
+                                _gocaAccumulator.Add(data[orderOffset + i]);
+                            var full = _gocaAccumulator.ToArray();
+                            _gocaAccumulator.Clear();
+                            if (_currentGocaSubtype == DS3270Constants.SF_OBJCNTL_SUB)
+                                GocaDecoder.ProcessProcedureOrders(full, 0, full.Length);
+                            else
+                                GocaDecoder.DecodeStream(full, 0, full.Length);
+                            _screen.Touch();
+                        }
+                        else // SPAN_ONLY (0xC0)
+                        {
+                            _gocaAccumulator.Clear();
+                            if (subId == DS3270Constants.SF_OBJCNTL_SUB)
+                                GocaDecoder.ProcessProcedureOrders(data, orderOffset, orderLen);
+                            else
+                                GocaDecoder.DecodeStream(data, orderOffset, orderLen);
+                            _screen.Touch();
+                        }
+                    }
+                    break;
+
+                default:
+                    if (fieldLen >= 11)
+                    {
+                        short xMin = (short)((data[offset + 3] << 8) | data[offset + 4]);
+                        short yMin = (short)((data[offset + 5] << 8) | data[offset + 6]);
+                        short xMax = (short)((data[offset + 7] << 8) | data[offset + 8]);
+                        short yMax = (short)((data[offset + 9] << 8) | data[offset + 10]);
+                        GraphicsPlane.SetViewingWindow(xMin, yMin, xMax, yMax);
+                    }
+                    break;
             }
         }
     }

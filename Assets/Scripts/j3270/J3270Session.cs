@@ -19,6 +19,8 @@ namespace j3270
     {
         public ScreenBuffer3270 Screen { get; }
         public ProgramSymbolManager ProgramSymbols { get; }
+        public GraphicsPlane GraphicsPlane { get; }
+        public GocaDecoder GocaDecoder { get; }
         public string TerminalTypeName { get; private set; } = "IBM-3279-2-E";
         public bool IsConnected { get; private set; }
         public bool IsTn3270E { get; private set; }
@@ -43,7 +45,12 @@ namespace j3270
         {
             Screen = new ScreenBuffer3270(rows, cols);
             ProgramSymbols = new ProgramSymbolManager(QueryReplyBuilder3270.CharWidth, QueryReplyBuilder3270.CharHeight);
-            _processor = new DataStreamProcessor3270(Screen, Send3270Record, ProgramSymbols);
+            GraphicsPlane = new GraphicsPlane(cols * QueryReplyBuilder3270.CharWidth, rows * QueryReplyBuilder3270.CharHeight)
+            {
+                ProgramSymbols = ProgramSymbols
+            };
+            GocaDecoder = new GocaDecoder(GraphicsPlane, ProgramSymbols);
+            _processor = new DataStreamProcessor3270(Screen, Send3270Record, ProgramSymbols, GraphicsPlane, GocaDecoder);
             SetTerminalModel(rows, cols);
         }
 
@@ -103,6 +110,8 @@ namespace j3270
                 _recordBuf.Clear();
                 _sbBuf.Clear();
                 ProgramSymbols.ClearAll();
+                GraphicsPlane.Clear();
+                GocaDecoder.ResetDefaults();
                 Screen.SwitchSize(false);
                 StatusMessage = $"Connected to {host}:{port}";
 
@@ -135,8 +144,61 @@ namespace j3270
             Screen.LastAid = aid;
             Screen.KeyboardLocked = true;
             Screen.Touch();
+
+            if (GocaDecoder != null && GocaDecoder.IsGraphicsCursorActive)
+            {
+                var sf = GraphicInputBuilder.BuildGraphicInput(GocaDecoder.GraphicCursorX, GocaDecoder.GraphicCursorY, aid, false);
+                var rma = Screen.BuildReadModified(aid);
+                var combined = new byte[1 + sf.Length + rma.Length];
+                combined[0] = DS3270Constants.AID_SF;
+                Array.Copy(sf, 0, combined, 1, sf.Length);
+                Array.Copy(rma, 0, combined, 1 + sf.Length, rma.Length);
+                Send3270Record(combined);
+                return;
+            }
+
             var payload = Screen.BuildReadModified(aid);
             Send3270Record(payload);
+        }
+
+        /// <summary>
+        /// Moves the 3270/GOCA cursor to normalized screen coordinates (0..1 across active screen rows, excluding OIA).
+        /// When GOCA graphics cursor is active and transmitPick is true, transmits a 3179G graphic pick structured field.
+        /// </summary>
+        public void HandleScreenPointerClick(float normX, float normY, int mouseButton = 1, bool transmitGraphicPick = false, bool shift = false, bool ctrl = false)
+        {
+            normX = Math.Max(0f, Math.Min(1f, normX));
+            normY = Math.Max(0f, Math.Min(1f, normY));
+
+            lock (Screen.SyncRoot)
+            {
+                int col = Math.Min(Screen.Cols - 1, (int)(normX * Screen.Cols));
+                int row = Math.Min(Screen.Rows - 1, (int)(normY * Screen.Rows));
+                Screen.CursorPos = row * Screen.Cols + col;
+                Screen.Touch();
+            }
+
+            if (GraphicsPlane != null && GocaDecoder != null && (GocaDecoder.IsGraphicsCursorActive || GraphicsPlane.HasContent))
+            {
+                int px = (int)Math.Round(normX * Math.Max(1, GraphicsPlane.CanvasWidth - 1));
+                int py = (int)Math.Round(normY * Math.Max(1, GraphicsPlane.CanvasHeight - 1));
+                int gx = GraphicsPlane.UnmapX(px);
+                int gy = GraphicsPlane.UnmapY(py);
+                GocaDecoder.SetGraphicCursorPosition(gx, gy);
+                Screen.Touch();
+
+                if (transmitGraphicPick && IsConnected && !Screen.KeyboardLocked && GocaDecoder.IsGraphicsCursorActive)
+                {
+                    Screen.KeyboardLocked = true;
+                    var sf = GraphicInputBuilder.BuildGraphicInput(gx, gy, (byte)(mouseButton == 2 ? 2 : 1), true, shift, ctrl);
+                    var rma = Screen.BuildReadModified(DS3270Constants.AID_ENTER);
+                    var combined = new byte[1 + sf.Length + rma.Length];
+                    combined[0] = DS3270Constants.AID_SF;
+                    Array.Copy(sf, 0, combined, 1, sf.Length);
+                    Array.Copy(rma, 0, combined, 1 + sf.Length, rma.Length);
+                    Send3270Record(combined);
+                }
+            }
         }
 
         public void SendEnter() => SendAid(DS3270Constants.AID_ENTER);

@@ -81,6 +81,49 @@ namespace j3270
             for (int i = 0; i < _pixels.Length; i++)
                 _pixels[i] = BgColor;
 
+            // Layer 1: 3179G GOCA Vector Graphics Plane underneath text
+            if (session.GraphicsPlane != null && session.GraphicsPlane.HasContent)
+            {
+                var gBuf = session.GraphicsPlane.SnapshotBuffer(out int gw, out int gh);
+                if (gBuf != null && gw > 0 && gh > 0)
+                {
+                    int gridW = cols * CellW;
+                    int gridH = rows * CellH;
+                    for (int dy = 0; dy < gridH; dy++)
+                    {
+                        int sy = (dy * gh) / gridH;
+                        int py = _texH - 1 - dy;
+                        if (py < 0 || py >= _texH) continue;
+                        int dstRow = py * _texW;
+                        int srcRow = sy * gw;
+                        for (int dx = 0; dx < gridW; dx++)
+                        {
+                            int sx = (dx * gw) / gridW;
+                            uint argb = gBuf[srcRow + sx];
+                            byte a = (byte)((argb >> 24) & 0xFF);
+                            if (a == 0) continue;
+                            byte sr = (byte)((argb >> 16) & 0xFF);
+                            byte sg = (byte)((argb >> 8) & 0xFF);
+                            byte sb = (byte)(argb & 0xFF);
+                            if (a == 255)
+                            {
+                                _pixels[dstRow + dx] = new Color32(sr, sg, sb, 255);
+                            }
+                            else
+                            {
+                                Color32 dst = _pixels[dstRow + dx];
+                                int inv = 255 - a;
+                                _pixels[dstRow + dx] = new Color32(
+                                    (byte)((sr * a + dst.r * inv) >> 8),
+                                    (byte)((sg * a + dst.g * inv) >> 8),
+                                    (byte)((sb * a + dst.b * inv) >> 8),
+                                    255);
+                            }
+                        }
+                    }
+                }
+            }
+
             var cells = session.Screen.SnapshotCells(out int cursorPos, out bool locked);
             if (cells.Length < rows * cols)
                 return;
@@ -210,6 +253,38 @@ namespace j3270
                         FillRect(x, y + CellH - 3, CellW, 2, drawFg);
 
                     DrawOutlining(cells, rows, cols, idx, r, c, x, y, cell, hasActiveField ? activeFieldCell : default, fg);
+                }
+            }
+
+            // GOCA Graphic Crosshair / Box Cursor when active
+            bool hasGraphicCursor = (session.GocaDecoder != null && session.GocaDecoder.IsGraphicsCursorActive) ||
+                                    (session.GraphicsPlane != null && session.GraphicsPlane.IsGraphicCursorAttached);
+            if (hasGraphicCursor && session.GraphicsPlane != null)
+            {
+                int gx = (session.GocaDecoder != null && session.GocaDecoder.IsGraphicsCursorActive)
+                    ? session.GocaDecoder.GraphicCursorX
+                    : session.GraphicsPlane.GraphicCursorX;
+                int gy = (session.GocaDecoder != null && session.GocaDecoder.IsGraphicsCursorActive)
+                    ? session.GocaDecoder.GraphicCursorY
+                    : session.GraphicsPlane.GraphicCursorY;
+                int cpx = session.GraphicsPlane.MapX(gx);
+                int cpy = session.GraphicsPlane.MapY(gy);
+                int gw = Math.Max(1, session.GraphicsPlane.CanvasWidth);
+                int gh = Math.Max(1, session.GraphicsPlane.CanvasHeight);
+                int px = (int)Math.Round((double)cpx * (cols * CellW) / gw);
+                int py = (int)Math.Round((double)cpy * (rows * CellH) / gh);
+                var crossCol = new Color32(255, 255, 255, 255);
+                if (session.GraphicsPlane.HodCursorShape == GocaConstants.GCURSOR_SHAPE_BOX)
+                {
+                    FillRect(px - 6, py - 6, 13, 2, crossCol);
+                    FillRect(px - 6, py + 5, 13, 2, crossCol);
+                    FillRect(px - 6, py - 6, 2, 13, crossCol);
+                    FillRect(px + 5, py - 6, 2, 13, crossCol);
+                }
+                else
+                {
+                    FillRect(px - 14, py - 1, 29, 2, crossCol);
+                    FillRect(px - 1, py - 14, 2, 29, crossCol);
                 }
             }
 
