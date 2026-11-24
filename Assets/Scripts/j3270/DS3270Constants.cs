@@ -102,11 +102,45 @@ namespace j3270
         // ========== Extended Attributes ==========
         public const byte XA_ALL = 0x00;
         public const byte XA_3270 = 0xC0;
+        public const byte XA_VALIDATION = 0xC1;
+        public const byte XA_OUTLINING = 0xC2;
         public const byte XA_HIGHLIGHTING = 0x41;
         public const byte XA_FOREGROUND = 0x42;
+        public const byte XA_CHARSET = 0x43;
         public const byte XA_BACKGROUND = 0x45;
+        public const byte XA_TRANSPARENCY = 0x46;
 
-        // IBM 3279 Extended Colors
+        // Extended Highlighting Values
+        public const byte XAH_DEFAULT = 0x00;
+        public const byte XAH_NORMAL = 0xF0;
+        public const byte XAH_BLINK = 0xF1;
+        public const byte XAH_REVERSE = 0xF2;
+        public const byte XAH_UNDERSCORE = 0xF4;
+        public const byte XAH_INTENSIFY = 0xF8;
+
+        // Internal Highlighting Bitflags
+        public const byte GR_BLINK = 0x01;
+        public const byte GR_REVERSE = 0x02;
+        public const byte GR_UNDERLINE = 0x04;
+        public const byte GR_INTENSIFY = 0x08;
+
+        // Outlining Attribute Bits (XA_OUTLINING 0xC2)
+        public const byte OL_NONE = 0x00;
+        public const byte OL_UNDERLINE = 0x01;
+        public const byte OL_RIGHT = 0x02;
+        public const byte OL_OVERLINE = 0x04;
+        public const byte OL_LEFT = 0x08;
+
+        // Transparency Attribute Values (XA_TRANSPARENCY 0x46)
+        public const byte XAT_DEFAULT = 0x00;
+        public const byte XAT_OR = 0xF0;
+        public const byte XAT_OPAQUE = 0xFF;
+
+        // Character Set IDs
+        public const byte CS_BASE = 0x00;
+        public const byte CS_APL_GE = 0xF1;
+
+        // IBM 3279 / 3179G 16 Host Colors
         public const byte COLOR_DEFAULT = 0x00;
         public const byte COLOR_NEUTRAL_BLACK = 0xF0;
         public const byte COLOR_BLUE = 0xF1;
@@ -116,6 +150,14 @@ namespace j3270
         public const byte COLOR_TURQUOISE = 0xF5;
         public const byte COLOR_YELLOW = 0xF6;
         public const byte COLOR_WHITE = 0xF7;
+        public const byte COLOR_BLACK = 0xF8;
+        public const byte COLOR_DEEP_BLUE = 0xF9;
+        public const byte COLOR_ORANGE = 0xFA;
+        public const byte COLOR_PURPLE = 0xFB;
+        public const byte COLOR_PALE_GREEN = 0xFC;
+        public const byte COLOR_PALE_TURQUOISE = 0xFD;
+        public const byte COLOR_GREY = 0xFE;
+        public const byte COLOR_MUSTARD = 0xFF;
 
         // ========== Structured Fields ==========
         public const byte SF_READ_PARTITION = 0x01;

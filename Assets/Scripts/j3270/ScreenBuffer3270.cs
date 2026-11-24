@@ -15,16 +15,24 @@ namespace j3270
         public byte ForegroundColor;
         public byte BackgroundColor;
         public byte Highlighting;
+        public byte CharSet;
+        public byte Outlining;
+        public byte Transparency;
     }
 
     /// <summary>
-    /// Thread-safe 24x80 (Model 2) IBM 3279 screen buffer with field attributes,
-    /// extended colors, cursor management, and 3270 inbound Read-Modified formatting.
+    /// Thread-safe IBM 3279 screen buffer (24x80 default, dynamically resizable for Models 2-5)
+    /// with field attributes, extended colors/highlighting/charset/outlining, and inbound Read formatting.
     /// </summary>
     public class ScreenBuffer3270
     {
-        public int Rows { get; }
-        public int Cols { get; }
+        public int Rows { get; private set; }
+        public int Cols { get; private set; }
+        public int DefaultRows { get; } = 24;
+        public int DefaultCols { get; } = 80;
+        public int AlternateRows { get; private set; }
+        public int AlternateCols { get; private set; }
+        public bool IsAlternateSize { get; private set; }
         public int Length => Rows * Cols;
 
         public int CursorPos { get; set; }
@@ -33,14 +41,49 @@ namespace j3270
         public byte LastAid { get; set; } = DS3270Constants.AID_NO;
         public int Version { get; private set; }
 
-        private readonly Cell3270[] _cells;
+        private Cell3270[] _cells;
         private readonly object _sync = new object();
 
         public ScreenBuffer3270(int rows = 24, int cols = 80)
         {
+            AlternateRows = rows;
+            AlternateCols = cols;
             Rows = rows;
             Cols = cols;
+            IsAlternateSize = (rows != DefaultRows || cols != DefaultCols);
             _cells = new Cell3270[rows * cols];
+        }
+
+        public void SetAlternateDimensions(int altRows, int altCols)
+        {
+            lock (_sync)
+            {
+                AlternateRows = Math.Max(24, altRows);
+                AlternateCols = Math.Max(80, altCols);
+            }
+        }
+
+        public void SwitchSize(bool useAlternate)
+        {
+            lock (_sync)
+            {
+                int targetRows = useAlternate ? AlternateRows : DefaultRows;
+                int targetCols = useAlternate ? AlternateCols : DefaultCols;
+                IsAlternateSize = useAlternate && (targetRows != DefaultRows || targetCols != DefaultCols);
+                if (Rows != targetRows || Cols != targetCols)
+                {
+                    Rows = targetRows;
+                    Cols = targetCols;
+                    _cells = new Cell3270[Rows * Cols];
+                }
+                else
+                {
+                    Array.Clear(_cells, 0, _cells.Length);
+                }
+                CursorPos = 0;
+                BufferPos = 0;
+                Version++;
+            }
         }
 
         public object SyncRoot => _sync;
@@ -63,7 +106,7 @@ namespace j3270
 
         public Cell3270 GetCellUnsafe(int pos) => _cells[Wrap(pos)];
 
-        public void SetChar(int pos, byte ebcdic, byte fg = 0, byte bg = 0, byte hl = 0)
+        public void SetChar(int pos, byte ebcdic, byte fg = 0, byte bg = 0, byte hl = 0, byte cs = 0, byte ol = 0, byte tr = 0)
         {
             int p = Wrap(pos);
             _cells[p].IsFieldStart = false;
@@ -72,9 +115,12 @@ namespace j3270
             _cells[p].ForegroundColor = fg;
             _cells[p].BackgroundColor = bg;
             _cells[p].Highlighting = hl;
+            _cells[p].CharSet = cs;
+            _cells[p].Outlining = ol;
+            _cells[p].Transparency = tr;
         }
 
-        public void SetFieldStart(int pos, byte fa, byte fg = 0, byte bg = 0, byte hl = 0)
+        public void SetFieldStart(int pos, byte fa, byte fg = 0, byte bg = 0, byte hl = 0, byte cs = 0, byte ol = 0, byte tr = 0)
         {
             int p = Wrap(pos);
             _cells[p].IsFieldStart = true;
@@ -83,6 +129,9 @@ namespace j3270
             _cells[p].ForegroundColor = fg;
             _cells[p].BackgroundColor = bg;
             _cells[p].Highlighting = hl;
+            _cells[p].CharSet = cs;
+            _cells[p].Outlining = ol;
+            _cells[p].Transparency = tr;
         }
 
         public void ResetAllMdt()

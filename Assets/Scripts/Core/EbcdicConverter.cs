@@ -65,6 +65,109 @@ namespace ComputerRoom.Core
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Translates a single CP037 EBCDIC byte to its full Unicode/Latin-1 character
+        /// (including IBM 3270 specials such as ¢, ¬, ¦, ±, °, accented characters).
+        /// </summary>
+        public static char EbcdicByteToUnicode(byte ebcdic)
+        {
+            if (ebcdic == 0x00 || ebcdic == 0xFF)
+                return ' ';
+            byte u = EbcdicToAsciiTable[ebcdic];
+            if ((u >= 0x20 && u <= 0x7E) || u >= 0xA0)
+                return u == 0xA0 ? ' ' : (char)u;
+            return ' ';
+        }
+
+        /// <summary>
+        /// Translates a 3270 Graphic Escape (ORDER_GE / CS_APL_GE, GA23-0059 / CP310) EBCDIC code
+        /// to its Unicode box-drawing, mathematical, or APL character (ported from lib3270j EbcdicTranslator).
+        /// </summary>
+        public static char MapAplGraphicEscape(byte ebcdic)
+        {
+            switch (ebcdic)
+            {
+                // Standard 3270 Box-Drawing Lines, Corners, T-Junctions, and Crosses
+                case 0xA2: return '\u2500'; // ─ Horizontal Line
+                case 0x85: return '\u2502'; // │ Vertical Line
+                case 0xC5: return '\u250C'; // ┌ Top Left
+                case 0xD5: return '\u2510'; // ┐ Top Right
+                case 0xC4: return '\u2514'; // └ Bottom Left
+                case 0xD4: return '\u2518'; // ┘ Bottom Right
+                case 0xC6: return '\u251C'; // ├ T-Junction Left
+                case 0xD6: return '\u2524'; // ┤ T-Junction Right
+                case 0xC7: return '\u252C'; // ┬ T-Junction Top
+                case 0xD7: return '\u2534'; // ┴ T-Junction Bottom
+                case 0xCB: return '\u253C'; // ┼ Cross
+
+                // Mathematical Relations and Punctuation
+                case 0x8C: return '\u2264'; // ≤
+                case 0xAE: return '\u2265'; // ≥
+                case 0xBE: return '\u2260'; // ≠
+                case 0xAD: return '[';
+                case 0xBD: return ']';
+                case 0x8D: return '{';
+                case 0x9D: return '}';
+                case 0xB0: return '\u00B0'; // °
+                case 0xB1: return '\u00B1'; // ±
+                case 0xB2: return '\u00B2'; // ²
+                case 0xB3: return '\u00B3'; // ³
+                case 0xAF: return '\u00AF'; // ¯
+                case 0xBA: return '\u03A9'; // Ω
+                case 0xBF: return '\u00B5'; // µ
+                case 0x5F: return '\u00AC'; // ¬
+
+                // 3270 APL Operational & Structural Glyphs
+                case 0x80: return '\u22C4'; // ⋄
+                case 0x81: return '\u237A'; // ⍺
+                case 0x82: return '\u22A5'; // ⊥
+                case 0x83: return '\u2229'; // ∩
+                case 0x84: return '\u230A'; // ⌊
+                case 0x86: return '\u2286'; // ⊆
+                case 0x87: return '\u2207'; // ∇
+                case 0x88: return '\u2206'; // ∆
+                case 0x89: return '\u2373'; // ⍳
+                case 0x8A: return '\u2192'; // →
+                case 0x8B: return '\u235E'; // ⍞
+                case 0x8E: return '\u00D7'; // ×
+                case 0x8F: return '\u00F7'; // ÷
+                case 0x90: return '\u235F'; // ⍟
+                case 0x91: return '\u2339'; // ⌹
+                case 0x92: return '\u22A4'; // ⊤
+                case 0x93: return '\u222A'; // ∪
+                case 0x94: return '\u2308'; // ⌈
+                case 0x95: return '\u2374'; // ⍴
+                case 0x96: return '\u2375'; // ⍵
+                case 0x97: return '\u2260'; // ≠
+                case 0x98: return '\u2377'; // ⍷
+                case 0x99: return '\u25CB'; // ○
+                case 0x9A: return '\u2190'; // ←
+                case 0x9B: return '\u2359'; // ⍙
+                case 0x9C: return '\u234B'; // ⍋
+                case 0x9E: return '\u2352'; // ⍒
+                case 0x9F: return '\u235D'; // ⍝
+                case 0xA1: return '\u00A8'; // ¨
+                case 0xA4: return '\u2336'; // ⌶
+                case 0xA5: return '\u2355'; // ⍕
+                case 0xA6: return '\u2282'; // ⊂
+                case 0xA7: return '\u2283'; // ⊃
+                case 0xA8: return '\u2191'; // ↑
+                case 0xA9: return '\u2193'; // ↓
+                case 0xAA: return '\u2395'; // ⎕
+                case 0xAB: return '\u234E'; // ⍎
+                case 0xAC: return '\u2349'; // ⍉
+                case 0xB4: return '\u2296'; // ⊖
+                case 0xB5: return '\u236A'; // ⍪
+                case 0xB6: return '\u236B'; // ⍫
+                case 0xB7: return '\u236C'; // ⍬
+                case 0xB9: return '\u233F'; // ⌿
+                case 0xBB: return '\u2340'; // ⍀
+                case 0xBC: return '\u2338'; // ⌸
+
+                default: return EbcdicByteToUnicode(ebcdic);
+            }
+        }
+
         public static byte[] AsciiToEbcdic(string asciiText)
         {
             if (string.IsNullOrEmpty(asciiText))

@@ -2,32 +2,63 @@
 // Released into the public domain under the Unlicense (see LICENSE).
 
 using System;
+using System.Collections.Generic;
+using System.Text;
 using ComputerRoom.Core;
 using UnityEngine;
 
 namespace j3270
 {
     /// <summary>
-    /// Renders a 24x80 ScreenBuffer3270 onto a crisp 640x400 IBM 3279 7-color CRT Texture2D
-    /// using a built-in 5x7 monochrome bitmap font (zero external font dependencies).
+    /// Renders an IBM 3279 / 3179G ScreenBuffer3270 onto a high-DPI (18x32 cell, 9:16 ratio)
+    /// CRT Texture2D using the authentic IBM 3270 TrueType font ("IBM 3270" / 3270-Medium.ttf),
+    /// supporting 16 host colors, extended highlighting (Reverse, Underline, Blink, Intensify),
+    /// field outlining, and Graphic Escape (GE / APL) box-drawing.
     /// </summary>
     public sealed class Crt3279TextureRenderer : IDisposable
     {
-        private const int CellW = 8;
-        private const int CellH = 15;
-        private const int TotalRows = 25; // 24 screen rows + 1 OIA status line
-        private const int Cols = 80;
-        private const int TexW = Cols * CellW;     // 640
-        private const int TexH = TotalRows * CellH; // 375
+        public const int CellW = 18;
+        public const int CellH = 32;
+        private const int FontPixelSize = 28;
+        private const int BaselineRow = 24;
 
         public Texture2D Texture { get; private set; }
-        private readonly Color32[] _pixels = new Color32[TexW * TexH];
+
+        private int _screenRows;
+        private int _screenCols;
+        private int _texW;
+        private int _texH;
+        private Color32[] _pixels;
+
         private static readonly Color32 BgColor = new Color32(6, 10, 8, 255);
-        private static readonly Color32 OiaBarColor = new Color32(28, 70, 120, 255);
+        private static readonly Color32 OiaBarColor = new Color32(28, 75, 130, 255);
+        private static readonly Color32 CursorBlockAlpha = new Color32(235, 245, 255, 200);
+
+        private static bool _glyphsBaked;
+        private static readonly Dictionary<char, byte[]> _bakedGlyphs = new Dictionary<char, byte[]>(256);
 
         public Crt3279TextureRenderer()
         {
-            Texture = new Texture2D(TexW, TexH, TextureFormat.RGBA32, false)
+            EnsureDimensions(24, 80);
+        }
+
+        private void EnsureDimensions(int rows, int cols)
+        {
+            rows = Math.Max(24, rows);
+            cols = Math.Max(80, cols);
+            if (Texture != null && _screenRows == rows && _screenCols == cols)
+                return;
+
+            if (Texture != null)
+                UnityEngine.Object.Destroy(Texture);
+
+            _screenRows = rows;
+            _screenCols = cols;
+            _texW = cols * CellW;
+            _texH = (rows + 1) * CellH; // +1 row for OIA status line
+            _pixels = new Color32[_texW * _texH];
+
+            Texture = new Texture2D(_texW, _texH, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
@@ -36,59 +67,146 @@ namespace j3270
 
         public void Render(J3270Session session, bool cursorVisible)
         {
-            if (session == null || Texture == null)
+            if (session == null)
                 return;
 
-            // Clear background
+            EnsureFontBaked();
+
+            int rows = session.Screen.Rows;
+            int cols = session.Screen.Cols;
+            EnsureDimensions(rows, cols);
+            if (Texture == null)
+                return;
+
             for (int i = 0; i < _pixels.Length; i++)
                 _pixels[i] = BgColor;
 
             var cells = session.Screen.SnapshotCells(out int cursorPos, out bool locked);
-            byte activeFa = 0;
-            byte activeFg = 0;
+            if (cells.Length < rows * cols)
+                return;
 
-            for (int r = 0; r < 24; r++)
+            byte activeFa = 0;
+            Cell3270 activeFieldCell = default;
+            bool hasActiveField = false;
+
+            // Pre-scan last field attribute in buffer for wrap-around inheritance
+            for (int i = cells.Length - 1; i >= 0; i--)
             {
-                for (int c = 0; c < 80; c++)
+                if (cells[i].IsFieldStart)
                 {
-                    int idx = r * 80 + c;
+                    activeFa = cells[i].FieldAttribute;
+                    activeFieldCell = cells[i];
+                    hasActiveField = true;
+                    break;
+                }
+            }
+
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    int idx = r * cols + c;
                     var cell = cells[idx];
+                    int x = c * CellW;
+                    int y = r * CellH;
 
                     if (cell.IsFieldStart)
                     {
                         activeFa = cell.FieldAttribute;
-                        activeFg = cell.ForegroundColor;
+                        activeFieldCell = cell;
+                        hasActiveField = true;
+                        if (cursorVisible && idx == cursorPos)
+                            FillRect(x, y + CellH - 4, CellW, 3, new Color32(220, 240, 255, 255));
                         continue;
                     }
 
                     bool isNonDisplay = DS3270Constants.FaIsZero(activeFa);
-                    char ascii = ' ';
-                    if (!isNonDisplay && cell.EbcdicChar != 0x00)
+                    byte fgCode = cell.ForegroundColor != 0
+                        ? cell.ForegroundColor
+                        : (hasActiveField ? activeFieldCell.ForegroundColor : (byte)0);
+                    byte bgCode = cell.BackgroundColor != 0
+                        ? cell.BackgroundColor
+                        : (hasActiveField ? activeFieldCell.BackgroundColor : (byte)0);
+                    byte hl = cell.Highlighting != 0
+                        ? cell.Highlighting
+                        : (hasActiveField ? activeFieldCell.Highlighting : (byte)0);
+                    byte cs = cell.CharSet != 0
+                        ? cell.CharSet
+                        : (hasActiveField ? activeFieldCell.CharSet : (byte)0);
+                    byte tr = cell.Transparency != 0
+                        ? cell.Transparency
+                        : (hasActiveField ? activeFieldCell.Transparency : (byte)0);
+
+                    Color32 fg = Resolve3279Color(fgCode, activeFa);
+                    Color32 bg = Resolve3279Background(bgCode, out bool bgExplicit);
+
+                    bool reverse = (hl & DS3270Constants.GR_REVERSE) != 0;
+                    bool underline = (hl & DS3270Constants.GR_UNDERLINE) != 0;
+                    bool blink = (hl & DS3270Constants.GR_BLINK) != 0;
+                    bool bold = (hl & DS3270Constants.GR_INTENSIFY) != 0 || DS3270Constants.FaIsHigh(activeFa);
+                    bool opaque = tr == DS3270Constants.XAT_OPAQUE;
+
+                    if (isNonDisplay)
                     {
-                        var s = EbcdicConverter.EbcdicToAscii(new[] { cell.EbcdicChar });
-                        if (s.Length > 0) ascii = s[0];
+                        DrawOutlining(cells, rows, cols, idx, r, c, x, y, cell, hasActiveField ? activeFieldCell : default, fg);
+                        if (cursorVisible && idx == cursorPos)
+                            FillRect(x, y, CellW, CellH - 1, fg);
+                        continue;
                     }
 
-                    byte fgCode = cell.ForegroundColor != 0 ? cell.ForegroundColor : activeFg;
-                    Color32 fg = Resolve3279Color(fgCode, activeFa);
+                    Color32 drawFg = fg;
+                    Color32 drawBg = bg;
+                    bool paintBg = bgExplicit || opaque;
+
+                    if (reverse)
+                    {
+                        drawFg = bgExplicit ? bg : BgColor;
+                        drawBg = fg;
+                        paintBg = true;
+                    }
+
                     bool isCursor = cursorVisible && idx == cursorPos;
-
                     if (isCursor)
-                        FillRect(c * CellW, r * CellH, CellW, CellH - 1, fg);
+                    {
+                        FillRect(x, y, CellW, CellH - 1, fg);
+                        drawFg = BgColor;
+                    }
+                    else if (paintBg)
+                    {
+                        FillRect(x, y, CellW, CellH, drawBg);
+                    }
 
-                    if (ascii > ' ' && ascii <= '~')
-                        DrawGlyph(ascii, c * CellW + 1, r * CellH + 3, isCursor ? BgColor : fg);
+                    bool suppressGlyph = blink && !cursorVisible;
+                    if (!suppressGlyph && cell.EbcdicChar != 0x00)
+                    {
+                        char ch = (cs == DS3270Constants.CS_APL_GE)
+                            ? EbcdicConverter.MapAplGraphicEscape(cell.EbcdicChar)
+                            : EbcdicConverter.EbcdicByteToUnicode(cell.EbcdicChar);
+
+                        if (ch > ' ')
+                        {
+                            if (!TryDrawBoxDrawingChar(ch, x, y, drawFg))
+                                DrawGlyph(ch, x, y, drawFg, bold);
+                        }
+                    }
+
+                    if (underline && !suppressGlyph)
+                        FillRect(x, y + CellH - 3, CellW, 2, drawFg);
+
+                    DrawOutlining(cells, rows, cols, idx, r, c, x, y, cell, hasActiveField ? activeFieldCell : default, fg);
                 }
             }
 
-            // OIA status line separator (row 24)
-            FillRect(0, 24 * CellH, TexW, 1, OiaBarColor);
-            int curRow = (cursorPos / 80) + 1;
-            int curCol = (cursorPos % 80) + 1;
+            // OIA status line separator (row = rows)
+            int oiaY = rows * CellH;
+            FillRect(0, oiaY, _texW, 2, OiaBarColor);
+            int curRow = (cursorPos / cols) + 1;
+            int curCol = (cursorPos % cols) + 1;
             string lockStr = locked ? "X SYSTEM" : "READY   ";
             string modeStr = session.IsTn3270E ? "TN3270E" : "TN3270 ";
-            string status = $" 4A  IBM-3279-2-E  {modeStr}  {lockStr}  {session.ConnectedHost}:{session.ConnectedPort}   {curRow:00}/{curCol:00}";
-            DrawString(status, 0, 24 * CellH + 4, new Color32(100, 210, 255, 255));
+            string modelStr = $"IBM-3279 ({rows}x{cols})";
+            string status = $" 4A  {modelStr}  {modeStr}  {lockStr}  {session.ConnectedHost}:{session.ConnectedPort}   {curRow:00}/{curCol:00}";
+            DrawString(status, 0, oiaY + 2, new Color32(100, 210, 255, 255), false);
 
             Texture.SetPixels32(_pixels);
             Texture.Apply(false, false);
@@ -100,6 +218,8 @@ namespace j3270
         /// </summary>
         public void RenderPlainText(string bodyText, string statusFooter)
         {
+            EnsureFontBaked();
+            EnsureDimensions(24, 80);
             if (Texture == null)
                 return;
 
@@ -114,94 +234,405 @@ namespace j3270
                 ? new[] { "Waiting for Hercules console syslog..." }
                 : bodyText.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
 
-            // Show the most recent 24 lines, wrapped/truncated to 80 cols
             int start = Math.Max(0, rawLines.Length - 24);
             int row = 0;
             for (int i = start; i < rawLines.Length && row < 24; i++, row++)
             {
                 string line = rawLines[i] ?? "";
                 if (line.Length > 80) line = line.Substring(0, 80);
-                Color32 lineColor = line.StartsWith("HHC016") || line.StartsWith("/") ? amber : green;
-                DrawString(line, 0, row * CellH + 3, lineColor);
+                bool highlight = line.StartsWith("HHC016") || line.StartsWith("/");
+                Color32 lineColor = highlight ? amber : green;
+                DrawString(line, 0, row * CellH, lineColor, highlight);
             }
 
-            FillRect(0, 24 * CellH, TexW, 1, OiaBarColor);
-            DrawString(statusFooter ?? " HERCULES 0009 SYSCONS", 0, 24 * CellH + 4, cyan);
+            int oiaY = 24 * CellH;
+            FillRect(0, oiaY, _texW, 2, OiaBarColor);
+            DrawString(statusFooter ?? " HERCULES 0009 SYSCONS", 0, oiaY + 2, cyan, false);
 
             Texture.SetPixels32(_pixels);
             Texture.Apply(false, false);
         }
 
-        private static Color32 Resolve3279Color(byte colorCode, byte fa)
+        private void DrawOutlining(
+            Cell3270[] cells, int rows, int cols, int baddr, int row, int col,
+            int x, int y, Cell3270 cell, Cell3270 fieldCell, Color32 fg)
+        {
+            byte outline = cell.Outlining;
+            if (outline == 0 && fieldCell.Outlining != 0)
+            {
+                byte fol = fieldCell.Outlining;
+                if ((fol & DS3270Constants.OL_UNDERLINE) != 0) outline |= DS3270Constants.OL_UNDERLINE;
+                if ((fol & DS3270Constants.OL_OVERLINE) != 0) outline |= DS3270Constants.OL_OVERLINE;
+
+                int size = rows * cols;
+                int prev = (baddr - 1 + size) % size;
+                if (cells[prev].IsFieldStart || col == 0)
+                {
+                    if ((fol & DS3270Constants.OL_LEFT) != 0) outline |= DS3270Constants.OL_LEFT;
+                }
+                int next = (baddr + 1) % size;
+                if (cells[next].IsFieldStart || col == cols - 1)
+                {
+                    if ((fol & DS3270Constants.OL_RIGHT) != 0) outline |= DS3270Constants.OL_RIGHT;
+                }
+            }
+
+            if (outline == 0)
+                return;
+
+            if ((outline & DS3270Constants.OL_UNDERLINE) != 0)
+                FillRect(x, y + CellH - 1, CellW, 1, fg);
+            if ((outline & DS3270Constants.OL_OVERLINE) != 0)
+                FillRect(x, y, CellW, 1, fg);
+            if ((outline & DS3270Constants.OL_LEFT) != 0)
+                FillRect(x, y, 1, CellH, fg);
+            if ((outline & DS3270Constants.OL_RIGHT) != 0)
+                FillRect(x + CellW - 1, y, 1, CellH, fg);
+        }
+
+        public static Color32 Resolve3279Color(byte colorCode, byte fa)
         {
             switch (colorCode)
             {
-                case DS3270Constants.COLOR_BLUE: return new Color32(95, 165, 255, 255);
-                case DS3270Constants.COLOR_RED: return new Color32(255, 92, 92, 255);
-                case DS3270Constants.COLOR_PINK: return new Color32(255, 128, 225, 255);
-                case DS3270Constants.COLOR_GREEN: return new Color32(82, 245, 118, 255);
-                case DS3270Constants.COLOR_TURQUOISE: return new Color32(72, 235, 245, 255);
-                case DS3270Constants.COLOR_YELLOW: return new Color32(255, 238, 88, 255);
-                case DS3270Constants.COLOR_WHITE: return new Color32(242, 248, 255, 255);
+                case DS3270Constants.COLOR_NEUTRAL_BLACK:
+                case DS3270Constants.COLOR_BLACK: return new Color32(24, 28, 26, 255);
+                case DS3270Constants.COLOR_BLUE: return new Color32(110, 160, 255, 255);
+                case DS3270Constants.COLOR_RED: return new Color32(255, 84, 84, 255);
+                case DS3270Constants.COLOR_PINK: return new Color32(255, 110, 235, 255);
+                case DS3270Constants.COLOR_GREEN: return new Color32(64, 248, 108, 255);
+                case DS3270Constants.COLOR_TURQUOISE: return new Color32(64, 238, 248, 255);
+                case DS3270Constants.COLOR_YELLOW: return new Color32(255, 242, 75, 255);
+                case DS3270Constants.COLOR_WHITE: return new Color32(245, 250, 255, 255);
+                case DS3270Constants.COLOR_DEEP_BLUE: return new Color32(45, 85, 210, 255);
+                case DS3270Constants.COLOR_ORANGE: return new Color32(255, 162, 0, 255);
+                case DS3270Constants.COLOR_PURPLE: return new Color32(180, 90, 235, 255);
+                case DS3270Constants.COLOR_PALE_GREEN: return new Color32(140, 245, 165, 255);
+                case DS3270Constants.COLOR_PALE_TURQUOISE: return new Color32(150, 245, 250, 255);
+                case DS3270Constants.COLOR_GREY: return new Color32(192, 196, 200, 255);
+                case DS3270Constants.COLOR_MUSTARD: return new Color32(195, 185, 50, 255);
             }
 
             // Classic IBM 3279 4-color base mapping from field attribute
             bool prot = DS3270Constants.FaIsProtected(fa);
             bool high = DS3270Constants.FaIsHigh(fa);
-            if (prot && high) return new Color32(242, 248, 255, 255); // White
-            if (prot) return new Color32(95, 175, 255, 255);          // Blue
-            if (high) return new Color32(255, 92, 92, 255);           // Red
-            return new Color32(82, 245, 118, 255);                    // Green
+            if (prot && high) return new Color32(245, 250, 255, 255); // White
+            if (prot) return new Color32(95, 175, 255, 255);          // Blue / Turquoise
+            if (high) return new Color32(255, 84, 84, 255);           // Red
+            return new Color32(64, 248, 108, 255);                    // Green
         }
 
-        private void DrawString(string text, int startX, int startY, Color32 color)
+        private static Color32 Resolve3279Background(byte bgCode, out bool isExplicit)
+        {
+            if (bgCode >= 0xF0 && bgCode != DS3270Constants.COLOR_NEUTRAL_BLACK && bgCode != DS3270Constants.COLOR_BLACK)
+            {
+                isExplicit = true;
+                return Resolve3279Color(bgCode, 0);
+            }
+            isExplicit = false;
+            return BgColor;
+        }
+
+        private void DrawString(string text, int startX, int startY, Color32 color, bool bold)
         {
             int x = startX;
             foreach (char ch in text)
             {
-                if (x + CellW > TexW) break;
-                if (ch > ' ' && ch <= '~')
-                    DrawGlyph(ch, x, startY, color);
+                if (x + CellW > _texW) break;
+                if (ch > ' ')
+                {
+                    if (!TryDrawBoxDrawingChar(ch, x, startY, color))
+                        DrawGlyph(ch, x, startY, color, bold);
+                }
                 x += CellW;
             }
+        }
+
+        private bool TryDrawBoxDrawingChar(char ch, int x, int y, Color32 color)
+        {
+            if (ch < '\u2500' || ch > '\u253C')
+                return false;
+
+            int cx = x + CellW / 2 - 1;
+            int cy = y + CellH / 2 - 1;
+            int rightW = CellW - (CellW / 2 - 1);
+            int botH = CellH - (CellH / 2 - 1);
+
+            switch (ch)
+            {
+                case '\u2500': // ─
+                    FillRect(x, cy, CellW, 2, color);
+                    return true;
+                case '\u2502': // │
+                    FillRect(cx, y, 2, CellH, color);
+                    return true;
+                case '\u250C': // ┌
+                    FillRect(cx, cy, rightW, 2, color);
+                    FillRect(cx, cy, 2, botH, color);
+                    return true;
+                case '\u2510': // ┐
+                    FillRect(x, cy, CellW / 2 + 1, 2, color);
+                    FillRect(cx, cy, 2, botH, color);
+                    return true;
+                case '\u2514': // └
+                    FillRect(cx, cy, rightW, 2, color);
+                    FillRect(cx, y, 2, CellH / 2 + 1, color);
+                    return true;
+                case '\u2518': // ┘
+                    FillRect(x, cy, CellW / 2 + 1, 2, color);
+                    FillRect(cx, y, 2, CellH / 2 + 1, color);
+                    return true;
+                case '\u251C': // ├
+                    FillRect(cx, y, 2, CellH, color);
+                    FillRect(cx, cy, rightW, 2, color);
+                    return true;
+                case '\u2524': // ┤
+                    FillRect(cx, y, 2, CellH, color);
+                    FillRect(x, cy, CellW / 2 + 1, 2, color);
+                    return true;
+                case '\u252C': // ┬
+                    FillRect(x, cy, CellW, 2, color);
+                    FillRect(cx, cy, 2, botH, color);
+                    return true;
+                case '\u2534': // ┴
+                    FillRect(x, cy, CellW, 2, color);
+                    FillRect(cx, y, 2, CellH / 2 + 1, color);
+                    return true;
+                case '\u253C': // ┼
+                    FillRect(x, cy, CellW, 2, color);
+                    FillRect(cx, y, 2, CellH, color);
+                    return true;
+            }
+            return false;
         }
 
         private void FillRect(int x, int yTop, int w, int h, Color32 color)
         {
             for (int dy = 0; dy < h; dy++)
             {
-                int py = TexH - 1 - (yTop + dy);
-                if (py < 0 || py >= TexH) continue;
-                int rowOff = py * TexW;
+                int py = _texH - 1 - (yTop + dy);
+                if (py < 0 || py >= _texH) continue;
+                int rowOff = py * _texW;
                 for (int dx = 0; dx < w; dx++)
                 {
                     int px = x + dx;
-                    if (px >= 0 && px < TexW)
+                    if (px >= 0 && px < _texW)
                         _pixels[rowOff + px] = color;
                 }
             }
         }
 
-        private void DrawGlyph(char ch, int x, int yTop, Color32 color)
+        private void DrawGlyph(char ch, int x, int yTop, Color32 color, bool bold)
         {
-            int idx = ch - 32;
-            if (idx < 0 || idx >= Font5x7.Length)
+            if (_bakedGlyphs.TryGetValue(ch, out byte[] mask))
+            {
+                DrawAlphaMask(mask, x, yTop, color, bold);
                 return;
+            }
 
+            // Fallback to scaled 5x7 bitmap for unbaked ASCII or headless unit tests
+            int idx = (ch >= 32 && ch <= 126) ? (ch - 32) : ('?' - 32);
             byte[] cols = Font5x7[idx];
+            int ox = x + 1;
+            int oy = yTop + 5;
             for (int cx = 0; cx < 5; cx++)
             {
                 byte bits = cols[cx];
                 for (int cy = 0; cy < 7; cy++)
                 {
-                    if ((bits & (1 << cy)) == 0)
-                        continue;
-                    int px = x + cx;
-                    int py = TexH - 1 - (yTop + cy);
-                    if (px >= 0 && px < TexW && py >= 0 && py < TexH)
-                        _pixels[py * TexW + px] = color;
+                    if ((bits & (1 << cy)) == 0) continue;
+                    FillRect(ox + cx * 3, oy + cy * 3, bold ? 3 : 2, 3, color);
                 }
             }
+        }
+
+        private void DrawAlphaMask(byte[] mask, int x, int yTop, Color32 color, bool bold)
+        {
+            for (int gy = 0; gy < CellH; gy++)
+            {
+                int py = _texH - 1 - (yTop + gy);
+                if (py < 0 || py >= _texH) continue;
+                int rowOff = py * _texW;
+                int maskRow = gy * CellW;
+
+                for (int gx = 0; gx < CellW; gx++)
+                {
+                    int a = mask[maskRow + gx];
+                    if (bold && gx > 0)
+                    {
+                        int aLeft = (mask[maskRow + gx - 1] * 185) >> 8;
+                        if (aLeft > a) a = aLeft;
+                    }
+                    if (a <= 6) continue;
+
+                    int px = x + gx;
+                    if (px < 0 || px >= _texW) continue;
+
+                    if (a >= 248)
+                    {
+                        _pixels[rowOff + px] = color;
+                    }
+                    else
+                    {
+                        Color32 dst = _pixels[rowOff + px];
+                        int inv = 255 - a;
+                        _pixels[rowOff + px] = new Color32(
+                            (byte)((color.r * a + dst.r * inv) >> 8),
+                            (byte)((color.g * a + dst.g * inv) >> 8),
+                            (byte)((color.b * a + dst.b * inv) >> 8),
+                            255);
+                    }
+                }
+            }
+        }
+
+        private static void EnsureFontBaked()
+        {
+            if (_glyphsBaked)
+                return;
+            _glyphsBaked = true;
+
+            try
+            {
+                Font font = Resources.Load<Font>("Fonts/3270-Medium");
+                if (font == null || !font.dynamic)
+                {
+                    font = Font.CreateDynamicFontFromOSFont(
+                        new[] { "IBM 3270", "3270-Medium", "3270", "Consolas" },
+                        FontPixelSize);
+                }
+                if (font == null)
+                    return;
+
+                var sb = new StringBuilder(320);
+                for (int c = 33; c <= 126; c++) sb.Append((char)c);
+                for (int c = 0xA1; c <= 0xFF; c++) sb.Append((char)c);
+                sb.Append("\u2264\u2265\u2260\u03A9\u22C4\u237A\u22A5\u2229\u230A\u2286\u2207\u2206\u2373\u2192\u235E");
+                sb.Append("\u235F\u2339\u22A4\u222A\u2308\u2374\u2375\u2377\u25CB\u2190\u2359\u234B\u2352\u235D");
+                sb.Append("\u2336\u2355\u2282\u2283\u2191\u2193\u2395\u234E\u2349\u2296\u236A\u236B\u236C\u233F\u2340\u2338");
+
+                string allChars = sb.ToString();
+                font.RequestCharactersInTexture(allChars, FontPixelSize, FontStyle.Normal);
+
+                Texture atlasTex = font.material != null ? font.material.mainTexture : null;
+                if (atlasTex == null || atlasTex.width <= 0 || atlasTex.height <= 0)
+                    return;
+
+                int aw = atlasTex.width;
+                int ah = atlasTex.height;
+                var rt = RenderTexture.GetTemporary(aw, ah, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                var prevActive = RenderTexture.active;
+                Texture2D readable = null;
+
+                try
+                {
+                    Graphics.Blit(atlasTex, rt);
+                    RenderTexture.active = rt;
+                    readable = new Texture2D(aw, ah, TextureFormat.RGBA32, false);
+                    readable.ReadPixels(new Rect(0, 0, aw, ah), 0, 0);
+                    readable.Apply(false, false);
+
+                    Color32[] atlasPixels = readable.GetPixels32();
+                    byte minA = 255, maxA = 0;
+                    for (int i = 0; i < atlasPixels.Length; i++)
+                    {
+                        byte a = atlasPixels[i].a;
+                        if (a < minA) minA = a;
+                        if (a > maxA) maxA = a;
+                    }
+                    bool useAlpha = maxA > minA;
+
+                    // Calibrate vertical UV orientation on 'T' (top crossbar must have heavier ink than bottom stem)
+                    bool flipV = false;
+                    if (font.GetCharacterInfo('T', out CharacterInfo ciT, FontPixelSize, FontStyle.Normal))
+                    {
+                        byte[] normalT = SampleGlyphToCell(readable, ciT, useAlpha, false);
+                        byte[] flippedT = SampleGlyphToCell(readable, ciT, useAlpha, true);
+                        if (MeasureTopMinusBottom(flippedT) > MeasureTopMinusBottom(normalT))
+                            flipV = true;
+                    }
+
+                    foreach (char ch in allChars)
+                    {
+                        if (_bakedGlyphs.ContainsKey(ch))
+                            continue;
+                        if (font.GetCharacterInfo(ch, out CharacterInfo ci, FontPixelSize, FontStyle.Normal))
+                        {
+                            byte[] mask = SampleGlyphToCell(readable, ci, useAlpha, flipV);
+                            if (mask != null)
+                                _bakedGlyphs[ch] = mask;
+                        }
+                    }
+                }
+                finally
+                {
+                    RenderTexture.active = prevActive;
+                    RenderTexture.ReleaseTemporary(rt);
+                    if (readable != null)
+                        UnityEngine.Object.Destroy(readable);
+                }
+            }
+            catch
+            {
+                // Headless or batch mode fallback uses Font5x7
+            }
+        }
+
+        private static int MeasureTopMinusBottom(byte[] mask)
+        {
+            if (mask == null) return 0;
+            int top = 0, bot = 0;
+            for (int y = 0; y < CellH / 2; y++)
+            {
+                for (int x = 0; x < CellW; x++)
+                    top += mask[y * CellW + x];
+            }
+            for (int y = CellH / 2; y < CellH; y++)
+            {
+                for (int x = 0; x < CellW; x++)
+                    bot += mask[y * CellW + x];
+            }
+            return top - bot;
+        }
+
+        private static byte[] SampleGlyphToCell(Texture2D atlas, CharacterInfo ci, bool useAlpha, bool flipV)
+        {
+            int gw = ci.maxX - ci.minX;
+            int gh = ci.maxY - ci.minY;
+            var mask = new byte[CellW * CellH];
+            if (gw <= 0 || gh <= 0)
+                return mask;
+
+            int adv = ci.advance > 0 ? ci.advance : gw;
+            int originX = (CellW - adv) / 2;
+            int dstLeft = originX + ci.minX;
+            int dstTop = BaselineRow - ci.maxY;
+
+            for (int gy = 0; gy < gh; gy++)
+            {
+                int cy = dstTop + gy;
+                if (cy < 0 || cy >= CellH) continue;
+                float fy = (gy + 0.5f) / gh;
+
+                for (int gx = 0; gx < gw; gx++)
+                {
+                    int cx = dstLeft + gx;
+                    if (cx < 0 || cx >= CellW) continue;
+                    float fx = (gx + 0.5f) / gw;
+
+                    Vector2 uvTop = Vector2.Lerp(ci.uvTopLeft, ci.uvTopRight, fx);
+                    Vector2 uvBot = Vector2.Lerp(ci.uvBottomLeft, ci.uvBottomRight, fx);
+                    Vector2 uv = Vector2.Lerp(uvTop, uvBot, fy);
+                    float sampleV = flipV ? (1f - uv.y) : uv.y;
+
+                    Color c = atlas.GetPixelBilinear(uv.x, sampleV);
+                    float v = useAlpha ? c.a : c.r;
+                    // Slight phosphor gamma boost for crisp legibility
+                    v = Mathf.Clamp01(Mathf.Pow(v, 0.82f) * 1.08f);
+                    mask[cy * CellW + cx] = (byte)Mathf.RoundToInt(v * 255f);
+                }
+            }
+
+            return mask;
         }
 
         public void Dispose()
@@ -215,7 +646,6 @@ namespace j3270
 
         /// <summary>
         /// Returns the 5x7 column-major glyph bitmap (LSB = top row) for a printable ASCII char, or null.
-        /// Shared with other in-world text (e.g. Dymo cabinet labels) so everything uses one font.
         /// </summary>
         public static byte[] GetGlyphColumns(char ch)
         {
@@ -223,7 +653,7 @@ namespace j3270
             return idx >= 0 && idx < Font5x7.Length ? Font5x7[idx] : null;
         }
 
-        // Compact 5x7 ASCII bitmap font (chars 32..126, column-major LSB=top)
+        // Compact 5x7 ASCII fallback bitmap font (chars 32..126, column-major LSB=top)
         private static readonly byte[][] Font5x7 =
         {
             new byte[]{0x00,0x00,0x00,0x00,0x00}, // ' '

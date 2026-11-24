@@ -96,6 +96,9 @@ namespace j3270
                 byte curFg = 0;
                 byte curBg = 0;
                 byte curHl = 0;
+                byte curCs = 0;
+                byte curOl = 0;
+                byte curTr = 0;
 
                 while (pos < end)
                 {
@@ -114,9 +117,9 @@ namespace j3270
                             if (pos < end)
                             {
                                 byte fa = data[pos++];
-                                _screen.SetFieldStart(_screen.BufferPos, fa, 0, 0, 0);
+                                _screen.SetFieldStart(_screen.BufferPos, fa, 0, 0, 0, 0, 0, 0);
                                 _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
-                                curFg = 0; curBg = 0; curHl = 0;
+                                curFg = 0; curBg = 0; curHl = 0; curCs = 0; curOl = 0; curTr = 0;
                             }
                             break;
 
@@ -124,10 +127,7 @@ namespace j3270
                             if (pos < end)
                             {
                                 int pairCount = data[pos++];
-                                byte fa = 0;
-                                byte fg = 0;
-                                byte bg = 0;
-                                byte hl = 0;
+                                byte fa = 0, fg = 0, bg = 0, hl = 0, cs = 0, ol = 0, tr = 0;
                                 for (int i = 0; i < pairCount && pos + 1 < end; i++)
                                 {
                                     byte type = data[pos++];
@@ -135,11 +135,14 @@ namespace j3270
                                     if (type == DS3270Constants.XA_3270) fa = val;
                                     else if (type == DS3270Constants.XA_FOREGROUND) fg = val;
                                     else if (type == DS3270Constants.XA_BACKGROUND) bg = val;
-                                    else if (type == DS3270Constants.XA_HIGHLIGHTING) hl = val;
+                                    else if (type == DS3270Constants.XA_HIGHLIGHTING) hl = MapHighlightValue(val);
+                                    else if (type == DS3270Constants.XA_CHARSET) cs = val;
+                                    else if (type == DS3270Constants.XA_OUTLINING) ol = val;
+                                    else if (type == DS3270Constants.XA_TRANSPARENCY) tr = val;
                                 }
-                                _screen.SetFieldStart(_screen.BufferPos, fa, fg, bg, hl);
+                                _screen.SetFieldStart(_screen.BufferPos, fa, fg, bg, hl, cs, ol, tr);
                                 _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
-                                curFg = 0; curBg = 0; curHl = 0;
+                                curFg = 0; curBg = 0; curHl = 0; curCs = 0; curOl = 0; curTr = 0;
                             }
                             break;
 
@@ -148,10 +151,13 @@ namespace j3270
                             {
                                 byte type = data[pos++];
                                 byte val = data[pos++];
-                                if (type == DS3270Constants.XA_ALL) { curFg = 0; curBg = 0; curHl = 0; }
+                                if (type == DS3270Constants.XA_ALL) { curFg = 0; curBg = 0; curHl = 0; curCs = 0; curOl = 0; curTr = 0; }
                                 else if (type == DS3270Constants.XA_FOREGROUND) curFg = val;
                                 else if (type == DS3270Constants.XA_BACKGROUND) curBg = val;
-                                else if (type == DS3270Constants.XA_HIGHLIGHTING) curHl = val;
+                                else if (type == DS3270Constants.XA_HIGHLIGHTING) curHl = MapHighlightValue(val);
+                                else if (type == DS3270Constants.XA_CHARSET) curCs = val;
+                                else if (type == DS3270Constants.XA_OUTLINING) curOl = val;
+                                else if (type == DS3270Constants.XA_TRANSPARENCY) curTr = val;
                             }
                             break;
 
@@ -159,7 +165,29 @@ namespace j3270
                             if (pos < end)
                             {
                                 int pairCount = data[pos++];
-                                pos = Math.Min(end, pos + pairCount * 2);
+                                var existing = _screen.GetCellUnsafe(_screen.BufferPos);
+                                byte fa = existing.FieldAttribute;
+                                byte fg = existing.ForegroundColor;
+                                byte bg = existing.BackgroundColor;
+                                byte hl = existing.Highlighting;
+                                byte cs = existing.CharSet;
+                                byte ol = existing.Outlining;
+                                byte tr = existing.Transparency;
+                                for (int i = 0; i < pairCount && pos + 1 < end; i++)
+                                {
+                                    byte type = data[pos++];
+                                    byte val = data[pos++];
+                                    if (type == DS3270Constants.XA_3270) fa = val;
+                                    else if (type == DS3270Constants.XA_FOREGROUND) fg = val;
+                                    else if (type == DS3270Constants.XA_BACKGROUND) bg = val;
+                                    else if (type == DS3270Constants.XA_HIGHLIGHTING) hl = MapHighlightValue(val);
+                                    else if (type == DS3270Constants.XA_CHARSET) cs = val;
+                                    else if (type == DS3270Constants.XA_OUTLINING) ol = val;
+                                    else if (type == DS3270Constants.XA_TRANSPARENCY) tr = val;
+                                }
+                                if (existing.IsFieldStart)
+                                    _screen.SetFieldStart(_screen.BufferPos, fa, fg, bg, hl, cs, ol, tr);
+                                _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
                             }
                             break;
 
@@ -180,13 +208,17 @@ namespace j3270
                                 int target = DS3270Constants.DecodeBufferAddress(data[pos], data[pos + 1], _screen.Length);
                                 pos += 2;
                                 byte repChar = data[pos++];
+                                byte repCs = curCs;
                                 if (repChar == DS3270Constants.ORDER_GE && pos < end)
+                                {
                                     repChar = data[pos++];
+                                    repCs = DS3270Constants.CS_APL_GE;
+                                }
 
                                 int safety = _screen.Length;
                                 do
                                 {
-                                    _screen.SetChar(_screen.BufferPos, repChar, curFg, curBg, curHl);
+                                    _screen.SetChar(_screen.BufferPos, repChar, curFg, curBg, curHl, repCs, curOl, curTr);
                                     _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
                                 }
                                 while (_screen.BufferPos != target && --safety > 0);
@@ -202,7 +234,7 @@ namespace j3270
                                 do
                                 {
                                     if (!_screen.IsProtectedUnsafe(_screen.BufferPos))
-                                        _screen.SetChar(_screen.BufferPos, 0x00, 0, 0, 0);
+                                        _screen.SetChar(_screen.BufferPos, 0x00, 0, 0, 0, 0, 0, 0);
                                     _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
                                 }
                                 while (_screen.BufferPos != target && --safety > 0);
@@ -213,13 +245,13 @@ namespace j3270
                             if (pos < end)
                             {
                                 byte gc = data[pos++];
-                                _screen.SetChar(_screen.BufferPos, gc, curFg, curBg, curHl);
+                                _screen.SetChar(_screen.BufferPos, gc, curFg, curBg, curHl, DS3270Constants.CS_APL_GE, curOl, curTr);
                                 _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
                             }
                             break;
 
                         default:
-                            _screen.SetChar(_screen.BufferPos, b, curFg, curBg, curHl);
+                            _screen.SetChar(_screen.BufferPos, b, curFg, curBg, curHl, curCs, curOl, curTr);
                             _screen.BufferPos = _screen.Wrap(_screen.BufferPos + 1);
                             break;
                     }
@@ -229,6 +261,18 @@ namespace j3270
                     _screen.KeyboardLocked = false;
 
                 _screen.Touch();
+            }
+        }
+
+        private static byte MapHighlightValue(byte val)
+        {
+            switch (val)
+            {
+                case DS3270Constants.XAH_BLINK: return DS3270Constants.GR_BLINK;
+                case DS3270Constants.XAH_REVERSE: return DS3270Constants.GR_REVERSE;
+                case DS3270Constants.XAH_UNDERSCORE: return DS3270Constants.GR_UNDERLINE;
+                case DS3270Constants.XAH_INTENSIFY: return DS3270Constants.GR_INTENSIFY;
+                default: return 0;
             }
         }
 
