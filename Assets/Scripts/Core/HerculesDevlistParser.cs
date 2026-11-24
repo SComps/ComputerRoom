@@ -60,7 +60,7 @@ namespace ComputerRoom.Core
                     dev.Category = ClassifyDevice(dev.DeviceType, remainder);
 
                     // Ignore devices that cannot be represented as physical computer room cabinets
-                    // (e.g. CTCA/CTCT, QETH, LCS, OSA, 3705/2703 comms, 3287 end-user printers).
+                    // (e.g. CTCA/CTCT, QETH, LCS, OSA, 3705/2703 comms).
                     if (dev.Category == HerculesDeviceCategory.Other)
                     {
                         current = null;
@@ -149,6 +149,16 @@ namespace ComputerRoom.Core
                 dev.TerminalPort = termPort;
         }
 
+        public static bool IsClusterPrinterDeviceType(string deviceType)
+        {
+            if (string.IsNullOrEmpty(deviceType))
+                return false;
+            return deviceType.StartsWith("3287", StringComparison.OrdinalIgnoreCase) ||
+                   deviceType.StartsWith("3286", StringComparison.OrdinalIgnoreCase) ||
+                   deviceType.StartsWith("3284", StringComparison.OrdinalIgnoreCase) ||
+                   deviceType.StartsWith("3289", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static HerculesDeviceCategory ClassifyDevice(string devType, string remainder)
         {
             if (devType.StartsWith("3215") || devType.StartsWith("1052"))
@@ -181,7 +191,8 @@ namespace ComputerRoom.Core
                 return HerculesDeviceCategory.CardReader;
             }
 
-            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203"))
+            if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203") ||
+                devType.StartsWith("3287") || devType.StartsWith("3286") || devType.StartsWith("3284") || devType.StartsWith("3289"))
                 return HerculesDeviceCategory.Printer;
 
             if (devType.StartsWith("2311") || devType.StartsWith("2314") || devType.StartsWith("3330") ||

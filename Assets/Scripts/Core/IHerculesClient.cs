@@ -356,6 +356,7 @@ namespace ComputerRoom.Core
                 "HHC02279I 0:0190 3390 DASD/pub001.3390 [cu 3880] [1114 cyls] IO[1] open\n" +
                 "HHC02279I 0:0220 2314 DASD/sortw1.2314 [cu 2314] [203 cyls] IO[3] open\n" +
                 "HHC02279I 0:0221 2314 DASD/sortw2.2314 [cu 2314] [203 cyls] IO[3] open\n" +
+                "HHC02279I 0:00C7 3287 * IO[1]\n" +
                 "HHC02279I 0:0400 3270 * IO[6]\n" +
                 "HHC02279I 0:0401 3270 * IO[6]\n" +
                 "HHC02279I 0:0402 3270 * IO[6]";

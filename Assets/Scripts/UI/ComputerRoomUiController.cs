@@ -144,8 +144,14 @@ namespace ComputerRoom.UI
 
             if (unit is TapeDriveUnit)
                 RefreshTapeList();
-            else if (unit is CardReaderPunchUnit)
+            else if (unit is CardReaderPunchUnit cardUnit)
+            {
+                if (cardUnit.Role == CardUnitRole.Reader3505)
+                    _cardTab = 0;
+                else if (cardUnit.Role == CardUnitRole.Punch3525)
+                    _cardTab = 1;
                 RefreshCardLists();
+            }
             else if (unit is Printer1403Unit prt)
                 RefreshPrintoutList(prt);
             else if (unit is OperatorConsoleUnit)

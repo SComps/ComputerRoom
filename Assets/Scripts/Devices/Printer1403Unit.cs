@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ComputerRoom.Core;
 using UnityEngine;
@@ -6,7 +7,8 @@ namespace ComputerRoom.Devices
 {
     public class Printer1403Unit : BaseDeviceUnit
     {
-        [Header("IBM 1403 Line Printer")]
+        [Header("IBM 1403 Line Printer / 3287 Cluster Printer")]
+        public bool IsClusterPrinter3287 = false;
         public Renderer ReadyLedRenderer;
         public List<HerculesDeviceInfo> BoundPrinters = new List<HerculesDeviceInfo>();
 
@@ -16,11 +18,17 @@ namespace ComputerRoom.Devices
         private float _printActivityTimer;
         private AudioSource _printSource;
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(-0.48f, 1.33f, 0.462f);
+        protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
+            ? new Vector3(0.22f, 0.885f, 0.214f)
+            : new Vector3(-0.55f, 0.985f, 0.398f);
+
         protected override string DymoLabelText => $"{CuuAddress}  {DeviceModel}";
 
         public bool IsPrinting => _printActivityTimer > 0f;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
+
+        public static bool IsClusterDeviceType(string deviceType) =>
+            HerculesDevlistParser.IsClusterPrinterDeviceType(deviceType);
 
         public override string StatusSummary
         {
@@ -30,10 +38,12 @@ namespace ComputerRoom.Devices
                 {
                     string target = !string.IsNullOrWhiteSpace(BoundDeviceInfo.AttachedResource) && BoundDeviceInfo.AttachedResource != "*"
                         ? System.IO.Path.GetFileName(BoundDeviceInfo.AttachedResource)
-                        : "Spool";
+                        : "Spool / Cluster";
                     return $"{(IsPrinting ? "PRINTING" : "Online")} • IBM {DeviceModel} ({target}) • Click to inspect output";
                 }
-                return "IBM 1403 Line Printer — Click to inspect greenbar output & printer queues";
+                return IsClusterPrinter3287
+                    ? "IBM 3287 Tabletop Cluster Printer — Click to inspect terminal printouts"
+                    : "IBM 1403 Line Printer — Click to inspect greenbar output & printer queues";
             }
         }
 
@@ -41,15 +51,15 @@ namespace ComputerRoom.Devices
         {
             if (info != null)
             {
-                string model = (info.DeviceType ?? "1403").ToUpperInvariant();
+                string model = (info.DeviceType ?? (IsClusterPrinter3287 ? "3287" : "1403")).ToUpperInvariant();
                 if (model.StartsWith("1403"))
-                    UnitDisplayName = "IBM 1403 Model N1 Line Printer";
+                    UnitDisplayName = "IBM 1403 Line Printer";
                 else if (model.StartsWith("3211"))
                     UnitDisplayName = "IBM 3211 Line Printer";
                 else if (model.StartsWith("3203"))
                     UnitDisplayName = "IBM 3203 Line Printer";
-                else if (model.StartsWith("3287"))
-                    UnitDisplayName = "IBM 3287 Printer";
+                else if (IsClusterDeviceType(model))
+                    UnitDisplayName = $"IBM {model} Cluster Printer";
                 else
                     UnitDisplayName = $"IBM {model} Printer";
             }
@@ -58,13 +68,18 @@ namespace ComputerRoom.Devices
 
         private void Awake()
         {
+            RebindVisualReferences();
+            _printSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.Printer1403, 0.34f, 11f);
+        }
+
+        public void RebindVisualReferences()
+        {
             if (VisualRoot != null)
             {
                 _greenbarStack = VisualRoot.Find("GreenbarStack");
                 if (_greenbarStack != null)
                     _greenbarBasePos = _greenbarStack.localPosition;
             }
-            _printSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.Printer1403, 0.34f, 11f);
         }
 
         public void UpdateLiveTelemetry(List<HerculesDeviceInfo> printers)
@@ -82,7 +97,8 @@ namespace ComputerRoom.Devices
         public void TriggerPrintActivity(float durationSeconds = 2.4f)
         {
             _printActivityTimer = Mathf.Max(_printActivityTimer, durationSeconds);
-            ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
+            if (!IsClusterPrinter3287)
+                ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
         }
 
         private void Update()

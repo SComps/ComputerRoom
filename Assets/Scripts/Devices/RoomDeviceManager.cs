@@ -20,8 +20,11 @@ namespace ComputerRoom.Devices
         public OperatorConsoleUnit OperatorConsole;
         public Terminal3279Unit MvsConsoleTerminal;
         public CardReaderPunchUnit CardUnit;
+        public CardReaderPunchUnit CardPunchUnit;
         public Printer1403Unit Printer1403;
+        public Printer1403Unit Printer3287;
         public List<Printer1403Unit> Printers = new List<Printer1403Unit>();
+        public List<Printer1403Unit> ClusterPrinters = new List<Printer1403Unit>();
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
         public List<Terminal3279Unit> Terminals = new List<Terminal3279Unit>();
         public List<DasdUnit> DasdUnits = new List<DasdUnit>();
@@ -58,11 +61,153 @@ namespace ComputerRoom.Devices
             Instance = this;
             Application.runInBackground = true;
 
+            UpgradeLegacySceneVisualsIfNeeded();
+
             if (Printer1403 != null && !Printers.Contains(Printer1403))
                 Printers.Insert(0, Printer1403);
+            if (Printer3287 != null && !ClusterPrinters.Contains(Printer3287))
+                ClusterPrinters.Insert(0, Printer3287);
 
             Config = RoomConfigService.Load();
             RebuildServices();
+        }
+
+        /// <summary>
+        /// Automatically upgrades any pre-existing scene objects (if Play is pressed before running
+        /// Tools -> Computer Room -> Rebuild All Prefabs & Scene) to the sculpted 1403, 3505, 3525,
+        /// 3278/3279, and 3287 3D models.
+        /// </summary>
+        private void UpgradeLegacySceneVisualsIfNeeded()
+        {
+            bool needsUpgrade =
+                (Printer1403 != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot)) ||
+                (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
+                CardPunchUnit == null ||
+                Printer3287 == null ||
+                (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
+
+            if (!needsUpgrade && Terminals != null)
+            {
+                foreach (var t in Terminals)
+                {
+                    if (t != null && !DeviceModelBuilder.IsAlreadySculpted(t.VisualRoot))
+                    {
+                        needsUpgrade = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!needsUpgrade)
+                return;
+
+            Material existingScreen = null;
+            Material existingKbd = null;
+            Material existingDesk = null;
+
+            Terminal3279Unit sampleTerm = MvsConsoleTerminal != null
+                ? MvsConsoleTerminal
+                : (Terminals != null && Terminals.Count > 0 ? Terminals[0] : null);
+            if (sampleTerm != null && sampleTerm.VisualRoot != null)
+            {
+                var scr = sampleTerm.VisualRoot.Find("CrtScreen");
+                if (scr != null) existingScreen = scr.GetComponent<Renderer>()?.sharedMaterial;
+                var kbd = sampleTerm.VisualRoot.Find("Keyboard3270_Detailed/KbdKeycapDeck");
+                if (kbd != null) existingKbd = kbd.GetComponent<Renderer>()?.sharedMaterial;
+                var dsk = sampleTerm.VisualRoot.Find("DeskTop");
+                if (dsk != null) existingDesk = dsk.GetComponent<Renderer>()?.sharedMaterial;
+            }
+
+            var palette = DeviceMaterialPalette.CreateRuntimeFallback(existingScreen, existingKbd, existingDesk);
+
+            if (Printer1403 != null && Printer1403.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot))
+            {
+                Printer1403.IsClusterPrinter3287 = false;
+                DeviceModelBuilder.Populate1403PrinterVisuals(Printer1403, Printer1403.VisualRoot, palette);
+                Printer1403.RebindVisualReferences();
+                Printer1403.RefreshDymoLabel();
+            }
+
+            if (CardUnit != null && CardUnit.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot))
+            {
+                CardUnit.gameObject.name = "IBM_3505_CardReader";
+                CardUnit.UnitId = "CARD-3505-000C";
+                CardUnit.UnitDisplayName = "IBM 3505 Card Reader";
+                CardUnit.Role = CardUnitRole.Reader3505;
+                CardUnit.transform.position = new Vector3(1.22f, 0f, -1.6f);
+                CardUnit.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                DeviceModelBuilder.Populate3505ReaderVisuals(CardUnit, CardUnit.VisualRoot, palette);
+                CardUnit.RefreshDymoLabel();
+            }
+
+            if (CardPunchUnit == null)
+            {
+                var punchGo = new GameObject("IBM_3525_CardPunch");
+                if (CardUnit != null && CardUnit.transform.parent != null)
+                    punchGo.transform.SetParent(CardUnit.transform.parent, false);
+                punchGo.transform.position = new Vector3(2.58f, 0f, -1.6f);
+                punchGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                punchGo.AddComponent<BoxCollider>();
+
+                var punchUnit = punchGo.AddComponent<CardReaderPunchUnit>();
+                punchUnit.UnitId = "CARD-3525-000D";
+                punchUnit.UnitDisplayName = "IBM 3525 Card Punch";
+                punchUnit.Role = CardUnitRole.Punch3525;
+                punchUnit.ReaderCuu = "000C";
+                punchUnit.PunchCuu = "000D";
+
+                var vis = new GameObject("VisualRoot").transform;
+                vis.SetParent(punchGo.transform, false);
+                punchUnit.VisualRoot = vis;
+                DeviceModelBuilder.Populate3525PunchVisuals(punchUnit, vis, palette);
+                punchUnit.RefreshDymoLabel();
+                CardPunchUnit = punchUnit;
+            }
+
+            if (Printer3287 == null)
+            {
+                var p3287Go = new GameObject("IBM_3287_Printer_00C7");
+                if (Terminals != null && Terminals.Count > 0 && Terminals[0] != null && Terminals[0].transform.parent != null)
+                    p3287Go.transform.SetParent(Terminals[0].transform.parent, false);
+                p3287Go.transform.position = new Vector3(-5.2f, 0f, -3.65f);
+                p3287Go.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                p3287Go.AddComponent<BoxCollider>();
+
+                var p3287Unit = p3287Go.AddComponent<Printer1403Unit>();
+                p3287Unit.IsClusterPrinter3287 = true;
+                p3287Unit.UnitId = "PRINTER-00C7";
+                p3287Unit.UnitDisplayName = "IBM 3287 Cluster Printer";
+                p3287Unit.CuuAddress = "00C7";
+                p3287Unit.DeviceModel = "3287";
+
+                var vis = new GameObject("VisualRoot").transform;
+                vis.SetParent(p3287Go.transform, false);
+                p3287Unit.VisualRoot = vis;
+                DeviceModelBuilder.Populate3287PrinterVisuals(p3287Unit, vis, palette);
+                p3287Unit.RebindVisualReferences();
+                p3287Unit.RefreshDymoLabel();
+                Printer3287 = p3287Unit;
+            }
+
+            if (MvsConsoleTerminal != null && MvsConsoleTerminal.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot))
+            {
+                DeviceModelBuilder.Populate3278TerminalVisuals(MvsConsoleTerminal, MvsConsoleTerminal.VisualRoot, palette);
+                MvsConsoleTerminal.RebindVisualReferences();
+                MvsConsoleTerminal.RefreshDymoLabel();
+            }
+
+            if (Terminals != null)
+            {
+                foreach (var t in Terminals)
+                {
+                    if (t != null && t.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(t.VisualRoot))
+                    {
+                        DeviceModelBuilder.Populate3278TerminalVisuals(t, t.VisualRoot, palette);
+                        t.RebindVisualReferences();
+                        t.RefreshDymoLabel();
+                    }
+                }
+            }
         }
 
         private async void Start()
@@ -146,8 +291,6 @@ namespace ComputerRoom.Devices
             _isPollingTelemetry = true;
             try
             {
-                // Uses Hercules' silent /cgi-bin/registers/psw and /cgi-bin/debug/device/list endpoints
-                // so zero lines are written to the 0009 Hercules console syslog!
                 var telemetry = await Client.GetSilentTelemetryAsync();
                 if (!telemetry.Success)
                     return;
@@ -155,7 +298,8 @@ namespace ComputerRoom.Devices
                 var byCuu = new Dictionary<string, HerculesSilentDeviceState>(telemetry.Devices.Count);
                 bool anyDeviceBusy = false;
                 bool anyPrinterBusy = false;
-                bool anyCardBusy = false;
+                bool anyReaderBusy = false;
+                bool anyPunchBusy = false;
 
                 foreach (var d in telemetry.Devices)
                 {
@@ -165,8 +309,10 @@ namespace ComputerRoom.Devices
                         anyDeviceBusy = true;
                         if (d.DeviceClass == "PRT")
                             anyPrinterBusy = true;
-                        else if (d.DeviceClass == "RDR" || d.DeviceClass == "PCH")
-                            anyCardBusy = true;
+                        else if (d.DeviceClass == "RDR")
+                            anyReaderBusy = true;
+                        else if (d.DeviceClass == "PCH")
+                            anyPunchBusy = true;
                     }
                 }
 
@@ -186,8 +332,19 @@ namespace ComputerRoom.Devices
                     Printer1403.TriggerPrintActivity(2.2f);
                 }
 
-                if (CardUnit != null && anyCardBusy)
+                if (ClusterPrinters != null)
+                {
+                    foreach (var cprt in ClusterPrinters)
+                    {
+                        if (cprt != null && byCuu.TryGetValue(cprt.CuuAddress, out var st) && st.IsBusy)
+                            cprt.TriggerPrintActivity(2.2f);
+                    }
+                }
+
+                if (anyReaderBusy && CardUnit != null)
                     CardUnit.PlayCardFeedSound();
+                if (anyPunchBusy)
+                    (CardPunchUnit != null ? CardPunchUnit : CardUnit)?.PlayCardFeedSound();
 
                 foreach (var td in TapeDrives)
                 {
@@ -245,8 +402,6 @@ namespace ComputerRoom.Devices
 
             HerculesSystemSnapshot snapshot = await Client.DiscoverConfigurationAsync();
 
-            // Newly started Hercules (e.g. bundled TK5) can take a few extra seconds for
-            // its HTTP CGI handler to respond cleanly; retry before falling back to offline mode.
             if (!snapshot.Connected && !Config.UseOfflineSimulation)
             {
                 for (int attempt = 2; attempt <= 4; attempt++)
@@ -281,8 +436,6 @@ namespace ComputerRoom.Devices
 
         public void SaveAndApplyConfig(RoomConfig updated)
         {
-            // Disconnect any existing j3270 sockets from the previous Hercules host so
-            // switching instances (e.g. remote -> bundled TK5) reconnects live without restarting.
             ShutdownAllSessions();
             Config = updated;
             RoomConfigService.Save(Config);
@@ -300,8 +453,6 @@ namespace ComputerRoom.Devices
                 Mainframe.RefreshDymoLabel();
             }
 
-            // Bind Hercules Console (3215/1052, defaulting to 0009 if not explicitly defined)
-            // and MVS 3270 Master Console (0010 / GROUP=CONSOLE)
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
             if (OperatorConsole != null)
             {
@@ -343,22 +494,29 @@ namespace ComputerRoom.Devices
                     MvsConsoleTerminal.BindHerculesDevice(mvsCon);
             }
 
-            // When connected to a live Hercules instance, never show fake unbound placeholder cabinets
-            // (such as the scene's default 0101-0103 / 0310-0313 tape slots).
             bool showUnboundShowcase = snapshot.IsSimulated && Config.KeepShowcaseLayoutWhenSynced;
 
-            // Bind Printers — prioritize 1403 (especially 000E) as the main printer, and give each printer its own cabinet
-            var printers = snapshot.GetByCategory(HerculesDeviceCategory.Printer);
-            printers.Sort(ComparePrinterPriority);
+            // Split printers into floor-standing Line Printers (1403/3211/3203) vs Tabletop Cluster Printers (3287)
+            var allPrinters = snapshot.GetByCategory(HerculesDeviceCategory.Printer);
+            var linePrinters = new List<HerculesDeviceInfo>();
+            var clusterPrinters = new List<HerculesDeviceInfo>();
+            foreach (var p in allPrinters)
+            {
+                if (Printer1403Unit.IsClusterDeviceType(p.DeviceType))
+                    clusterPrinters.Add(p);
+                else
+                    linePrinters.Add(p);
+            }
+            linePrinters.Sort(ComparePrinterPriority);
 
             if (Printer1403 != null && !Printers.Contains(Printer1403))
                 Printers.Insert(0, Printer1403);
 
             if (Printer1403 != null)
             {
-                while (Printers.Count < printers.Count)
+                while (Printers.Count < linePrinters.Count)
                 {
-                    int extraIdx = Printers.Count - 1; // 0-based index for additional printer cabinets
+                    int extraIdx = Printers.Count - 1;
                     int row = extraIdx / 4;
                     int col = extraIdx % 4;
                     float x = -2.2f - col * 1.70f;
@@ -383,22 +541,48 @@ namespace ComputerRoom.Devices
                     var unit = Printers[i];
                     if (unit == null) continue;
 
-                    if (i < printers.Count)
+                    if (i < linePrinters.Count)
                     {
                         unit.gameObject.SetActive(true);
-                        unit.gameObject.name = $"IBM_{printers[i].DeviceType}_Printer_{printers[i].CuuAddress}";
-                        unit.UnitId = $"PRINTER-{printers[i].CuuAddress}";
-                        unit.BoundPrinters = new List<HerculesDeviceInfo> { printers[i] };
-                        unit.BindHerculesDevice(printers[i]);
+                        unit.gameObject.name = $"IBM_{linePrinters[i].DeviceType}_Printer_{linePrinters[i].CuuAddress}";
+                        unit.UnitId = $"PRINTER-{linePrinters[i].CuuAddress}";
+                        unit.BoundPrinters = new List<HerculesDeviceInfo> { linePrinters[i] };
+                        unit.BindHerculesDevice(linePrinters[i]);
                     }
                     else
                     {
-                        unit.gameObject.SetActive(i == 0 && (printers.Count == 0 || showUnboundShowcase));
+                        unit.gameObject.SetActive(i == 0 && (linePrinters.Count == 0 || showUnboundShowcase));
                     }
                 }
             }
 
-            // Bind Card Readers & Punches
+            // Bind 3287 Tabletop Cluster Printers near the 3278/3279 user terminals
+            if (Printer3287 != null && !ClusterPrinters.Contains(Printer3287))
+                ClusterPrinters.Insert(0, Printer3287);
+
+            if (Printer3287 != null)
+            {
+                for (int i = 0; i < ClusterPrinters.Count; i++)
+                {
+                    var unit = ClusterPrinters[i];
+                    if (unit == null) continue;
+
+                    if (i < clusterPrinters.Count)
+                    {
+                        unit.gameObject.SetActive(true);
+                        unit.gameObject.name = $"IBM_{clusterPrinters[i].DeviceType}_Printer_{clusterPrinters[i].CuuAddress}";
+                        unit.UnitId = $"PRINTER-{clusterPrinters[i].CuuAddress}";
+                        unit.BoundPrinters = new List<HerculesDeviceInfo> { clusterPrinters[i] };
+                        unit.BindHerculesDevice(clusterPrinters[i]);
+                    }
+                    else
+                    {
+                        unit.gameObject.SetActive(i == 0 && showUnboundShowcase);
+                    }
+                }
+            }
+
+            // Bind separate 3505 Card Reader & 3525 Card Punch cabinets
             var readers = snapshot.GetByCategory(HerculesDeviceCategory.CardReader);
             var punches = snapshot.GetByCategory(HerculesDeviceCategory.CardPunch);
             if (CardUnit != null)
@@ -407,10 +591,20 @@ namespace ComputerRoom.Devices
                 CardUnit.BoundPunches = punches;
                 if (readers.Count > 0) CardUnit.ReaderCuu = readers[0].CuuAddress;
                 if (punches.Count > 0) CardUnit.PunchCuu = punches[0].CuuAddress;
+                CardUnit.gameObject.SetActive(readers.Count > 0 || showUnboundShowcase || (readers.Count == 0 && punches.Count == 0));
                 CardUnit.RefreshDymoLabel();
             }
+            if (CardPunchUnit != null)
+            {
+                CardPunchUnit.BoundReaders = readers;
+                CardPunchUnit.BoundPunches = punches;
+                if (readers.Count > 0) CardPunchUnit.ReaderCuu = readers[0].CuuAddress;
+                if (punches.Count > 0) CardPunchUnit.PunchCuu = punches[0].CuuAddress;
+                CardPunchUnit.gameObject.SetActive(punches.Count > 0 || showUnboundShowcase || (readers.Count == 0 && punches.Count == 0));
+                CardPunchUnit.RefreshDymoLabel();
+            }
 
-            // Bind Tape Drives (up to all slots in room)
+            // Bind Tape Drives
             var tapes = snapshot.GetByCategory(HerculesDeviceCategory.TapeDrive);
             for (int i = 0; i < TapeDrives.Count; i++)
             {
@@ -449,7 +643,7 @@ namespace ComputerRoom.Devices
             if (Config.AutoConnectJ3270OnStart && snapshot.Connected && !snapshot.IsSimulated)
                 _ = AutoConnectTerminalsAsync();
 
-            // Group DASD volumes by DeviceType (3350, 3380, 3390, 2314, etc.) so each model gets its own authentic cabinet!
+            // Group DASD volumes by DeviceType
             var dasdVolumes = snapshot.GetByCategory(HerculesDeviceCategory.Dasd);
             var cabinetGroups = new List<List<HerculesDeviceInfo>>();
             var byModel = new Dictionary<string, List<HerculesDeviceInfo>>();
@@ -568,8 +762,6 @@ namespace ComputerRoom.Devices
 
         private async Task VaryMasterConsoleAfterIplAsync()
         {
-            // When TK5 has just started, MVS takes ~15-25s to complete IPL and start DIDOCS.
-            // Re-issue /v 010,console,auth=all once MVS is up so 0010 activates automatically.
             await Task.Delay(18000);
             if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
                 return;

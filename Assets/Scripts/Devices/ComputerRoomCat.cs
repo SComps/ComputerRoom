@@ -22,8 +22,8 @@ namespace ComputerRoom.Devices
         // Warm cabinet tops paired with their adjacent open-aisle takeoff/landing positions
         private static readonly NapSpot[] CabinetNapSpots =
         {
-            new NapSpot { DeviceTag = "PRINTER_1403", FloorTakeoff = new Vector3(-1.6f, 0f, -3.0f), CabinetTop = new Vector3(-1.6f, 1.39f, -1.70f), NapYaw = 165f }, // IBM 1403 Printer hood
-            new NapSpot { DeviceTag = "CARD_2540",    FloorTakeoff = new Vector3( 1.8f, 0f, -2.9f), CabinetTop = new Vector3( 1.8f, 1.16f, -1.60f), NapYaw = 195f }, // IBM 2540 Card Reader/Punch top
+            new NapSpot { DeviceTag = "PRINTER_1403", FloorTakeoff = new Vector3(-1.6f, 0f, -3.0f), CabinetTop = new Vector3(-1.12f, 1.37f, -1.70f), NapYaw = 165f }, // IBM 1403 Printer right drive hood
+            new NapSpot { DeviceTag = "CARD_2540",    FloorTakeoff = new Vector3( 2.6f, 0f, -2.9f), CabinetTop = new Vector3( 2.62f, 1.22f, -1.62f), NapYaw = 195f }, // IBM 3525 Card Punch flat top hood
             new NapSpot { DeviceTag = "MAINFRAME",    FloorTakeoff = new Vector3( 0.0f, 0f,  2.5f), CabinetTop = new Vector3( 0.8f, 1.92f,  3.80f), NapYaw = 175f }, // IBM System/370 warm top
             new NapSpot { DeviceTag = "DASD",         FloorTakeoff = new Vector3(-2.6f, 0f,  5.1f), CabinetTop = new Vector3(-2.6f, 1.36f,  6.40f), NapYaw = 180f }, // IBM 3350 DASD cabinet top
             new NapSpot { DeviceTag = "TERMINAL",     FloorTakeoff = new Vector3(-3.8f, 0f,  0.1f), CabinetTop = new Vector3(-5.1f, 0.77f,  0.10f), NapYaw =  95f }  // IBM 3279 Workstation desk

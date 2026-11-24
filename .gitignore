@@ -46,6 +46,10 @@ sysinfo.txt
 /ExternalData/
 /Releases/
 
+# Local reference photographs (reference-only, never bundled or used as textures)
+/Images/
+/images/
+
 # OS files
 .DS_Store
 Thumbs.db

@@ -203,5 +203,25 @@ HHC02279I 0:0400 3270 * IO[6]
             string ispfCmd = cfg.BuildCommand(includeTsoPrefix: true);
             StringAssert.StartsWith("TSO IND$FILE PUT ", ispfCmd);
         }
+
+        [Test]
+        public void DevlistParser_Classifies3287ClusterPrinterAnd3505_3525CardSubsystem()
+        {
+            const string tk5Sample = @"<PRE>
+HHC02279I 0:000C 3505 3505 sockdev ascii trunc eof IO[1]
+HHC02279I 0:000D 3525 pch/pch00d.txt ascii IO[0] open
+HHC02279I 0:000E 1403 prt/prt00e.txt crlf IO[4] open
+HHC02279I 0:00C7 3287 * IO[0]
+</PRE>";
+
+            var devices = HerculesDevlistParser.ParseDevlist(tk5Sample);
+            Assert.AreEqual(4, devices.Count);
+            Assert.AreEqual(HerculesDeviceCategory.CardReader, devices[0].Category);
+            Assert.AreEqual(HerculesDeviceCategory.CardPunch, devices[1].Category);
+            Assert.AreEqual(HerculesDeviceCategory.Printer, devices[2].Category);
+            Assert.IsFalse(HerculesDevlistParser.IsClusterPrinterDeviceType(devices[2].DeviceType));
+            Assert.AreEqual(HerculesDeviceCategory.Printer, devices[3].Category);
+            Assert.IsTrue(HerculesDevlistParser.IsClusterPrinterDeviceType(devices[3].DeviceType));
+        }
     }
 }

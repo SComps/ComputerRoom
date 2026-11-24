@@ -70,10 +70,18 @@ namespace ComputerRoom.Devices
             }
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.14f, 1.262f, 0.166f);
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.292f, 0.169f);
         protected override string DymoLabelText => IsMvsConsole
             ? $"{CuuAddress}  MVS CONS"
             : $"{CuuAddress}  3279";
+
+        public void RebindVisualReferences()
+        {
+            _screenMaterialInstance = null;
+            ScreenRenderer = null;
+            EnsureScreenRenderer();
+            _lastRenderedVersion = -1;
+        }
 
         private void Awake()
         {

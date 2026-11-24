@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using ComputerRoom.Devices;
 using ComputerRoom.Player;
 using ComputerRoom.UI;
@@ -56,7 +57,21 @@ namespace ComputerRoom.Editor
                 new Color(0.04f, 0.05f, 0.06f),
                 "Modern IBM Z enterprise mainframe cabinet profile (future phase swap option).");
 
-            // 2. URP PBR Materials (balanced albedo & normal maps for ACES tonemapping)
+            // 2. Clean-room Procedural Panel/Form Textures + URP PBR Materials (zero reference photos copied)
+            EnsureFolderPath("Assets/Art/Textures");
+            SaveProceduralPng($"{TexturesDir}/proc_1403_ctrl.png", ProceduralDeviceArt.Get1403ControlPanelTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3505_ctrl.png", ProceduralDeviceArt.Get3505OperatorPanelTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3525_ctrl.png", ProceduralDeviceArt.Get3525OperatorPanelTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3287_pod.png", ProceduralDeviceArt.Get3287ControlPodTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3287_chart.png", ProceduralDeviceArt.Get3287StatusChartTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3278_status.png", ProceduralDeviceArt.Get3278StatusStripTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_greenbar_form.png", ProceduralDeviceArt.GetGreenbarFormTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_badge_1403.png", ProceduralDeviceArt.GetModelBadgeTexture("1403"));
+            SaveProceduralPng($"{TexturesDir}/proc_badge_3505.png", ProceduralDeviceArt.GetModelBadgeTexture("3505"));
+            SaveProceduralPng($"{TexturesDir}/proc_badge_3525.png", ProceduralDeviceArt.GetModelBadgeTexture("3525"));
+            SaveProceduralPng($"{TexturesDir}/proc_badge_3287.png", ProceduralDeviceArt.GetModelBadgeTexture("3287"));
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
             ConfigureNormalMap("Assets/Art/Textures/raised_floor_normal.png");
             var matFloor = CreateLitMaterial($"{MaterialsDir}/RaisedFloor.mat", Color.white, $"{TexturesDir}/raised_floor_tile.png", new Vector2(9f, 8f), 0.14f, 0.48f);
             AssignNormalMap(matFloor, $"{TexturesDir}/raised_floor_normal.png", new Vector2(9f, 8f), 0.7f);
@@ -65,8 +80,11 @@ namespace ComputerRoom.Editor
             var matWall = CreateLitMaterial($"{MaterialsDir}/RoomWall.mat", new Color(0.76f, 0.78f, 0.76f), null, Vector2.one, 0f, 0.18f);
             var matIbmBlue = CreateLitMaterial($"{MaterialsDir}/IbmClassicBlue.mat", new Color(0.095f, 0.34f, 0.58f), null, Vector2.one, 0.28f, 0.58f);
             var matOffWhite = CreateLitMaterial($"{MaterialsDir}/IbmOffWhite.mat", new Color(0.79f, 0.78f, 0.74f), null, Vector2.one, 0.10f, 0.42f);
+            var matPebbleGrey = CreateLitMaterial($"{MaterialsDir}/IbmPebbleGrey.mat", new Color(0.46f, 0.48f, 0.50f), null, Vector2.one, 0.18f, 0.40f);
             var matCharcoal = CreateLitMaterial($"{MaterialsDir}/IbmCharcoal.mat", new Color(0.12f, 0.13f, 0.15f), null, Vector2.one, 0.38f, 0.45f);
             var matAluminum = CreateLitMaterial($"{MaterialsDir}/BrushedAluminum.mat", new Color(0.72f, 0.74f, 0.77f), null, Vector2.one, 0.85f, 0.72f);
+            var matSteelFrame = CreateLitMaterial($"{MaterialsDir}/SteelFrame.mat", new Color(0.53f, 0.52f, 0.49f), null, Vector2.one, 0.72f, 0.56f);
+            var matClearAcrylic = CreateGlassMaterial($"{MaterialsDir}/ClearAcrylic.mat", new Color(0.72f, 0.78f, 0.82f, 0.30f));
             var matDesk = CreateLitMaterial($"{MaterialsDir}/OperatorDesk.mat", new Color(0.55f, 0.50f, 0.42f), null, Vector2.one, 0.05f, 0.30f);
             var matGlass = CreateGlassMaterial($"{MaterialsDir}/ObservationGlass.mat", new Color(0.45f, 0.68f, 0.82f, 0.24f));
             var matTroffer = CreateEmissiveMaterial($"{MaterialsDir}/FluorescentTroffer.mat", new Color(0.96f, 0.98f, 1f), new Color(1.5f, 1.58f, 1.70f));
@@ -75,27 +93,66 @@ namespace ComputerRoom.Editor
 
             var matS370Panel = CreateLitMaterial($"{MaterialsDir}/S370FrontPanel.mat", Color.white, $"{TexturesDir}/s370_front_panel.jpg", Vector2.one, 0.18f, 0.45f, true, 0.28f);
             var mat3420Front = CreateLitMaterial($"{MaterialsDir}/Ibm3420Front.mat", Color.white, $"{TexturesDir}/ibm3420_tape_front.jpg", Vector2.one, 0.22f, 0.52f, true, 0.12f);
-            var mat2540Front = CreateLitMaterial($"{MaterialsDir}/Ibm2540Front.mat", Color.white, $"{TexturesDir}/ibm2540_card_front.jpg", Vector2.one, 0.16f, 0.45f, true, 0.08f);
-            var mat1403Front = CreateLitMaterial($"{MaterialsDir}/Ibm1403Front.mat", Color.white, $"{TexturesDir}/ibm1403_printer_front.jpg", Vector2.one, 0.18f, 0.48f, true, 0.10f);
             var mat3350Front = CreateLitMaterial($"{MaterialsDir}/Ibm3350DasdFront.mat", Color.white, $"{TexturesDir}/ibm3350_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
             var mat3380Front = CreateLitMaterial($"{MaterialsDir}/Ibm3380DasdFront.mat", Color.white, $"{TexturesDir}/ibm3380_dasd_front.png", Vector2.one, 0.16f, 0.46f, true, 0.14f);
             var mat3390Front = CreateLitMaterial($"{MaterialsDir}/Ibm3390DasdFront.mat", Color.white, $"{TexturesDir}/ibm3390_dasd_front.png", Vector2.one, 0.18f, 0.48f, true, 0.14f);
             var mat2314Front = CreateLitMaterial($"{MaterialsDir}/Ibm2314DasdFront.mat", Color.white, $"{TexturesDir}/ibm2314_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
             var matExitSign = CreateLitMaterial($"{MaterialsDir}/ExitSign.mat", Color.white, $"{TexturesDir}/exit_sign.png", Vector2.one, 0.1f, 0.5f, true, 1.35f);
-            var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", new Color(0.86f, 0.94f, 0.84f), null, Vector2.one, 0f, 0.15f);
+            var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", Color.white, $"{TexturesDir}/proc_greenbar_form.png", Vector2.one, 0f, 0.16f);
+            var matManilaCard = CreateLitMaterial($"{MaterialsDir}/PunchCardManila.mat", new Color(0.88f, 0.82f, 0.66f), null, Vector2.one, 0.02f, 0.20f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
             var matKeyboardTop = CreateLitMaterial($"{MaterialsDir}/Ibm3270Keyboard.mat", Color.white, $"{TexturesDir}/ibm3270_keyboard.png", Vector2.one, 0.06f, 0.34f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
             var matLed = CreateEmissiveMaterial($"{MaterialsDir}/StatusLed.mat", new Color(0.95f, 0.65f, 0.1f), new Color(1.8f, 1.2f, 0.2f));
 
+            var matCtrl1403 = CreateLitMaterial($"{MaterialsDir}/Ibm1403CtrlPanel.mat", Color.white, $"{TexturesDir}/proc_1403_ctrl.png", Vector2.one, 0.12f, 0.46f, true, 0.15f);
+            var matCtrl3505 = CreateLitMaterial($"{MaterialsDir}/Ibm3505CtrlPanel.mat", Color.white, $"{TexturesDir}/proc_3505_ctrl.png", Vector2.one, 0.15f, 0.48f, true, 0.28f);
+            var matCtrl3525 = CreateLitMaterial($"{MaterialsDir}/Ibm3525CtrlPanel.mat", Color.white, $"{TexturesDir}/proc_3525_ctrl.png", Vector2.one, 0.15f, 0.48f, true, 0.28f);
+            var matPod3287 = CreateLitMaterial($"{MaterialsDir}/Ibm3287CtrlPod.mat", Color.white, $"{TexturesDir}/proc_3287_pod.png", Vector2.one, 0.12f, 0.44f, true, 0.24f);
+            var matChart3287 = CreateLitMaterial($"{MaterialsDir}/Ibm3287Chart.mat", Color.white, $"{TexturesDir}/proc_3287_chart.png", Vector2.one, 0.04f, 0.32f);
+            var matStatus3278 = CreateLitMaterial($"{MaterialsDir}/Ibm3278StatusStrip.mat", Color.white, $"{TexturesDir}/proc_3278_status.png", Vector2.one, 0.08f, 0.38f);
+            var matBadge1403 = CreateLitMaterial($"{MaterialsDir}/Badge1403.mat", Color.white, $"{TexturesDir}/proc_badge_1403.png", Vector2.one, 0.65f, 0.68f);
+            var matBadge3505 = CreateLitMaterial($"{MaterialsDir}/Badge3505.mat", Color.white, $"{TexturesDir}/proc_badge_3505.png", Vector2.one, 0.65f, 0.68f);
+            var matBadge3525 = CreateLitMaterial($"{MaterialsDir}/Badge3525.mat", Color.white, $"{TexturesDir}/proc_badge_3525.png", Vector2.one, 0.65f, 0.68f);
+            var matBadge3287 = CreateLitMaterial($"{MaterialsDir}/Badge3287.mat", Color.white, $"{TexturesDir}/proc_badge_3287.png", Vector2.one, 0.65f, 0.68f);
+
+            var palette = new DeviceMaterialPalette
+            {
+                IbmBlue = matIbmBlue,
+                OffWhite = matOffWhite,
+                PebbleGrey = matPebbleGrey,
+                Charcoal = matCharcoal,
+                Aluminum = matAluminum,
+                SteelFrame = matSteelFrame,
+                ClearAcrylic = matClearAcrylic,
+                Desk = matDesk,
+                Greenbar = matGreenbar,
+                ManilaCard = matManilaCard,
+                Led = matLed,
+                Screen3279 = mat3279Screen,
+                KeyboardTop = matKeyboardTop,
+                Ctrl1403 = matCtrl1403,
+                Ctrl3505 = matCtrl3505,
+                Ctrl3525 = matCtrl3525,
+                Pod3287 = matPod3287,
+                Chart3287 = matChart3287,
+                Status3278 = matStatus3278,
+                Badge1403 = matBadge1403,
+                Badge3505 = matBadge3505,
+                Badge3525 = matBadge3525,
+                Badge3287 = matBadge3287
+            };
+
             // 3. Build Modular Device Prefabs
             var s370Prefab = BuildMainframePrefab(s370Era, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matS370Panel, matLed);
-            var consolePrefab = BuildConsolePrefab(matDesk, matOffWhite, matCharcoal, matIbmBlue, matAluminum, mat3279Screen, matKeyboardTop, matLed);
+            var consolePrefab = BuildConsolePrefab(palette);
             var tapePrefab = BuildTapeDrivePrefab(matIbmBlue, matCharcoal, matAluminum, mat3420Front, matReel, matLed);
-            var cardPrefab = BuildCardUnitPrefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat2540Front, matLed);
-            var printerPrefab = BuildPrinter1403Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat1403Front, matGreenbar, matLed);
+            var reader3505Prefab = BuildCardReader3505Prefab(palette);
+            var punch3525Prefab = BuildCardPunch3525Prefab(palette);
+            var printerPrefab = BuildPrinter1403Prefab(palette);
+            var printer3287Prefab = BuildPrinter3287Prefab(palette);
             var dasdPrefab = BuildDasd3350Prefab(matIbmBlue, matOffWhite, matCharcoal, matAluminum, mat3350Front, mat3380Front, mat3390Front, mat2314Front, matLed);
-            var termPrefab = BuildTerminal3279Prefab(matDesk, matOffWhite, matCharcoal, matAluminum, mat3279Screen, matKeyboardTop, matLed);
+            var termPrefab = BuildTerminal3279Prefab(palette);
             AssetDatabase.SaveAssets();
 
             // 4. Create & Populate Scene
@@ -166,21 +223,27 @@ namespace ComputerRoom.Editor
                 deviceMgr.TapeDrives.Add(tdUnit);
             }
 
-            // Place IBM 2540 / 3505+3525 Card Reader/Punch (South-Center-Right island)
-            var cardGo = (GameObject)PrefabUtility.InstantiatePrefab(cardPrefab, scene);
-            cardGo.name = "IBM_2540_CardReaderPunch";
-            cardGo.transform.position = new Vector3(1.8f, 0f, -1.6f);
-            cardGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-            deviceMgr.CardUnit = cardGo.GetComponent<CardReaderPunchUnit>();
+            // Place side-by-side IBM 3505 Card Reader + IBM 3525 Card Punch (South-Center-Right island)
+            var cardReaderGo = (GameObject)PrefabUtility.InstantiatePrefab(reader3505Prefab, scene);
+            cardReaderGo.name = "IBM_3505_CardReader";
+            cardReaderGo.transform.position = new Vector3(1.22f, 0f, -1.6f);
+            cardReaderGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            deviceMgr.CardUnit = cardReaderGo.GetComponent<CardReaderPunchUnit>();
 
-            // Place IBM 1403 Model N1 Line Printer (South-Center-Left island)
+            var cardPunchGo = (GameObject)PrefabUtility.InstantiatePrefab(punch3525Prefab, scene);
+            cardPunchGo.name = "IBM_3525_CardPunch";
+            cardPunchGo.transform.position = new Vector3(2.58f, 0f, -1.6f);
+            cardPunchGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            deviceMgr.CardPunchUnit = cardPunchGo.GetComponent<CardReaderPunchUnit>();
+
+            // Place IBM 1403 Line Printer (South-Center-Left island)
             var prtGo = (GameObject)PrefabUtility.InstantiatePrefab(printerPrefab, scene);
             prtGo.name = "IBM_1403_LinePrinter";
             prtGo.transform.position = new Vector3(-1.6f, 0f, -1.7f);
             prtGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             deviceMgr.Printer1403 = prtGo.GetComponent<Printer1403Unit>();
 
-            // Place 3x IBM 3279 Color Display Terminal Workstations along West wall (0400-0402)
+            // Place 3x IBM 3279 Color Display Terminal Workstations + 1x IBM 3287 Cluster Printer along West wall
             var termParent = new GameObject("IBM_3279_Workstations");
             string[] defaultTermCuus = { "0400", "0401", "0402" };
             for (int i = 0; i < defaultTermCuus.Length; i++)
@@ -197,6 +260,13 @@ namespace ComputerRoom.Editor
                 tmUnit.DeviceModel = "3279";
                 deviceMgr.Terminals.Add(tmUnit);
             }
+
+            var prt3287Go = (GameObject)PrefabUtility.InstantiatePrefab(printer3287Prefab, scene);
+            prt3287Go.name = "IBM_3287_Printer_00C7";
+            prt3287Go.transform.SetParent(termParent.transform, false);
+            prt3287Go.transform.position = new Vector3(-5.2f, 0f, -3.65f);
+            prt3287Go.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            deviceMgr.Printer3287 = prt3287Go.GetComponent<Printer1403Unit>();
 
             // Place 6x IBM 3350/3380 DASD Cabinets in the North DASD Storage Wing (expandable dynamically)
             var dasdParent = new GameObject("IBM_DASD_StorageWing");
@@ -267,7 +337,7 @@ namespace ComputerRoom.Editor
                 new StationBookmark { StationName = "1: IBM System/370", Position = new Vector3(0f, 0.05f, 0.6f), YawDegrees = 0f, PitchDegrees = 4f },
                 new StationBookmark { StationName = "2: Operator Console", Position = new Vector3(-1.1f, 0.05f, -0.35f), YawDegrees = -15f, PitchDegrees = 12f },
                 new StationBookmark { StationName = "3: 3420 Tape Drives", Position = new Vector3(2.9f, 0.05f, 0.4f), YawDegrees = 90f, PitchDegrees = 4f },
-                new StationBookmark { StationName = "4: 2540 Card Reader/Punch", Position = new Vector3(1.8f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },
+                new StationBookmark { StationName = "4: 3505 Reader & 3525 Punch", Position = new Vector3(1.9f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },
                 new StationBookmark { StationName = "5: 3279 Terminals", Position = new Vector3(-2.8f, 0.05f, 0.1f), YawDegrees = -90f, PitchDegrees = 8f },
                 new StationBookmark { StationName = "6: 1403 Line Printer", Position = new Vector3(-1.6f, 0.05f, -3.6f), YawDegrees = 0f, PitchDegrees = 8f },
                 new StationBookmark { StationName = "7: DASD Storage Wing", Position = new Vector3(-1.8f, 0.05f, 4.9f), YawDegrees = 0f, PitchDegrees = 6f },
@@ -465,9 +535,7 @@ namespace ComputerRoom.Editor
             return prefab;
         }
 
-        private static GameObject BuildConsolePrefab(
-            Material matDesk, Material matOffWhite, Material matCharcoal, Material matBlue,
-            Material matAluminum, Material matScreen, Material matKeyboardTop, Material matLed)
+        private static GameObject BuildConsolePrefab(in DeviceMaterialPalette palette)
         {
             var root = new GameObject("IBM_OperatorConsole");
             var unit = root.AddComponent<OperatorConsoleUnit>();
@@ -480,13 +548,13 @@ namespace ComputerRoom.Editor
             vis.transform.SetParent(root.transform, false);
             unit.VisualRoot = vis.transform;
 
-            CreateBox("DeskTop", vis.transform, new Vector3(0f, 0.74f, 0f), new Vector3(1.35f, 0.06f, 0.80f), matDesk);
-            CreateBox("LegLeft", vis.transform, new Vector3(-0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), matCharcoal);
-            CreateBox("LegRight", vis.transform, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), matCharcoal);
-            CreateBox("ConsoleHousing", vis.transform, new Vector3(0f, 1.02f, -0.10f), new Vector3(0.66f, 0.48f, 0.46f), matBlue);
-            CreateBox("ConsoleScreen", vis.transform, new Vector3(0f, 1.04f, 0.135f), new Vector3(0.54f, 0.36f, 0.015f), matScreen, false);
-            BuildDetailed3270Keyboard(vis.transform, new Vector3(0f, 0.775f, 0.23f), matOffWhite, matCharcoal, matAluminum, matKeyboardTop);
-            unit.HighlightIndicator = CreateBox("StatusLed", vis.transform, new Vector3(0.26f, 1.22f, 0.135f), new Vector3(0.06f, 0.025f, 0.015f), matLed, false).GetComponent<Renderer>();
+            CreateBox("DeskTop", vis.transform, new Vector3(0f, 0.74f, 0f), new Vector3(1.35f, 0.06f, 0.80f), palette.Desk);
+            CreateBox("LegLeft", vis.transform, new Vector3(-0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), palette.Charcoal);
+            CreateBox("LegRight", vis.transform, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), palette.Charcoal);
+            CreateBox("ConsoleHousing", vis.transform, new Vector3(0f, 1.02f, -0.10f), new Vector3(0.66f, 0.48f, 0.46f), palette.IbmBlue);
+            CreateBox("ConsoleScreen", vis.transform, new Vector3(0f, 1.04f, 0.135f), new Vector3(0.54f, 0.36f, 0.015f), palette.Screen3279, false);
+            DeviceModelBuilder.BuildBeamSpringKeyboard(vis.transform, new Vector3(0f, 0.775f, 0.23f), palette);
+            unit.HighlightIndicator = CreateBox("StatusLed", vis.transform, new Vector3(0.26f, 1.22f, 0.135f), new Vector3(0.06f, 0.025f, 0.015f), palette.Led, false).GetComponent<Renderer>();
 
             var col = root.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 0.65f, 0f);
@@ -551,12 +619,14 @@ namespace ComputerRoom.Editor
             return prefab;
         }
 
-        private static GameObject BuildCardUnitPrefab(Material matBlue, Material matOffWhite, Material matCharcoal, Material matAluminum, Material matFront, Material matLed)
+        private static GameObject BuildCardReader3505Prefab(in DeviceMaterialPalette palette)
         {
-            var root = new GameObject("IBM_2540_CardReaderPunch");
+            var root = new GameObject("IBM_3505_CardReader");
+            root.AddComponent<BoxCollider>();
             var unit = root.AddComponent<CardReaderPunchUnit>();
-            unit.UnitId = "CARD-000C-000D";
-            unit.UnitDisplayName = "IBM 2540 / 3505 Card Reader-Punch";
+            unit.UnitId = "CARD-3505-000C";
+            unit.UnitDisplayName = "IBM 3505 Card Reader";
+            unit.Role = CardUnitRole.Reader3505;
             unit.ReaderCuu = "000C";
             unit.PunchCuu = "000D";
 
@@ -564,31 +634,43 @@ namespace ComputerRoom.Editor
             vis.transform.SetParent(root.transform, false);
             unit.VisualRoot = vis.transform;
 
-            CreateBox("Plinth", vis.transform, new Vector3(0f, 0.06f, 0f), new Vector3(1.52f, 0.12f, 0.84f), matCharcoal);
-            CreateBox("MainCabinet", vis.transform, new Vector3(0f, 0.62f, 0f), new Vector3(1.56f, 1.00f, 0.86f), matBlue);
-            CreateBox("TopDeck", vis.transform, new Vector3(0f, 1.14f, 0f), new Vector3(1.58f, 0.05f, 0.88f), matOffWhite);
-            CreateBox("ReadHopper", vis.transform, new Vector3(-0.46f, 1.26f, 0.08f), new Vector3(0.28f, 0.22f, 0.32f), matAluminum);
-            CreateBox("PunchHopper", vis.transform, new Vector3(0.46f, 1.26f, 0.08f), new Vector3(0.28f, 0.22f, 0.32f), matAluminum);
-            CreateBox("FrontPanel", vis.transform, new Vector3(0f, 0.64f, 0.436f), new Vector3(1.48f, 0.92f, 0.015f), matFront, false);
-            unit.HighlightIndicator = CreateBox("HighlightBar", vis.transform, new Vector3(0f, 1.14f, 0.445f), new Vector3(1.50f, 0.035f, 0.02f), matLed, false).GetComponent<Renderer>();
+            DeviceModelBuilder.Populate3505ReaderVisuals(unit, vis.transform, palette);
 
-            var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 0.70f, 0f);
-            col.size = new Vector3(1.62f, 1.40f, 0.92f);
-
-            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_2540_CardReaderPunch.prefab");
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_3505_CardReader.prefab");
             Object.DestroyImmediate(root);
             return prefab;
         }
 
-        private static GameObject BuildPrinter1403Prefab(
-            Material matBlue, Material matOffWhite, Material matCharcoal,
-            Material matAluminum, Material matFront, Material matGreenbar, Material matLed)
+        private static GameObject BuildCardPunch3525Prefab(in DeviceMaterialPalette palette)
+        {
+            var root = new GameObject("IBM_3525_CardPunch");
+            root.AddComponent<BoxCollider>();
+            var unit = root.AddComponent<CardReaderPunchUnit>();
+            unit.UnitId = "CARD-3525-000D";
+            unit.UnitDisplayName = "IBM 3525 Card Punch";
+            unit.Role = CardUnitRole.Punch3525;
+            unit.ReaderCuu = "000C";
+            unit.PunchCuu = "000D";
+
+            var vis = new GameObject("VisualRoot");
+            vis.transform.SetParent(root.transform, false);
+            unit.VisualRoot = vis.transform;
+
+            DeviceModelBuilder.Populate3525PunchVisuals(unit, vis.transform, palette);
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_3525_CardPunch.prefab");
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static GameObject BuildPrinter1403Prefab(in DeviceMaterialPalette palette)
         {
             var root = new GameObject("IBM_1403_Printer");
+            root.AddComponent<BoxCollider>();
             var unit = root.AddComponent<Printer1403Unit>();
+            unit.IsClusterPrinter3287 = false;
             unit.UnitId = "PRINTER-000E";
-            unit.UnitDisplayName = "IBM 1403 Model N1 Line Printer";
+            unit.UnitDisplayName = "IBM 1403 Line Printer";
             unit.CuuAddress = "000E";
             unit.DeviceModel = "1403";
 
@@ -596,25 +678,31 @@ namespace ComputerRoom.Editor
             vis.transform.SetParent(root.transform, false);
             unit.VisualRoot = vis.transform;
 
-            CreateBox("Plinth", vis.transform, new Vector3(0f, 0.06f, 0f), new Vector3(1.42f, 0.12f, 0.86f), matCharcoal);
-            CreateBox("LowerBody", vis.transform, new Vector3(0f, 0.56f, 0f), new Vector3(1.46f, 0.88f, 0.88f), matBlue);
-            CreateBox("AcousticHood", vis.transform, new Vector3(0f, 1.18f, -0.02f), new Vector3(1.44f, 0.38f, 0.82f), matOffWhite);
-            CreateBox("HoodTrim", vis.transform, new Vector3(0f, 1.38f, -0.02f), new Vector3(1.46f, 0.03f, 0.84f), matAluminum);
-            CreateBox("FrontPanel", vis.transform, new Vector3(0f, 0.74f, 0.446f), new Vector3(1.38f, 1.24f, 0.015f), matFront, false);
-
-            // Rear/Top Continuous-Form Greenbar Paper Stack
-            CreateBox("PaperTray", vis.transform, new Vector3(0f, 0.78f, -0.58f), new Vector3(0.54f, 0.04f, 0.38f), matCharcoal);
-            CreateBox("GreenbarStack", vis.transform, new Vector3(0f, 0.88f, -0.58f), new Vector3(0.46f, 0.16f, 0.30f), matGreenbar);
-
-            var ledObj = CreateBox("ReadyLed", vis.transform, new Vector3(0.56f, 1.30f, 0.456f), new Vector3(0.08f, 0.03f, 0.015f), matLed, false);
-            unit.ReadyLedRenderer = ledObj.GetComponent<Renderer>();
-            unit.HighlightIndicator = CreateBox("HighlightBar", vis.transform, new Vector3(0f, 1.38f, 0.41f), new Vector3(1.42f, 0.03f, 0.02f), matAluminum, false).GetComponent<Renderer>();
-
-            var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 0.70f, -0.05f);
-            col.size = new Vector3(1.52f, 1.44f, 1.20f);
+            DeviceModelBuilder.Populate1403PrinterVisuals(unit, vis.transform, palette);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_1403_Printer.prefab");
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static GameObject BuildPrinter3287Prefab(in DeviceMaterialPalette palette)
+        {
+            var root = new GameObject("IBM_3287_Printer");
+            root.AddComponent<BoxCollider>();
+            var unit = root.AddComponent<Printer1403Unit>();
+            unit.IsClusterPrinter3287 = true;
+            unit.UnitId = "PRINTER-00C7";
+            unit.UnitDisplayName = "IBM 3287 Cluster Printer";
+            unit.CuuAddress = "00C7";
+            unit.DeviceModel = "3287";
+
+            var vis = new GameObject("VisualRoot");
+            vis.transform.SetParent(root.transform, false);
+            unit.VisualRoot = vis.transform;
+
+            DeviceModelBuilder.Populate3287PrinterVisuals(unit, vis.transform, palette);
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_3287_Printer.prefab");
             Object.DestroyImmediate(root);
             return prefab;
         }
@@ -659,11 +747,10 @@ namespace ComputerRoom.Editor
             return prefab;
         }
 
-        private static GameObject BuildTerminal3279Prefab(
-            Material matDesk, Material matOffWhite, Material matCharcoal,
-            Material matAluminum, Material matScreen, Material matKeyboardTop, Material matLed)
+        private static GameObject BuildTerminal3279Prefab(in DeviceMaterialPalette palette)
         {
             var root = new GameObject("IBM_3279_Terminal");
+            root.AddComponent<BoxCollider>();
             var unit = root.AddComponent<Terminal3279Unit>();
             unit.UnitId = "TERM-0400";
             unit.UnitDisplayName = "IBM 3279 Color Display Terminal";
@@ -674,75 +761,19 @@ namespace ComputerRoom.Editor
             vis.transform.SetParent(root.transform, false);
             unit.VisualRoot = vis.transform;
 
-            CreateBox("DeskTop", vis.transform, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.05f, 0.76f), matDesk);
-            CreateBox("LegLeft", vis.transform, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.06f, 0.72f, 0.68f), matCharcoal);
-            CreateBox("LegRight", vis.transform, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.06f, 0.72f, 0.68f), matCharcoal);
-
-            // Chunky IBM 3279 CRT Monitor
-            CreateBox("CrtPedestal", vis.transform, new Vector3(0f, 0.80f, -0.06f), new Vector3(0.42f, 0.08f, 0.36f), matCharcoal);
-            CreateBox("CrtHousing", vis.transform, new Vector3(0f, 1.06f, -0.08f), new Vector3(0.54f, 0.44f, 0.46f), matOffWhite);
-            CreateBox("CrtBezel", vis.transform, new Vector3(0f, 1.06f, 0.152f), new Vector3(0.48f, 0.38f, 0.02f), matCharcoal);
-            CreateBox("CrtScreen", vis.transform, new Vector3(0f, 1.06f, 0.164f), new Vector3(0.42f, 0.32f, 0.01f), matScreen, false);
-            BuildDetailed3270Keyboard(vis.transform, new Vector3(0f, 0.770f, 0.22f), matOffWhite, matCharcoal, matAluminum, matKeyboardTop);
-            // Operator Swivel Chair tucked cleanly in front of desk
-            BuildOperatorChair(vis.transform, new Vector3(0f, 0f, 0.66f), matCharcoal, matOffWhite);
-            unit.HighlightIndicator = CreateBox("PowerLed", vis.transform, new Vector3(0.20f, 0.89f, 0.165f), new Vector3(0.04f, 0.02f, 0.01f), matLed, false).GetComponent<Renderer>();
-
-            var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 0.65f, 0f);
-            col.size = new Vector3(1.30f, 1.32f, 0.82f);
+            DeviceModelBuilder.Populate3278TerminalVisuals(unit, vis.transform, palette);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_3279_Terminal.prefab");
             Object.DestroyImmediate(root);
             return prefab;
         }
 
-        private static void BuildDetailed3270Keyboard(
-            Transform parent, Vector3 localPos, Material matOffWhite,
-            Material matCharcoal, Material matAluminum, Material matKeyboardTop)
+        private static void SaveProceduralPng(string assetPath, Texture2D tex)
         {
-            var kbRoot = new GameObject("Keyboard3270_Detailed");
-            kbRoot.transform.SetParent(parent, false);
-            kbRoot.transform.localPosition = localPos;
-            // Classic ergonomic 7-degree slope facing the operator (+Z)
-            kbRoot.transform.localRotation = Quaternion.Euler(7f, 0f, 0f);
-
-            // Heavy wedge base + lower charcoal plinth
-            CreateBox("KbdPlinth", kbRoot.transform, new Vector3(0f, 0.008f, 0f), new Vector3(0.55f, 0.016f, 0.235f), matCharcoal, false);
-            CreateBox("KbdBody", kbRoot.transform, new Vector3(0f, 0.026f, 0f), new Vector3(0.56f, 0.028f, 0.245f), matOffWhite, false);
-
-            // Chunky raised rear forehead bezel (authentic IBM 3270 / Model F silhouette)
-            CreateBox("KbdForehead", kbRoot.transform, new Vector3(0f, 0.044f, -0.105f), new Vector3(0.56f, 0.018f, 0.036f), matOffWhite, false);
-            CreateBox("KbdLeftRim", kbRoot.transform, new Vector3(-0.273f, 0.042f, 0.008f), new Vector3(0.014f, 0.012f, 0.228f), matOffWhite, false);
-            CreateBox("KbdRightRim", kbRoot.transform, new Vector3(0.273f, 0.042f, 0.008f), new Vector3(0.014f, 0.012f, 0.228f), matOffWhite, false);
-            CreateBox("KbdFrontLip", kbRoot.transform, new Vector3(0f, 0.037f, 0.118f), new Vector3(0.56f, 0.010f, 0.012f), matOffWhite, false);
-
-            // High-resolution IBM 3270 122-key top keycap deck (PF1-PF24, ATTN/CLEAR, QWERTY, ENTER, Numpad)
-            var topQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            topQuad.name = "KbdKeycapDeck";
-            topQuad.transform.SetParent(kbRoot.transform, false);
-            topQuad.transform.localPosition = new Vector3(0f, 0.0425f, 0.002f);
-            // Facing +Y with top edge (PF13-PF24) toward -Z (monitor) and right side (numpad) toward -X (operator's right)
-            topQuad.transform.localRotation = Quaternion.Euler(90f, 180f, 0f);
-            topQuad.transform.localScale = new Vector3(0.535f, 0.228f, 1f);
-            topQuad.GetComponent<Renderer>().sharedMaterial = matKeyboardTop;
-            Object.DestroyImmediate(topQuad.GetComponent<Collider>());
-
-            // Metallic IBM trim bar on rear forehead (operator's top-right)
-            CreateBox("KbdIbmBadge", kbRoot.transform, new Vector3(-0.205f, 0.054f, -0.105f), new Vector3(0.062f, 0.003f, 0.016f), matAluminum, false);
-
-            // Coiled cord curling back toward the CRT pedestal
-            for (int c = 0; c < 6; c++)
-            {
-                var coil = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                coil.name = $"KbdCordCoil_{c}";
-                coil.transform.SetParent(kbRoot.transform, false);
-                coil.transform.localPosition = new Vector3(-0.04f + c * 0.006f, 0.022f, -0.135f - c * 0.012f);
-                coil.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                coil.transform.localScale = new Vector3(0.011f, 0.009f, 0.011f);
-                coil.GetComponent<Renderer>().sharedMaterial = matCharcoal;
-                Object.DestroyImmediate(coil.GetComponent<Collider>());
-            }
+            if (tex == null) return;
+            byte[] png = ImageConversion.EncodeToPNG(tex);
+            if (png != null && png.Length > 0)
+                File.WriteAllBytes(assetPath, png);
         }
 
         private static GameObject CreateBox(string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat, bool keepCollider = true)
