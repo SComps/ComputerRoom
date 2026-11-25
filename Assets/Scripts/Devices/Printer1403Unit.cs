@@ -25,6 +25,7 @@ namespace ComputerRoom.Devices
         private string _resolvedSpoolPath;
         private long _lastSpoolLength = -1;
         private float _spoolPollTimer;
+        private float _startupQuietUntil;
         private const float MaxQueuedPrintSeconds = 15f;
 
         protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
@@ -73,11 +74,14 @@ namespace ComputerRoom.Devices
                     UnitDisplayName = $"IBM {model} Printer";
             }
             base.BindHerculesDevice(info);
+            _printActivityTimer = 0f;
+            _startupQuietUntil = Time.unscaledTime + 5.0f;
             RefreshSpoolFileBaseline();
         }
 
         private void Awake()
         {
+            _startupQuietUntil = Time.unscaledTime + 5.0f;
             RebindVisualReferences();
             _printSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.Printer1403, 0.34f, 11f);
         }
@@ -196,6 +200,13 @@ namespace ComputerRoom.Devices
                 if (deltaBytes <= 0)
                     return;
 
+                // Start fresh on room entry: silently absorb initial startup spool/hardcopy lines
+                if (Time.unscaledTime < _startupQuietUntil)
+                {
+                    _lastSpoolLength = len;
+                    return;
+                }
+
                 int lines = CountAppendedLines(_resolvedSpoolPath, _lastSpoolLength, deltaBytes);
                 _lastSpoolLength = len;
 
@@ -264,6 +275,9 @@ namespace ComputerRoom.Devices
 
         public void TriggerPrintActivity(float durationSeconds = 2.4f)
         {
+            if (Time.unscaledTime < _startupQuietUntil)
+                return;
+
             _printActivityTimer = Mathf.Max(_printActivityTimer, durationSeconds);
             if (!IsClusterPrinter3287)
                 ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
