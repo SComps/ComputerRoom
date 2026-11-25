@@ -176,36 +176,35 @@ namespace ComputerRoom.Devices
                 _displayRegIndex = nextIdx;
             }
 
-            // Advance realistic S/370 instruction-address & data-bus shimmer during active bursts or timer heartbeats
+            // Realistic zero-overhead S/370 simulated instruction-address & register-bus shimmer
+            // (calm MVS dispatcher/timer activity when idle, brisk execution bursts on real 1.5s telemetry/I/O activity)
             _busTickTimer += dt;
-            float busStep = activeBurst ? 0.055f : (_heartbeatBurst > 0f ? 0.08f : 0.28f);
+            float busStep = activeBurst ? 0.055f : (_heartbeatBurst > 0f ? 0.085f : 0.16f);
             if (_busTickTimer >= busStep)
             {
                 _busTickTimer = 0f;
-                uint liveReg = _generalRegisters[_displayRegIndex] != 0u
-                    ? _generalRegisters[_displayRegIndex]
-                    : _controlRegisters[_displayRegIndex];
-                if (liveReg == 0u) liveReg = 0xC080EC40u;
+                uint seed = (uint)(_pswBits ^ (_pswBits >> 32));
+                if (seed == 0u) seed = 0x070E1976u;
 
                 if (activeBurst)
                 {
-                    // Brisk real instruction-fetch + data bus ripple seeded by live PSW/GR/CR values
-                    uint pswIa = (uint)(_pswBits & 0x00FFFFFFUL);
-                    _liveAddrBus = (pswIa != 0u ? pswIa : _liveAddrBus) + (uint)Random.Range(2, 18);
-                    _liveAddrBus ^= (liveReg >> (Random.Range(0, 12))) & 0x3FFu;
-                    _liveDataBus = (liveReg << 3) ^ (liveReg >> 5) ^ (_liveAddrBus * 2654435761u);
+                    // Brisk S/370 instruction-fetch & register-bus churn
+                    _liveAddrBus = (_liveAddrBus + (uint)Random.Range(2, 24)) & 0x00FFFFFFu;
+                    if ((Random.Range(0, 7)) == 0)
+                        _liveAddrBus ^= (uint)Random.Range(0x100, 0x3FFF);
+                    _liveDataBus = (_liveDataBus << 3) ^ (_liveDataBus >> 5) ^ (_liveAddrBus * 2654435761u) ^ seed;
                 }
                 else if (_heartbeatBurst > 0f)
                 {
-                    // Soft MVS timer-interrupt dispatch flicker
-                    _liveAddrBus = (_controlRegisters[1] != 0u ? _controlRegisters[1] : 0x00F800u) ^ (uint)Random.Range(0, 256);
-                    _liveDataBus = liveReg ^ (uint)(Random.Range(0, 0xFFFF));
+                    // Brief MVS 100Hz timer-interrupt / JES2 poll burst
+                    _liveAddrBus = (0x00F800u | (uint)Random.Range(0, 0x07FF));
+                    _liveDataBus = (_liveDataBus << 1) ^ (uint)Random.Range(0, 0xFFFF) ^ seed;
                 }
                 else
                 {
-                    // Calm Wait state: steady CR01/CR15 address & control register pattern
-                    _liveAddrBus = _controlRegisters[15] != 0u ? _controlRegisters[15] : 0x000000u;
-                    _liveDataBus = liveReg;
+                    // Calm ambient supervisor/wait bus shimmer (low bits gently ticking, high bits steady)
+                    _liveAddrBus = (_liveAddrBus & 0x00FF00u) | ((_liveAddrBus + (uint)Random.Range(2, 10)) & 0x0000FFu);
+                    _liveDataBus = (_liveDataBus & 0xFFFF0000u) | (((_liveDataBus ^ 0x00A5u) + (uint)Random.Range(1, 31)) & 0xFFFFu);
                 }
             }
 
