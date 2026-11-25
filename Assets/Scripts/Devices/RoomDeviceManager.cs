@@ -638,7 +638,7 @@ namespace ComputerRoom.Devices
                     int row = extraIdx / 4;
                     int col = extraIdx % 4;
                     float x = -2.2f - col * 1.70f;
-                    float z = -5.8f + row * 1.95f;
+                    float z = -5.8f - row * 1.95f;
 
                     var cloneGo = Instantiate(Printer1403.gameObject, new Vector3(x, 0f, z), Quaternion.Euler(0f, 0f, 0f), Printer1403.transform.parent);
                     var cloneUnit = cloneGo.GetComponent<Printer1403Unit>();
@@ -674,12 +674,31 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Bind 3287 Tabletop Cluster Printers near the 3278/3279 user terminals
+            // Bind 3287 Tabletop Cluster Printers near the 3278/3279 user terminals (dynamically spawning extras if needed)
             if (Printer3287 != null && !ClusterPrinters.Contains(Printer3287))
                 ClusterPrinters.Insert(0, Printer3287);
 
             if (Printer3287 != null)
             {
+                while (ClusterPrinters.Count < clusterPrinters.Count && ClusterPrinters.Count < 4)
+                {
+                    int idx = ClusterPrinters.Count;
+                    float x = -5.2f - idx * 1.35f;
+                    var cloneGo = Instantiate(Printer3287.gameObject, new Vector3(x, 0f, -3.65f), Quaternion.Euler(0f, 90f, 0f), Printer3287.transform.parent);
+                    var cloneUnit = cloneGo.GetComponent<Printer1403Unit>();
+                    if (cloneUnit != null)
+                    {
+                        cloneUnit.IsClusterPrinter3287 = true;
+                        cloneUnit.UnitId = $"CLUSTER-PRT-{idx + 1:00}";
+                        ClusterPrinters.Add(cloneUnit);
+                    }
+                    else
+                    {
+                        Destroy(cloneGo);
+                        break;
+                    }
+                }
+
                 for (int i = 0; i < ClusterPrinters.Count; i++)
                 {
                     var unit = ClusterPrinters[i];
@@ -722,8 +741,34 @@ namespace ComputerRoom.Devices
                 CardPunchUnit.RefreshDymoLabel();
             }
 
-            // Bind Tape Drives
+            // Bind Tape Drives (dynamically spawning parallel East-wing banks of 8 drives when Hercules defines > 8)
             var tapes = snapshot.GetByCategory(HerculesDeviceCategory.TapeDrive);
+            if (TapeDrives.Count > 0 && TapeDrives[0] != null)
+            {
+                int targetTapes = Mathf.Min(tapes.Count, 32);
+                while (TapeDrives.Count < targetTapes)
+                {
+                    int idx = TapeDrives.Count;
+                    int bank = idx / 8;
+                    int slot = idx % 8;
+                    float x = 5.65f + bank * 2.25f;
+                    float z = 3.4f - slot * 0.96f;
+
+                    var cloneGo = Instantiate(TapeDrives[0].gameObject, new Vector3(x, 0f, z), Quaternion.Euler(0f, -90f, 0f), TapeDrives[0].transform.parent);
+                    var cloneUnit = cloneGo.GetComponent<TapeDriveUnit>();
+                    if (cloneUnit != null)
+                    {
+                        cloneUnit.UnitId = $"TAPE-DYN-{idx + 1:00}";
+                        TapeDrives.Add(cloneUnit);
+                    }
+                    else
+                    {
+                        Destroy(cloneGo);
+                        break;
+                    }
+                }
+            }
+
             for (int i = 0; i < TapeDrives.Count; i++)
             {
                 var unit = TapeDrives[i];
@@ -740,8 +785,34 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Bind 3279 Terminals & auto-connect built-in j3270 sessions to mirror live screens on 3D CRTs
+            // Bind 3279 Terminals (dynamically spawning parallel West-wing columns of 3 workstations when Hercules defines > 3)
             var terms = snapshot.GetByCategory(HerculesDeviceCategory.Terminal3270);
+            if (Terminals.Count > 0 && Terminals[0] != null)
+            {
+                int targetTerms = Mathf.Min(terms.Count, 12);
+                while (Terminals.Count < targetTerms)
+                {
+                    int idx = Terminals.Count;
+                    int col = idx / 3;
+                    int slot = idx % 3;
+                    float x = -5.2f - col * 2.35f;
+                    float z = 2.2f - slot * 2.1f;
+
+                    var cloneGo = Instantiate(Terminals[0].gameObject, new Vector3(x, 0f, z), Quaternion.Euler(0f, 90f, 0f), Terminals[0].transform.parent);
+                    var cloneUnit = cloneGo.GetComponent<Terminal3279Unit>();
+                    if (cloneUnit != null)
+                    {
+                        cloneUnit.UnitId = $"TERM-DYN-{idx + 1:00}";
+                        Terminals.Add(cloneUnit);
+                    }
+                    else
+                    {
+                        Destroy(cloneGo);
+                        break;
+                    }
+                }
+            }
+
             for (int i = 0; i < Terminals.Count; i++)
             {
                 var unit = Terminals[i];
@@ -814,13 +885,51 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            if (RoomScaler != null && neededCabinets > 0)
+            if (RoomScaler != null)
             {
-                int rows = Mathf.CeilToInt(neededCabinets / 6f);
-                float maxDasdZ = 6.4f + (rows - 1) * 2.1f;
-                float reqDepth = Mathf.Max(19f, (maxDasdZ + 1.65f) * 2f);
-                float reqWidth = Mathf.Max(22f, 22f);
-                RoomScaler.EnsureMinimumSize(reqWidth, reqDepth);
+                float maxAbsX = 11.0f; // 22m default width
+                float maxAbsZ = 9.5f;  // 19m default depth
+
+                if (neededCabinets > 0)
+                {
+                    int dasdRows = Mathf.CeilToInt(neededCabinets / 6f);
+                    float maxDasdZ = 6.4f + (dasdRows - 1) * 2.1f;
+                    maxAbsZ = Mathf.Max(maxAbsZ, maxDasdZ + 1.65f);
+                }
+
+                if (tapes.Count > 0)
+                {
+                    int activeTapes = Mathf.Min(tapes.Count, TapeDrives.Count);
+                    int tapeBanks = Mathf.CeilToInt(activeTapes / 8f);
+                    float maxTapeX = 5.65f + (tapeBanks - 1) * 2.25f;
+                    maxAbsX = Mathf.Max(maxAbsX, maxTapeX + 2.6f);
+                }
+
+                if (terms.Count > 0)
+                {
+                    int activeTerms = Mathf.Min(terms.Count, Terminals.Count);
+                    int termCols = Mathf.CeilToInt(activeTerms / 3f);
+                    float maxTermX = 5.2f + (termCols - 1) * 2.35f;
+                    maxAbsX = Mathf.Max(maxAbsX, maxTermX + 2.2f);
+                }
+
+                if (clusterPrinters.Count > 1)
+                {
+                    int activeCluster = Mathf.Min(clusterPrinters.Count, ClusterPrinters.Count);
+                    float maxClusterX = 5.2f + (activeCluster - 1) * 1.35f;
+                    maxAbsX = Mathf.Max(maxAbsX, maxClusterX + 1.8f);
+                }
+
+                if (linePrinters.Count > 1)
+                {
+                    int extraPrt = linePrinters.Count - 1;
+                    int prtRows = Mathf.CeilToInt(extraPrt / 4f);
+                    int prtCols = Mathf.Min(4, extraPrt);
+                    maxAbsZ = Mathf.Max(maxAbsZ, 5.8f + (prtRows - 1) * 1.95f + 2.0f);
+                    maxAbsX = Mathf.Max(maxAbsX, 2.2f + (prtCols - 1) * 1.70f + 2.0f);
+                }
+
+                RoomScaler.EnsureMinimumSize(maxAbsX * 2f, maxAbsZ * 2f);
             }
 
             for (int i = 0; i < DasdUnits.Count; i++)
