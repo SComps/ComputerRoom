@@ -1084,15 +1084,8 @@ namespace ComputerRoom.Devices
             }
 
             // Crisp, readable red felt-tip handwriting with generous spacing & margins
-            // Line 1: "SYSPROG'S" (with clean hand-drawn apostrophe between G and S)
-            DrawText(px, w, h, "SYSPROG", 158, 326, 26f, 44f, redInk);
-            DrawSegment(px, w, h, 502, 376, 495, 352, 4.2f, redInk);
-            DrawText(px, w, h, "S", 522, 326, 26f, 44f, redInk);
-
-            // Line 2: "DO IT"
+            DrawCenteredText(px, w, h, "SYSPROGS", 326, 26f, 44f, redInk);
             DrawCenteredText(px, w, h, "DO IT", 214, 24f, 40f, redInk);
-
-            // Line 3: "BYTE BY BYTE!" with clean hand-drawn red underline
             DrawCenteredText(px, w, h, "BYTE BY BYTE!", 100, 24f, 42f, redInk);
             DrawSegment(px, w, h, 118, 82, 650, 86, 3.6f, redInk);
 
