@@ -32,7 +32,10 @@ namespace ComputerRoom.Devices
                 {
                     var child = roomRoot.GetChild(i);
                     if (child.name.StartsWith("WorkingRoomProps_v") && child.name != PropsRootName)
+                    {
+                        child.gameObject.SetActive(false);
                         SafeDestroy(child.gameObject);
+                    }
                 }
             }
 

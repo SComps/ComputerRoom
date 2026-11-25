@@ -231,7 +231,10 @@ namespace ComputerRoom.Devices
             if (oldEasel == null || oldEasel.transform.Find("PoleSign_v2") == null)
             {
                 if (oldEasel != null)
+                {
+                    oldEasel.SetActive(false);
                     Destroy(oldEasel);
+                }
                 DeviceModelBuilder.BuildBlinkenlichtenEasel(
                     RoomScaler != null ? RoomScaler.transform : null,
                     new Vector3(-1.05f, 0f, -3.25f),
