@@ -1064,60 +1064,37 @@ namespace ComputerRoom.Devices
             const string key = "proc_sysprog_sign";
             if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
 
-            const int w = 512, h = 340;
+            const int w = 768, h = 480;
             var px = new Color32[w * h];
-            Color32 paper = new Color32(244, 239, 224, 255);
-            Color32 ruleLine = new Color32(198, 214, 228, 255);
-            Color32 marginRed = new Color32(224, 168, 164, 255);
-            Color32 markerBlue = new Color32(22, 46, 124, 255);
-            Color32 markerRed = new Color32(188, 34, 30, 255);
-            Color32 markerDark = new Color32(30, 32, 38, 255);
+            Color32 whitePaper = new Color32(246, 246, 242, 255);
+            Color32 redInk = new Color32(188, 28, 28, 255);
 
-            // Slightly textured 1970s lined notebook/coding-pad paper stock
+            // Clean plain white sheet of paper with very subtle paper texture
             for (int y = 0; y < h; y++)
             {
                 int ro = y * w;
                 for (int x = 0; x < w; x++)
                 {
-                    int n = ((x * 13 + y * 29) ^ (x * y)) & 5;
+                    int n = ((x * 11 + y * 23) ^ (x * y)) & 3;
                     px[ro + x] = new Color32(
-                        (byte)(paper.r - n),
-                        (byte)(paper.g - n),
-                        (byte)(paper.b - n), 255);
+                        (byte)(whitePaper.r - n),
+                        (byte)(whitePaper.g - n),
+                        (byte)(whitePaper.b - n), 255);
                 }
             }
 
-            // Faint horizontal notebook rule lines & left pink margin line
-            for (int y = 36; y < h - 24; y += 34)
-                FillRect(px, w, h, 14, y, w - 28, 2, ruleLine);
-            FillRect(px, w, h, 42, 14, 2, h - 28, marginRed);
-
-            // Subtle hand-drawn marker border frame with slight organic wobble
-            DrawSegment(px, w, h, 20, 20, w - 22, 24, 2.4f, markerDark);
-            DrawSegment(px, w, h, w - 22, 24, w - 18, h - 22, 2.4f, markerDark);
-            DrawSegment(px, w, h, w - 18, h - 22, 24, h - 20, 2.4f, markerDark);
-            DrawSegment(px, w, h, 24, h - 20, 20, 20, 2.4f, markerDark);
-
-            // Bold felt-tip handwritten-style lettering (double-stroked for authentic chisel-tip marker feel)
-            // Line 1: "SYSPROG'S" (with hand-drawn apostrophe between G and S)
-            DrawText(px, w, h, "SYSPROG", 78, 224, 24f, 40f, markerBlue);
-            DrawText(px, w, h, "SYSPROG", 80, 225, 24f, 40f, markerBlue);
-            DrawSegment(px, w, h, 356, 268, 350, 248, 3.6f, markerBlue); // Hand-drawn apostrophe
-            DrawText(px, w, h, "S", 368, 224, 24f, 40f, markerBlue);
-            DrawText(px, w, h, "S", 370, 225, 24f, 40f, markerBlue);
+            // Crisp, readable red felt-tip handwriting with generous spacing & margins
+            // Line 1: "SYSPROG'S" (with clean hand-drawn apostrophe between G and S)
+            DrawText(px, w, h, "SYSPROG", 158, 326, 26f, 44f, redInk);
+            DrawSegment(px, w, h, 502, 376, 495, 352, 4.2f, redInk);
+            DrawText(px, w, h, "S", 522, 326, 26f, 44f, redInk);
 
             // Line 2: "DO IT"
-            DrawCenteredText(px, w, h, "DO IT", 152, 22f, 36f, markerDark);
-            DrawCenteredText(px, w, h, "DO IT", 153, 22f, 36f, markerDark);
+            DrawCenteredText(px, w, h, "DO IT", 214, 24f, 40f, redInk);
 
-            // Line 3: "BYTE BY BYTE!" in bold red felt-tip marker with hand-drawn underline
-            DrawCenteredText(px, w, h, "BYTE BY BYTE!", 78, 22f, 38f, markerRed);
-            DrawCenteredText(px, w, h, "BYTE BY BYTE!", 79, 22f, 38f, markerRed);
-            DrawSegment(px, w, h, 66, 66, 444, 70, 3.2f, markerRed);
-            DrawSegment(px, w, h, 78, 59, 430, 62, 2.2f, markerRed);
-
-            // Tiny handwritten binary doodle in the bottom corner ("01001001 01000010 01001101")
-            DrawCenteredText(px, w, h, "01001001 01000010 01001101", 28, 7.5f, 11f, markerDark);
+            // Line 3: "BYTE BY BYTE!" with clean hand-drawn red underline
+            DrawCenteredText(px, w, h, "BYTE BY BYTE!", 100, 24f, 42f, redInk);
+            DrawSegment(px, w, h, 118, 82, 650, 86, 3.6f, redInk);
 
             return Store(key, CreateTex(key, w, h, px));
         }
