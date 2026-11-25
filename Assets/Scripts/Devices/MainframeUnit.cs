@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ComputerRoom.Core;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
@@ -12,15 +13,26 @@ namespace ComputerRoom.Devices
         public string DefaultIplAddress = "0150";
         public bool IsRunning = true;
 
-        private float _blinkTimer;
-        private float _ioActivityRemaining;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        private MaterialPropertyBlock _mpb;
+        private float[] _lampBrightness;
+        private bool[] _lampTarget;
+
         private string _lastPswText = "";
+        private ulong _pswBits = 0x070E000000000000UL;
         private bool _isCpuWait = true;
-        private uint _activityMask = 0x555u;
+        private bool _anyDeviceBusy;
+        private float _ioActivityRemaining;
+        private readonly uint[] _generalRegisters = new uint[16];
+        private int _displayRegIndex;
+        private float _regCycleTimer;
         private AudioSource _humSource;
 
         private void Awake()
         {
+            _mpb = new MaterialPropertyBlock();
             _humSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.MainframeHum, 0.14f, 14f);
             _humSource.volume = 0.12f;
             _humSource.Play();
@@ -43,14 +55,40 @@ namespace ComputerRoom.Devices
         {
             bool pswChanged = !string.IsNullOrEmpty(pswText) && pswText != _lastPswText;
             _lastPswText = pswText ?? "";
+            _pswBits = pswBits;
             _isCpuWait = isCpuWait;
+            _anyDeviceBusy = anyDeviceBusy;
 
             if (pswChanged || !isCpuWait || anyDeviceBusy)
+                _ioActivityRemaining = 1.6f;
+        }
+
+        public void ReportCpuRegisters(HerculesCpuRegisterSnapshot snap, bool anyDeviceBusy)
+        {
+            if (snap == null || !snap.Success)
+                return;
+
+            bool changed = snap.PswBits != _pswBits;
+            if (snap.GeneralRegisters != null)
             {
-                _ioActivityRemaining = 2.0f;
-                _activityMask = (uint)(pswBits ^ (pswBits >> 12) ^ (pswBits >> 24));
-                if (_activityMask == 0) _activityMask = 0x555u;
+                int count = Mathf.Min(16, snap.GeneralRegisters.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (_generalRegisters[i] != snap.GeneralRegisters[i])
+                    {
+                        _generalRegisters[i] = snap.GeneralRegisters[i];
+                        changed = true;
+                    }
+                }
             }
+
+            _lastPswText = snap.PswText ?? "";
+            _pswBits = snap.PswBits;
+            _isCpuWait = snap.IsCpuWait;
+            _anyDeviceBusy = anyDeviceBusy;
+
+            if (changed || !snap.IsCpuWait || anyDeviceBusy)
+                _ioActivityRemaining = 1.2f;
         }
 
         private void Update()
@@ -58,38 +96,163 @@ namespace ComputerRoom.Devices
             if (BlinkenLights == null || BlinkenLights.Count == 0)
                 return;
 
+            int count = BlinkenLights.Count;
+            if (_lampBrightness == null || _lampBrightness.Length != count)
+            {
+                _lampBrightness = new float[count];
+                _lampTarget = new bool[count];
+            }
+            if (_mpb == null)
+                _mpb = new MaterialPropertyBlock();
+
+            float dt = Time.deltaTime;
             if (_ioActivityRemaining > 0f)
-                _ioActivityRemaining -= Time.deltaTime;
+                _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - dt);
 
-            float interval = _ioActivityRemaining > 0f ? 0.08f : 0.45f;
-            _blinkTimer += Time.deltaTime;
-            if (_blinkTimer < interval)
-                return;
-            _blinkTimer = 0f;
+            // Step through live General Registers (GR0-GR15) so the lower register bank shows real CPU data
+            _regCycleTimer += dt;
+            float regStepInterval = (_ioActivityRemaining > 0f || !_isCpuWait) ? 0.14f : 0.45f;
+            if (_regCycleTimer >= regStepInterval)
+            {
+                _regCycleTimer = 0f;
+                // Prefer cycling across non-zero registers when available so the panel reflects live MVS state
+                int nextIdx = (_displayRegIndex + 1) & 15;
+                for (int tries = 0; tries < 16; tries++)
+                {
+                    int candidate = (nextIdx + tries) & 15;
+                    if (_generalRegisters[candidate] != 0u)
+                    {
+                        nextIdx = candidate;
+                        break;
+                    }
+                }
+                _displayRegIndex = nextIdx;
+            }
 
-            if (_ioActivityRemaining > 0f)
-                _activityMask = (_activityMask << 1) | ((_activityMask >> 11) & 1u) ^ (uint)Random.Range(0, 8);
+            ComputeLampTargets(count);
 
-            for (int i = 0; i < BlinkenLights.Count; i++)
+            for (int i = 0; i < count; i++)
             {
                 var r = BlinkenLights[i];
                 if (r == null) continue;
 
-                bool lit;
-                if (!IsRunning)
-                    lit = (i == 0); // Manual/Stop lamp only
-                else if (_ioActivityRemaining > 0f)
-                    lit = ((_activityMask >> (i % 12)) & 1u) != 0; // Brisk real I/O ripple
-                else
-                    lit = (i == 1 || i == 2 || (i == 11 && Time.time % 1.8f < 0.9f)); // Calm System/Wait lamps when idle
+                // Incandescent tungsten filament rise (fast) & warm afterglow decay (slightly slower)
+                float target = _lampTarget[i] ? 1f : 0f;
+                float speed = target > _lampBrightness[i] ? 22f : 7.5f;
+                _lampBrightness[i] = Mathf.MoveTowards(_lampBrightness[i], target, speed * dt);
 
-                var c = lit
-                    ? (i == 0 ? new Color(1f, 0.22f, 0.15f) : (i % 3 == 0 ? new Color(1f, 0.35f, 0.18f) : new Color(1f, 0.80f, 0.26f)))
-                    : new Color(0.10f, 0.10f, 0.11f);
-                var mat = r.material;
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", lit ? c * 2.2f : Color.black);
+                float b = _lampBrightness[i];
+                Color litColor = GetLampColor(i);
+                Color offColor = new Color(0.09f, 0.095f, 0.105f);
+                Color baseCol = Color.Lerp(offColor, litColor, b);
+                Color emCol = litColor * (b * b * 2.4f);
+
+                _mpb.SetColor(BaseColorId, baseCol);
+                _mpb.SetColor(EmissionColorId, emCol);
+                r.SetPropertyBlock(_mpb);
             }
+        }
+
+        private void ComputeLampTargets(int count)
+        {
+            uint pswHi = (uint)(_pswBits >> 32);
+            uint pswLo = (uint)(_pswBits & 0xFFFFFFFFUL);
+
+            byte sysMask = (byte)((pswHi >> 24) & 0xFFu);        // PSW bits 0..7
+            byte keyAndMode = (byte)((pswHi >> 16) & 0xFFu);     // PSW bits 8..15 (Key 4b + EC/MC/W/P)
+            byte ilcCcMask = (byte)((pswHi >> 8) & 0xFFu);       // PSW bits 16..23
+            bool ecMode = (pswHi & 0x00080000u) != 0;            // PSW bit 12
+            bool waitBit = (pswHi & 0x00020000u) != 0;           // PSW bit 14
+            bool probBit = (pswHi & 0x00010000u) != 0;           // PSW bit 15
+            uint instrAddr = pswLo & 0x00FFFFFFu;                // 24-bit Instruction Address (bits 40..63)
+            uint activeGr = _generalRegisters[_displayRegIndex];
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!IsRunning)
+                {
+                    _lampTarget[i] = (i == 1); // MANUAL stop lamp only
+                    continue;
+                }
+
+                int row = i / 16;
+                int col = i % 16;
+
+                switch (row)
+                {
+                    case 0: // Row 0: SYSTEM STATUS (0..7) + PSW SYSTEM MASK (8..15)
+                        if (col < 8)
+                        {
+                            _lampTarget[i] = col switch
+                            {
+                                0 => !waitBit || _ioActivityRemaining > 0f,     // SYSTEM active
+                                1 => !IsRunning,                                 // MANUAL
+                                2 => waitBit,                                    // WAIT
+                                3 => probBit,                                    // PROBLEM STATE
+                                4 => !probBit,                                   // SUPERVISOR STATE
+                                5 => ecMode,                                     // EC MODE
+                                6 => _anyDeviceBusy || _ioActivityRemaining > 0.6f, // I/O ACTIVE
+                                7 => sysMask != 0,                               // INTERRUPTS ENABLED
+                                _ => false
+                            };
+                        }
+                        else
+                        {
+                            int bit = 7 - (col - 8);
+                            _lampTarget[i] = ((sysMask >> bit) & 1) != 0;
+                        }
+                        break;
+
+                    case 1: // Row 1: PSW KEY & MODE (0..7) + PSW ILC/CC/PROG MASK (8..15)
+                        if (col < 8)
+                        {
+                            int bit = 7 - col;
+                            _lampTarget[i] = ((keyAndMode >> bit) & 1) != 0;
+                        }
+                        else
+                        {
+                            int bit = 7 - (col - 8);
+                            _lampTarget[i] = ((ilcCcMask >> bit) & 1) != 0;
+                        }
+                        break;
+
+                    case 2: // Row 2: LIVE 24-BIT INSTRUCTION ADDRESS (bits 8..23, MSB left -> LSB right)
+                        {
+                            int bit = 15 - col;
+                            uint displayIa = instrAddr;
+                            _lampTarget[i] = ((displayIa >> bit) & 1u) != 0;
+                        }
+                        break;
+
+                    default: // Row 3: LIVE GENERAL REGISTERS GR0-GR15 (hi byte on left 8, lo byte on right 8)
+                        {
+                            uint word16 = ((activeGr >> 16) ^ (activeGr & 0xFFFFu));
+                            int bit = 15 - col;
+                            _lampTarget[i] = ((word16 >> bit) & 1u) != 0;
+                        }
+                        break;
+                }
+            }
+        }
+
+        private static Color GetLampColor(int index)
+        {
+            int row = index / 16;
+            int col = index % 16;
+
+            // Classic IBM S/370 incandescent indicator lens palette:
+            // Crimson red for MANUAL / I/O ACT, warm amber for WAIT / PROB / address bits, warm incandescent white for status & data
+            if (row == 0)
+            {
+                if (col == 1 || col == 6) return new Color(1.00f, 0.24f, 0.16f); // Red jewel
+                if (col == 2 || col == 3) return new Color(1.00f, 0.72f, 0.18f); // Warm amber jewel
+                return new Color(1.00f, 0.92f, 0.72f);                           // Warm incandescent white
+            }
+            if (row == 1)
+                return col < 4 ? new Color(1.00f, 0.76f, 0.24f) : new Color(1.00f, 0.92f, 0.72f);
+            if (row == 2)
+                return new Color(1.00f, 0.74f, 0.22f); // Instruction Address: warm S/370 amber
+            return new Color(1.00f, 0.90f, 0.68f);     // General Registers: warm incandescent white
         }
     }
 }

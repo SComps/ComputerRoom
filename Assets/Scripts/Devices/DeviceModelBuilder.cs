@@ -153,7 +153,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v5";
+        public const string VersionMarkerName = "SculptedModel_v6";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -220,15 +220,23 @@ namespace ComputerRoom.Devices
             CreateBox("MidToggle1", vis, new Vector3(-0.44f, 1.44f, 0.532f), new Vector3(0.016f, 0.022f, 0.018f), matBtnGrey);
             CreateBox("MidToggle2", vis, new Vector3(-0.44f, 1.36f, 0.532f), new Vector3(0.016f, 0.022f, 0.018f), matBtnGrey);
 
-            // 16 Live Animated 3D BlinkenLights seated directly inside the S/370 Status & Register lamp rows!
-            float[] lampRowsY = { 1.575f, 1.530f, 1.398f, 1.338f };
+            // 64 Crisp Recessed Circular Incandescent Jewel Lamps (4 rows x 16 lamps: 8 Left + 8 Right, nibble-grouped)
+            // Aligned pixel-perfectly with the S370Faceplate (1.32m x 1.04m centered at y=1.32, z=0.522)
+            float[] lampRowsPy = { 764f, 722f, 590f, 530f };
             for (int row = 0; row < 4; row++)
             {
-                for (int c = 0; c < 4; c++)
+                float ly = 0.80f + (lampRowsPy[row] / 1024f) * 1.04f;
+                for (int c = 0; c < 16; c++)
                 {
-                    float lx = -0.18f + c * 0.23f + (row % 2) * 0.05f;
-                    var led = CreateBox($"BlinkenLight_{row}_{c}", vis, new Vector3(lx, lampRowsY[row], 0.526f), new Vector3(0.024f, 0.016f, 0.010f), p.Led);
-                    if (unit != null) unit.BlinkenLights.Add(led.GetComponent<Renderer>());
+                    float px = c < 8
+                        ? 318f + c * 32f + (c >= 4 ? 14f : 0f)
+                        : 636f + (c - 8) * 40f + (c >= 12 ? 18f : 0f);
+                    float lx = 0.66f - (px / 1024f) * 1.32f;
+
+                    // Dark circular recessed bezel ring + crisp domed circular incandescent lens
+                    CreateCylinder($"LampBezel_{row}_{c}", vis, new Vector3(lx, ly, 0.5235f), new Vector3(90f, 0f, 0f), new Vector3(0.019f, 0.0025f, 0.019f), p.Charcoal);
+                    var lens = CreateCylinder($"BlinkenLight_{row}_{c}", vis, new Vector3(lx, ly, 0.5262f), new Vector3(90f, 0f, 0f), new Vector3(0.0135f, 0.0040f, 0.0135f), p.Led);
+                    if (unit != null) unit.BlinkenLights.Add(lens.GetComponent<Renderer>());
                 }
             }
 

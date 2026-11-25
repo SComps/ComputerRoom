@@ -95,4 +95,15 @@ namespace ComputerRoom.Core
         public ulong PswBits;
         public List<HerculesSilentDeviceState> Devices = new List<HerculesSilentDeviceState>();
     }
+
+    [Serializable]
+    public class HerculesCpuRegisterSnapshot
+    {
+        public bool Success;
+        public string PswText = "";
+        public ulong PswBits;
+        public bool IsCpuWait;
+        public bool IsProblemState;
+        public uint[] GeneralRegisters = new uint[16];
+    }
 }

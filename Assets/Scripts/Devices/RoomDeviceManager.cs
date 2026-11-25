@@ -51,6 +51,9 @@ namespace ComputerRoom.Devices
 
         private float _telemetryTimer;
         private bool _isPollingTelemetry;
+        private float _cpuRegTimer;
+        private bool _isPollingCpuRegs;
+        private bool _lastAnyDeviceBusy;
 
         private void Awake()
         {
@@ -362,15 +365,56 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
-            if (_isPollingTelemetry || Client == null || Client.IsSimulated || LatestSnapshot == null || !LatestSnapshot.Connected)
+            if (Client == null || Client.IsSimulated || LatestSnapshot == null || !LatestSnapshot.Connected)
                 return;
 
-            _telemetryTimer += Time.unscaledDeltaTime;
+            float dt = Time.unscaledDeltaTime;
+
+            // Fast lightweight CPU register poll (~4 Hz on localhost, 1.2s remote) for realistic S/370 blinkenlights
+            if (!_isPollingCpuRegs && Mainframe != null)
+            {
+                bool isLocal = Client.EndpointUrl != null &&
+                    (Client.EndpointUrl.Contains("127.0.0.1") || Client.EndpointUrl.Contains("localhost"));
+                float regInterval = isLocal ? 0.25f : 1.2f;
+                _cpuRegTimer += dt;
+                if (_cpuRegTimer >= regInterval)
+                {
+                    _cpuRegTimer = 0f;
+                    _ = PollCpuRegistersAsync();
+                }
+            }
+
+            if (_isPollingTelemetry)
+                return;
+
+            _telemetryTimer += dt;
             if (_telemetryTimer < 1.5f)
                 return;
             _telemetryTimer = 0f;
 
             _ = PollLiveTelemetryAsync();
+        }
+
+        private async Task PollCpuRegistersAsync()
+        {
+            if (_isPollingCpuRegs || Client == null || Client.IsSimulated || Mainframe == null)
+                return;
+
+            _isPollingCpuRegs = true;
+            try
+            {
+                var regSnap = await Client.GetCpuRegistersAsync();
+                if (regSnap != null && regSnap.Success && Mainframe != null)
+                    Mainframe.ReportCpuRegisters(regSnap, _lastAnyDeviceBusy);
+            }
+            catch
+            {
+                // Ignore transient register poll errors
+            }
+            finally
+            {
+                _isPollingCpuRegs = false;
+            }
         }
 
         private async Task PollLiveTelemetryAsync()
@@ -406,6 +450,7 @@ namespace ComputerRoom.Devices
                     }
                 }
 
+                _lastAnyDeviceBusy = anyDeviceBusy;
                 if (Mainframe != null)
                     Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy);
 

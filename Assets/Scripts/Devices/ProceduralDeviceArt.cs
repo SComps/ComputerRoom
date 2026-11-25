@@ -359,53 +359,55 @@ namespace ComputerRoom.Devices
             DrawText(px, w, h, "CONS", 152, 654, 7f, 11f, dimWhite);
             DrawText(px, w, h, "NORM", 152, 536, 7f, 11f, dimWhite);
 
-            // Upper Indicator Lamp Bank (y = 685..805): 2 long horizontal rows across two banks
+            // Upper Indicator Lamp Bank (y = 685..805): 2 rows x 16 recessed sockets (8 left + 8 right, nibble-grouped)
             FillRect(px, w, h, 286, 692, 710, 112, subPanel);
             FillRect(px, w, h, 304, 782, 280, 5, dimWhite);
             FillRect(px, w, h, 610, 782, 360, 5, dimWhite);
-            DrawText(px, w, h, "SYSTEM STATUS", 374, 792, 7f, 10f, dimWhite);
-            DrawText(px, w, h, "SYSTEM CHECK", 718, 792, 7f, 10f, dimWhite);
+            DrawText(px, w, h, "SYSTEM STATUS", 362, 792, 7f, 10f, dimWhite);
+            DrawText(px, w, h, "PSW MASK / FLAGS", 698, 792, 7f, 10f, dimWhite);
 
+            Color32 socketWell = new Color32(16, 18, 22, 255);
+            Color32 socketRim = new Color32(58, 62, 70, 255);
             for (int row = 0; row < 2; row++)
             {
                 int cy = row == 0 ? 764 : 722;
-                for (int i = 0; i < 18; i++)
+                for (int i = 0; i < 8; i++)
                 {
-                    int cx = 314 + i * 16;
-                    Color32 col = ((i + row * 5) % 4 == 0) ? lampAmber : ((i % 7 == 2) ? lampRed : lampOff);
-                    FillCircle(px, w, h, cx, cy, 4.8f, col);
-                }
-                for (int i = 0; i < 18; i++)
-                {
-                    int cx = 622 + i * 19;
-                    Color32 col = ((i + row * 3) % 5 == 0) ? lampWhite : ((i % 6 == 1) ? lampRed : lampOff);
-                    FillCircle(px, w, h, cx, cy, 4.8f, col);
+                    int cxL = 318 + i * 32 + (i >= 4 ? 14 : 0);
+                    FillCircle(px, w, h, cxL, cy, 8.0f, socketRim);
+                    FillCircle(px, w, h, cxL, cy, 6.2f, socketWell);
+
+                    int cxR = 636 + i * 40 + (i >= 4 ? 18 : 0);
+                    FillCircle(px, w, h, cxR, cy, 8.0f, socketRim);
+                    FillCircle(px, w, h, cxR, cy, 6.2f, socketWell);
                 }
             }
 
-            // Middle Register Display Matrix (y = 505..640): distinctive RED & GREY legend strips above lamp rows
+            // Middle Register Display Matrix (y = 505..640): distinctive RED & GREY legend strips above 3D jewel lamp rows
             FillRect(px, w, h, 286, 502, 710, 142, subPanel);
-            // Row A: Red legend strips across left & right register banks
+            // Row A: Red legend strips across left & right register banks (24-bit Instruction Address)
             FillRect(px, w, h, 304, 608, 288, 16, legendRed);
             FillRect(px, w, h, 616, 608, 356, 16, legendRed);
-            // Row B: Grey legend strips across left & right register banks
+            DrawText(px, w, h, "INSTR ADDR HI", 366, 611, 6.5f, 9.5f, crispWhite);
+            DrawText(px, w, h, "INSTR ADDR LO", 720, 611, 6.5f, 9.5f, crispWhite);
+            // Row B: Grey legend strips across left & right register banks (General Registers GR0-GR15)
             FillRect(px, w, h, 304, 548, 288, 16, legendGrey);
             FillRect(px, w, h, 616, 548, 356, 16, legendGrey);
+            DrawText(px, w, h, "GEN REG HI", 386, 551, 6.5f, 9.5f, crispWhite);
+            DrawText(px, w, h, "GEN REG LO", 738, 551, 6.5f, 9.5f, crispWhite);
 
             for (int row = 0; row < 2; row++)
             {
                 int cy = row == 0 ? 590 : 530;
-                for (int i = 0; i < 18; i++)
+                for (int i = 0; i < 8; i++)
                 {
-                    int cx = 314 + i * 16;
-                    Color32 col = ((i * 3 + row) % 5 == 0) ? lampAmber : ((i % 4 == 0) ? lampWhite : lampOff);
-                    FillCircle(px, w, h, cx, cy, 4.8f, col);
-                }
-                for (int i = 0; i < 18; i++)
-                {
-                    int cx = 626 + i * 19;
-                    Color32 col = ((i * 2 + row) % 4 == 0) ? lampWhite : ((i % 5 == 2) ? lampAmber : lampOff);
-                    FillCircle(px, w, h, cx, cy, 4.8f, col);
+                    int cxL = 318 + i * 32 + (i >= 4 ? 14 : 0);
+                    FillCircle(px, w, h, cxL, cy, 8.0f, socketRim);
+                    FillCircle(px, w, h, cxL, cy, 6.2f, socketWell);
+
+                    int cxR = 636 + i * 40 + (i >= 4 ? 18 : 0);
+                    FillCircle(px, w, h, cxR, cy, 8.0f, socketRim);
+                    FillCircle(px, w, h, cxR, cy, 6.2f, socketWell);
                 }
             }
 

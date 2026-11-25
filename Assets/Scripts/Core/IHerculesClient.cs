@@ -17,6 +17,7 @@ namespace ComputerRoom.Core
         Task<string> GetSyslogAsync(int maxLines = 80, CancellationToken ct = default);
         Task<HerculesSystemSnapshot> DiscoverConfigurationAsync(CancellationToken ct = default);
         Task<HerculesSilentTelemetry> GetSilentTelemetryAsync(CancellationToken ct = default);
+        Task<HerculesCpuRegisterSnapshot> GetCpuRegistersAsync(CancellationToken ct = default);
         Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default);
     }
 
@@ -205,6 +206,50 @@ namespace ComputerRoom.Core
             }
 
             return telemetry;
+        }
+
+        public async Task<HerculesCpuRegisterSnapshot> GetCpuRegistersAsync(CancellationToken ct = default)
+        {
+            var snap = new HerculesCpuRegisterSnapshot();
+            try
+            {
+                var pswHtml = await HttpGetRawAsync("/cgi-bin/registers/psw", ct);
+                var pswMatch = System.Text.RegularExpressions.Regex.Match(
+                    pswHtml, @"PSW=([0-9A-Fa-f]{8})\s+([0-9A-Fa-f]{8})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (pswMatch.Success)
+                {
+                    var w1Hex = pswMatch.Groups[1].Value.ToUpperInvariant();
+                    var w2Hex = pswMatch.Groups[2].Value.ToUpperInvariant();
+                    snap.PswText = $"{w1Hex} {w2Hex}";
+                    if (uint.TryParse(w1Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w1) &&
+                        uint.TryParse(w2Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w2))
+                    {
+                        snap.PswBits = ((ulong)w1 << 32) | w2;
+                        snap.IsCpuWait = (w1 & 0x00020000u) != 0;       // IBM S/370 PSW Wait bit (bit 14)
+                        snap.IsProblemState = (w1 & 0x00010000u) != 0;  // IBM S/370 PSW Problem State bit (bit 15)
+                    }
+                }
+
+                var grHtml = await HttpGetRawAsync("/cgi-bin/registers/general", ct);
+                var grMatches = System.Text.RegularExpressions.Regex.Matches(
+                    grHtml, @"GR(\d{2})=([0-9A-Fa-f]{8})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                foreach (System.Text.RegularExpressions.Match m in grMatches)
+                {
+                    if (int.TryParse(m.Groups[1].Value, out int idx) && idx >= 0 && idx < 16 &&
+                        uint.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.HexNumber, null, out uint val))
+                    {
+                        snap.GeneralRegisters[idx] = val;
+                    }
+                }
+
+                snap.Success = pswMatch.Success;
+            }
+            catch
+            {
+                snap.Success = false;
+            }
+
+            return snap;
         }
 
         public async Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default)
@@ -428,6 +473,19 @@ namespace ComputerRoom.Core
 
         public Task<HerculesSilentTelemetry> GetSilentTelemetryAsync(CancellationToken ct = default) =>
             Task.FromResult(new HerculesSilentTelemetry { Success = true, PswText = "070E0000 00000000", IsCpuWait = true });
+
+        public Task<HerculesCpuRegisterSnapshot> GetCpuRegistersAsync(CancellationToken ct = default)
+        {
+            var snap = new HerculesCpuRegisterSnapshot
+            {
+                Success = true,
+                PswText = "070E0000 00000000",
+                PswBits = 0x070E000000000000UL,
+                IsCpuWait = true,
+                IsProblemState = false
+            };
+            return Task.FromResult(snap);
+        }
 
         public Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default)
         {
