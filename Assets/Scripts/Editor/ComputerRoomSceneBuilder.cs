@@ -65,6 +65,8 @@ namespace ComputerRoom.Editor
             SaveProceduralPng($"{TexturesDir}/proc_3287_pod.png", ProceduralDeviceArt.Get3287ControlPodTexture());
             SaveProceduralPng($"{TexturesDir}/proc_3287_chart.png", ProceduralDeviceArt.Get3287StatusChartTexture());
             SaveProceduralPng($"{TexturesDir}/proc_3278_status.png", ProceduralDeviceArt.Get3278StatusStripTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3278_kbd.png", ProceduralDeviceArt.Get3278BeamSpringKeycapTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_s370_panel.png", ProceduralDeviceArt.GetS370ControlPanelTexture());
             SaveProceduralPng($"{TexturesDir}/proc_greenbar_form.png", ProceduralDeviceArt.GetGreenbarFormTexture());
             SaveProceduralPng($"{TexturesDir}/proc_badge_1403.png", ProceduralDeviceArt.GetModelBadgeTexture("1403"));
             SaveProceduralPng($"{TexturesDir}/proc_badge_3505.png", ProceduralDeviceArt.GetModelBadgeTexture("3505"));
@@ -82,6 +84,7 @@ namespace ComputerRoom.Editor
             var matOffWhite = CreateLitMaterial($"{MaterialsDir}/IbmOffWhite.mat", new Color(0.79f, 0.78f, 0.74f), null, Vector2.one, 0.10f, 0.42f);
             var matPebbleGrey = CreateLitMaterial($"{MaterialsDir}/IbmPebbleGrey.mat", new Color(0.46f, 0.48f, 0.50f), null, Vector2.one, 0.18f, 0.40f);
             var matCharcoal = CreateLitMaterial($"{MaterialsDir}/IbmCharcoal.mat", new Color(0.12f, 0.13f, 0.15f), null, Vector2.one, 0.38f, 0.45f);
+            var matMatteBlack = CreateLitMaterial($"{MaterialsDir}/IbmMatteBlack.mat", new Color(0.10f, 0.105f, 0.115f), null, Vector2.one, 0.14f, 0.24f);
             var matAluminum = CreateLitMaterial($"{MaterialsDir}/BrushedAluminum.mat", new Color(0.72f, 0.74f, 0.77f), null, Vector2.one, 0.85f, 0.72f);
             var matSteelFrame = CreateLitMaterial($"{MaterialsDir}/SteelFrame.mat", new Color(0.53f, 0.52f, 0.49f), null, Vector2.one, 0.72f, 0.56f);
             var matClearAcrylic = CreateGlassMaterial($"{MaterialsDir}/ClearAcrylic.mat", new Color(0.72f, 0.78f, 0.82f, 0.30f));
@@ -91,7 +94,7 @@ namespace ComputerRoom.Editor
             var matRedEpo = CreateEmissiveMaterial($"{MaterialsDir}/EpoRed.mat", new Color(0.85f, 0.12f, 0.12f), new Color(0.6f, 0.05f, 0.05f));
             var matYellowHazard = CreateLitMaterial($"{MaterialsDir}/YellowHazard.mat", new Color(0.92f, 0.74f, 0.08f), null, Vector2.one, 0.1f, 0.45f);
 
-            var matS370Panel = CreateLitMaterial($"{MaterialsDir}/S370FrontPanel.mat", Color.white, $"{TexturesDir}/s370_front_panel.jpg", Vector2.one, 0.18f, 0.45f, true, 0.28f);
+            var matS370Panel = CreateLitMaterial($"{MaterialsDir}/S370FrontPanel.mat", Color.white, $"{TexturesDir}/proc_s370_panel.png", Vector2.one, 0.12f, 0.28f, true, 0.24f);
             var mat3420Front = CreateLitMaterial($"{MaterialsDir}/Ibm3420Front.mat", Color.white, $"{TexturesDir}/ibm3420_tape_front.jpg", Vector2.one, 0.22f, 0.52f, true, 0.12f);
             var mat3350Front = CreateLitMaterial($"{MaterialsDir}/Ibm3350DasdFront.mat", Color.white, $"{TexturesDir}/ibm3350_dasd_front.png", Vector2.one, 0.18f, 0.46f, true, 0.14f);
             var mat3380Front = CreateLitMaterial($"{MaterialsDir}/Ibm3380DasdFront.mat", Color.white, $"{TexturesDir}/ibm3380_dasd_front.png", Vector2.one, 0.16f, 0.46f, true, 0.14f);
@@ -101,9 +104,13 @@ namespace ComputerRoom.Editor
             var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", Color.white, $"{TexturesDir}/proc_greenbar_form.png", Vector2.one, 0f, 0.16f);
             var matManilaCard = CreateLitMaterial($"{MaterialsDir}/PunchCardManila.mat", new Color(0.88f, 0.82f, 0.66f), null, Vector2.one, 0.02f, 0.20f);
             var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.05f, 0.65f, true, 0.85f);
-            var matKeyboardTop = CreateLitMaterial($"{MaterialsDir}/Ibm3270Keyboard.mat", Color.white, $"{TexturesDir}/ibm3270_keyboard.png", Vector2.one, 0.06f, 0.34f);
+            var matKeyboardTop = CreateLitMaterial($"{MaterialsDir}/Ibm3270Keyboard.mat", Color.white, $"{TexturesDir}/proc_3278_kbd.png", Vector2.one, 0.05f, 0.34f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
             var matLed = CreateEmissiveMaterial($"{MaterialsDir}/StatusLed.mat", new Color(0.95f, 0.65f, 0.1f), new Color(1.8f, 1.2f, 0.2f));
+            var matBtnBlue = CreateLitMaterial($"{MaterialsDir}/S370BtnBlue.mat", new Color(0.18f, 0.62f, 0.88f), null, Vector2.one, 0.05f, 0.45f);
+            var matBtnRed = CreateLitMaterial($"{MaterialsDir}/S370BtnRed.mat", new Color(0.84f, 0.22f, 0.18f), null, Vector2.one, 0.05f, 0.45f);
+            var matBtnGreen = CreateLitMaterial($"{MaterialsDir}/S370BtnGreen.mat", new Color(0.14f, 0.62f, 0.34f), null, Vector2.one, 0.05f, 0.45f);
+            var matBtnGrey = CreateLitMaterial($"{MaterialsDir}/S370BtnGrey.mat", new Color(0.68f, 0.70f, 0.72f), null, Vector2.one, 0.05f, 0.40f);
 
             var matCtrl1403 = CreateLitMaterial($"{MaterialsDir}/Ibm1403CtrlPanel.mat", Color.white, $"{TexturesDir}/proc_1403_ctrl.png", Vector2.one, 0.12f, 0.46f, true, 0.15f);
             var matCtrl3505 = CreateLitMaterial($"{MaterialsDir}/Ibm3505CtrlPanel.mat", Color.white, $"{TexturesDir}/proc_3505_ctrl.png", Vector2.one, 0.15f, 0.48f, true, 0.28f);
@@ -122,6 +129,7 @@ namespace ComputerRoom.Editor
                 OffWhite = matOffWhite,
                 PebbleGrey = matPebbleGrey,
                 Charcoal = matCharcoal,
+                MatteBlack = matMatteBlack,
                 Aluminum = matAluminum,
                 SteelFrame = matSteelFrame,
                 ClearAcrylic = matClearAcrylic,
@@ -137,6 +145,11 @@ namespace ComputerRoom.Editor
                 Pod3287 = matPod3287,
                 Chart3287 = matChart3287,
                 Status3278 = matStatus3278,
+                S370Panel = matS370Panel,
+                ButtonBlue = matBtnBlue,
+                ButtonRed = matBtnRed,
+                ButtonGreen = matBtnGreen,
+                ButtonGrey = matBtnGrey,
                 Badge1403 = matBadge1403,
                 Badge3505 = matBadge3505,
                 Badge3525 = matBadge3525,
@@ -144,7 +157,7 @@ namespace ComputerRoom.Editor
             };
 
             // 3. Build Modular Device Prefabs
-            var s370Prefab = BuildMainframePrefab(s370Era, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matS370Panel, matLed);
+            var s370Prefab = BuildMainframePrefab(s370Era, palette);
             var consolePrefab = BuildConsolePrefab(palette);
             var tapePrefab = BuildTapeDrivePrefab(matIbmBlue, matCharcoal, matAluminum, mat3420Front, matReel, matLed);
             var reader3505Prefab = BuildCardReader3505Prefab(palette);
@@ -488,11 +501,10 @@ namespace ComputerRoom.Editor
             return scaler;
         }
 
-        private static GameObject BuildMainframePrefab(
-            MainframeEraProfile era, Material matBlue, Material matOffWhite, Material matCharcoal,
-            Material matAluminum, Material matFrontPanel, Material matLed)
+        private static GameObject BuildMainframePrefab(MainframeEraProfile era, in DeviceMaterialPalette palette)
         {
             var root = new GameObject("IBM_S370_Mainframe");
+            root.AddComponent<BoxCollider>();
             var unit = root.AddComponent<MainframeUnit>();
             unit.UnitId = "MAINFRAME-S370";
             unit.UnitDisplayName = "IBM System/370 Model 158";
@@ -504,31 +516,7 @@ namespace ComputerRoom.Editor
             vis.transform.SetParent(root.transform, false);
             unit.VisualRoot = vis.transform;
 
-            // Plinth base
-            CreateBox("BasePlinth", vis.transform, new Vector3(0f, 0.08f, 0f), new Vector3(3.6f, 0.16f, 1.05f), matCharcoal);
-            // Left & Right Processor Bays (Classic IBM Blue)
-            CreateBox("LeftBay", vis.transform, new Vector3(-1.22f, 1.0f, 0f), new Vector3(1.12f, 1.72f, 1.0f), matBlue);
-            CreateBox("RightBay", vis.transform, new Vector3(1.22f, 1.0f, 0f), new Vector3(1.12f, 1.72f, 1.0f), matBlue);
-            // Center Operator Bay (Off-white + Charcoal frame)
-            CreateBox("CenterBay", vis.transform, new Vector3(0f, 1.0f, 0f), new Vector3(1.30f, 1.72f, 1.0f), matOffWhite);
-            // Top trim bezel
-            CreateBox("TopTrim", vis.transform, new Vector3(0f, 1.89f, 0f), new Vector3(3.64f, 0.06f, 1.04f), matAluminum);
-
-            // Photorealistic S/370 Front Operator Panel Quad (facing +Z of prefab)
-            var panel = CreateBox("FrontOperatorPanel", vis.transform, new Vector3(0f, 1.18f, 0.506f), new Vector3(1.22f, 1.08f, 0.015f), matFrontPanel, false);
-            unit.HighlightIndicator = CreateBox("HighlightBar", vis.transform, new Vector3(0f, 1.82f, 0.51f), new Vector3(3.52f, 0.04f, 0.02f), matAluminum, false).GetComponent<Renderer>();
-
-            // Animated 3D Blinkenlights strip above panel
-            for (int i = 0; i < 12; i++)
-            {
-                float lx = -0.52f + i * 0.095f;
-                var led = CreateBox($"BlinkenLight_{i}", vis.transform, new Vector3(lx, 1.74f, 0.512f), new Vector3(0.045f, 0.028f, 0.015f), matLed, false);
-                unit.BlinkenLights.Add(led.GetComponent<Renderer>());
-            }
-
-            var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 0.95f, 0f);
-            col.size = new Vector3(3.65f, 1.92f, 1.1f);
+            DeviceModelBuilder.PopulateS370MainframeVisuals(unit, vis.transform, palette);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_S370_Mainframe.prefab");
             Object.DestroyImmediate(root);

@@ -80,6 +80,7 @@ namespace ComputerRoom.Devices
         private void UpgradeLegacySceneVisualsIfNeeded()
         {
             bool needsUpgrade =
+                (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
                 (Printer1403 != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot)) ||
                 (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
                 CardPunchUnit == null ||
@@ -119,6 +120,12 @@ namespace ComputerRoom.Devices
             }
 
             var palette = DeviceMaterialPalette.CreateRuntimeFallback(existingScreen, existingKbd, existingDesk);
+
+            if (Mainframe != null && Mainframe.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot))
+            {
+                DeviceModelBuilder.PopulateS370MainframeVisuals(Mainframe, Mainframe.VisualRoot, palette);
+                Mainframe.RefreshDymoLabel();
+            }
 
             if (Printer1403 != null && Printer1403.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot))
             {

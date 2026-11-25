@@ -70,7 +70,7 @@ namespace ComputerRoom.Devices
             }
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.292f, 0.169f);
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.320f, 0.172f);
         protected override string DymoLabelText => IsMvsConsole
             ? $"{CuuAddress}  MVS CONS"
             : $"{CuuAddress}  3279";

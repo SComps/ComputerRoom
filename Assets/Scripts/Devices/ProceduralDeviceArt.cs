@@ -306,6 +306,235 @@ namespace ComputerRoom.Devices
             return Store(key, CreateTex(key, w, h, px));
         }
 
+        /// <summary>
+        /// 100% clean-room procedural matte-black System/370 CPU operator console panel texture
+        /// with indicator lamp legends, red/grey register strips, 5 selector dial scales,
+        /// mechanical usage meters, and 8 hex-dial scale markings.
+        /// </summary>
+        public static Texture2D GetS370ControlPanelTexture()
+        {
+            const string key = "proc_s370_panel";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 1024, h = 1024;
+            var px = new Color32[w * h];
+            Color32 matteBlack = new Color32(30, 32, 36, 255);
+            Color32 panelSeam = new Color32(14, 15, 18, 255);
+            Color32 subPanel = new Color32(35, 38, 43, 255);
+            Color32 crispWhite = new Color32(236, 240, 244, 255);
+            Color32 dimWhite = new Color32(178, 184, 192, 255);
+            Color32 legendRed = new Color32(196, 62, 56, 255);
+            Color32 legendGrey = new Color32(72, 76, 84, 255);
+            Color32 lampOff = new Color32(52, 54, 58, 255);
+            Color32 lampAmber = new Color32(246, 196, 82, 255);
+            Color32 lampRed = new Color32(235, 76, 62, 255);
+            Color32 lampWhite = new Color32(248, 244, 224, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, matteBlack);
+
+            // Top banner strip (y = 948..1024) with clean "SYSTEM 370" typography on right
+            FillRect(px, w, h, 0, 944, w, 4, panelSeam);
+            DrawText(px, w, h, "SYSTEM", 748, 964, 11f, 18f, dimWhite);
+            DrawText(px, w, h, "370", 856, 956, 26f, 48f, crispWhite);
+
+            // Horizontal panel section dividers matching classic S/370 console architecture
+            FillRect(px, w, h, 0, 818, w, 4, panelSeam); // Below upper header / Emergency Pull band
+            FillRect(px, w, h, 266, 488, 4, 456, panelSeam); // Vertical divider between left toggles & lamp banks
+            FillRect(px, w, h, 0, 682, 266, 4, panelSeam); // Left sub-panel horizontal divider
+            FillRect(px, w, h, 0, 484, w, 5, panelSeam); // Above 5-dial rotary strip
+            FillRect(px, w, h, 0, 356, w, 6, panelSeam); // Above slanted lower operator deck
+
+            // Left sub-panel switch legend bars & toggle labels
+            FillRect(px, w, h, 42, 760, 180, 6, dimWhite);
+            DrawText(px, w, h, "POWER", 50, 774, 8f, 12f, dimWhite);
+            DrawText(px, w, h, "CNTL", 132, 774, 8f, 12f, dimWhite);
+            FillRect(px, w, h, 146, 636, 78, 12, dimWhite);
+            DrawText(px, w, h, "CONS", 152, 654, 7f, 11f, dimWhite);
+            DrawText(px, w, h, "NORM", 152, 536, 7f, 11f, dimWhite);
+
+            // Upper Indicator Lamp Bank (y = 685..805): 2 long horizontal rows across two banks
+            FillRect(px, w, h, 286, 692, 710, 112, subPanel);
+            FillRect(px, w, h, 304, 782, 280, 5, dimWhite);
+            FillRect(px, w, h, 610, 782, 360, 5, dimWhite);
+            DrawText(px, w, h, "SYSTEM STATUS", 374, 792, 7f, 10f, dimWhite);
+            DrawText(px, w, h, "SYSTEM CHECK", 718, 792, 7f, 10f, dimWhite);
+
+            for (int row = 0; row < 2; row++)
+            {
+                int cy = row == 0 ? 764 : 722;
+                for (int i = 0; i < 18; i++)
+                {
+                    int cx = 314 + i * 16;
+                    Color32 col = ((i + row * 5) % 4 == 0) ? lampAmber : ((i % 7 == 2) ? lampRed : lampOff);
+                    FillCircle(px, w, h, cx, cy, 4.8f, col);
+                }
+                for (int i = 0; i < 18; i++)
+                {
+                    int cx = 622 + i * 19;
+                    Color32 col = ((i + row * 3) % 5 == 0) ? lampWhite : ((i % 6 == 1) ? lampRed : lampOff);
+                    FillCircle(px, w, h, cx, cy, 4.8f, col);
+                }
+            }
+
+            // Middle Register Display Matrix (y = 505..640): distinctive RED & GREY legend strips above lamp rows
+            FillRect(px, w, h, 286, 502, 710, 142, subPanel);
+            // Row A: Red legend strips across left & right register banks
+            FillRect(px, w, h, 304, 608, 288, 16, legendRed);
+            FillRect(px, w, h, 616, 608, 356, 16, legendRed);
+            // Row B: Grey legend strips across left & right register banks
+            FillRect(px, w, h, 304, 548, 288, 16, legendGrey);
+            FillRect(px, w, h, 616, 548, 356, 16, legendGrey);
+
+            for (int row = 0; row < 2; row++)
+            {
+                int cy = row == 0 ? 590 : 530;
+                for (int i = 0; i < 18; i++)
+                {
+                    int cx = 314 + i * 16;
+                    Color32 col = ((i * 3 + row) % 5 == 0) ? lampAmber : ((i % 4 == 0) ? lampWhite : lampOff);
+                    FillCircle(px, w, h, cx, cy, 4.8f, col);
+                }
+                for (int i = 0; i < 18; i++)
+                {
+                    int cx = 626 + i * 19;
+                    Color32 col = ((i * 2 + row) % 4 == 0) ? lampWhite : ((i % 5 == 2) ? lampAmber : lampOff);
+                    FillCircle(px, w, h, cx, cy, 4.8f, col);
+                }
+            }
+
+            // 5-Dial Rotary Selector Strip (y = 362..480)
+            string[] dialLabels = { "ADDR CMP", "STOR SEL", "RATE", "CHK CNTL", "PROCESS" };
+            for (int d = 0; d < 5; d++)
+            {
+                int cx = 248 + d * 158;
+                int cy = 414;
+                FillRect(px, w, h, cx - 64, 462, 128, 3, dimWhite);
+                DrawText(px, w, h, dialLabels[d], cx - 44, 468, 6.5f, 9.5f, dimWhite);
+                // White radial tick marks around each selector dial
+                for (int t = 0; t < 8; t++)
+                {
+                    float ang = (t * 45f) * Mathf.Deg2Rad;
+                    float ax = cx + Mathf.Cos(ang) * 24f;
+                    float ay = cy + Mathf.Sin(ang) * 24f;
+                    float bx = cx + Mathf.Cos(ang) * 34f;
+                    float by = cy + Mathf.Sin(ang) * 34f;
+                    DrawSegment(px, w, h, ax, ay, bx, by, 1.4f, dimWhite);
+                }
+            }
+
+            // Lower Slanted Operator Deck (y = 0..356)
+            // Two mechanical 5-digit usage meters on left
+            FillRect(px, w, h, 108, 256, 78, 24, new Color32(16, 18, 22, 255));
+            DrawText(px, w, h, "03960", 116, 262, 9f, 12f, crispWhite);
+            FillRect(px, w, h, 108, 134, 78, 24, new Color32(16, 18, 22, 255));
+            DrawText(px, w, h, "00368", 116, 140, 9f, 12f, crispWhite);
+
+            // Header bars above the 8 hexadecimal thumbwheel/rotary dials
+            FillRect(px, w, h, 422, 228, 120, 4, dimWhite);
+            DrawText(px, w, h, "DATA", 464, 236, 7f, 10f, dimWhite);
+            FillRect(px, w, h, 558, 228, 390, 4, dimWhite);
+            DrawText(px, w, h, "MAIN STORAGE ADDRESS", 654, 236, 7f, 10f, dimWhite);
+
+            for (int hIdx = 0; hIdx < 8; hIdx++)
+            {
+                int cx = 446 + hIdx * 68;
+                int cy = 158;
+                for (int t = 0; t < 16; t++)
+                {
+                    float ang = (t * 22.5f) * Mathf.Deg2Rad;
+                    float ax = cx + Mathf.Cos(ang) * 26f;
+                    float ay = cy + Mathf.Sin(ang) * 26f;
+                    float bx = cx + Mathf.Cos(ang) * 32f;
+                    float by = cy + Mathf.Sin(ang) * 32f;
+                    DrawSegment(px, w, h, ax, ay, bx, by, 1.1f, dimWhite);
+                }
+            }
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
+        /// 100% clean-room procedural 3278 / 3279 beam-spring keyboard deck texture:
+        /// dark-charcoal outer modifier/function keys surrounding slate-grey sculpted alphanumeric
+        /// keys, plus left 3-key vertical column and right 2x4 PA/cursor keypad cluster.
+        /// </summary>
+        public static Texture2D Get3278BeamSpringKeycapTexture()
+        {
+            const string key = "proc_3278_kbd";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 1024, h = 384;
+            var px = new Color32[w * h];
+            Color32 wellDark = new Color32(22, 24, 27, 255);
+            Color32 modKey = new Color32(42, 45, 50, 255);
+            Color32 alphaKey = new Color32(106, 112, 118, 255);
+            Color32 legendLight = new Color32(236, 238, 240, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, wellDark);
+
+            // Left vertical column (3 dark charcoal function keys: EEOF, EINP, TEST)
+            string[] leftCols = { "TEST", "EINP", "EEOF" };
+            for (int r = 0; r < 3; r++)
+                DrawButton(px, w, h, 24, 72 + r * 66, 56, 54, modKey, leftCols[r], legendLight);
+
+            // Center main typewriter block (5 rows)
+            string[] rowTop = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "PF1", "PF2", "PF3" };
+            for (int i = 0; i < rowTop.Length; i++)
+            {
+                bool isMod = i >= 11;
+                DrawButton(px, w, h, 126 + i * 48, 286, 42, 46, isMod ? modKey : alphaKey, rowTop[i], legendLight);
+            }
+
+            string[] rowQ = { "TAB", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "PF4", "PF5" };
+            DrawButton(px, w, h, 108, 230, 62, 46, modKey, "TAB", legendLight);
+            for (int i = 1; i < rowQ.Length; i++)
+            {
+                bool isMod = i >= 11;
+                DrawButton(px, w, h, 126 + i * 48, 230, 42, 46, isMod ? modKey : alphaKey, rowQ[i], legendLight);
+            }
+
+            string[] rowA = { "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "PF6" };
+            DrawButton(px, w, h, 108, 174, 72, 46, modKey, "LOCK", legendLight);
+            for (int i = 0; i < rowA.Length; i++)
+            {
+                bool isMod = i >= 10;
+                DrawButton(px, w, h, 186 + i * 48, 174, 42, 46, isMod ? modKey : alphaKey, rowA[i], legendLight);
+            }
+            DrawButton(px, w, h, 714, 174, 68, 46, modKey, "RET", legendLight);
+
+            string[] rowZ = { "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/" };
+            DrawButton(px, w, h, 108, 118, 90, 46, modKey, "SHFT", legendLight);
+            for (int i = 0; i < rowZ.Length; i++)
+                DrawButton(px, w, h, 204 + i * 48, 118, 42, 46, alphaKey, rowZ[i], legendLight);
+            DrawButton(px, w, h, 684, 118, 98, 46, modKey, "SHFT", legendLight);
+
+            // Bottom row: RESET, ALT, wide charcoal spacebar, ALT, ENTER
+            DrawButton(px, w, h, 108, 58, 72, 48, modKey, "RSET", legendLight);
+            DrawButton(px, w, h, 188, 58, 58, 48, modKey, "ALT", legendLight);
+            DrawButton(px, w, h, 254, 58, 354, 48, modKey, "", legendLight);
+            DrawButton(px, w, h, 616, 58, 66, 48, modKey, "ALT", legendLight);
+            DrawButton(px, w, h, 690, 58, 92, 48, modKey, "ENTR", legendLight);
+
+            // Right separate 2x4 keypad cluster (PA1/PA2, INS/DEL, 4 cursor keys)
+            string[,] rightPad =
+            {
+                { "PA1", "PA2" },
+                { "INS", "DEL" },
+                { "UP",  "HM"  },
+                { "LT",  "RT"  }
+            };
+            for (int r = 0; r < 4; r++)
+            {
+                int ry = 258 - r * 62;
+                DrawButton(px, w, h, 834, ry, 70, 52, modKey, rightPad[r, 0], legendLight);
+                DrawButton(px, w, h, 912, ry, 70, 52, modKey, rightPad[r, 1], legendLight);
+            }
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
         private static Texture2D CreateTex(string name, int w, int h, Color32[] px, TextureWrapMode wrap = TextureWrapMode.Clamp)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, true)
