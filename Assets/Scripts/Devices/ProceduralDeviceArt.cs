@@ -1056,6 +1056,73 @@ namespace ComputerRoom.Devices
         }
 
         /// <summary>
+        /// Handwritten 1970s felt-tip marker sign taped to the S/370 CPU side panel:
+        /// "Sysprog's do it byte by byte!"
+        /// </summary>
+        public static Texture2D GetSysprogSignTexture()
+        {
+            const string key = "proc_sysprog_sign";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 512, h = 340;
+            var px = new Color32[w * h];
+            Color32 paper = new Color32(244, 239, 224, 255);
+            Color32 ruleLine = new Color32(198, 214, 228, 255);
+            Color32 marginRed = new Color32(224, 168, 164, 255);
+            Color32 markerBlue = new Color32(22, 46, 124, 255);
+            Color32 markerRed = new Color32(188, 34, 30, 255);
+            Color32 markerDark = new Color32(30, 32, 38, 255);
+
+            // Slightly textured 1970s lined notebook/coding-pad paper stock
+            for (int y = 0; y < h; y++)
+            {
+                int ro = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    int n = ((x * 13 + y * 29) ^ (x * y)) & 5;
+                    px[ro + x] = new Color32(
+                        (byte)(paper.r - n),
+                        (byte)(paper.g - n),
+                        (byte)(paper.b - n), 255);
+                }
+            }
+
+            // Faint horizontal notebook rule lines & left pink margin line
+            for (int y = 36; y < h - 24; y += 34)
+                FillRect(px, w, h, 14, y, w - 28, 2, ruleLine);
+            FillRect(px, w, h, 42, 14, 2, h - 28, marginRed);
+
+            // Subtle hand-drawn marker border frame with slight organic wobble
+            DrawSegment(px, w, h, 20, 20, w - 22, 24, 2.4f, markerDark);
+            DrawSegment(px, w, h, w - 22, 24, w - 18, h - 22, 2.4f, markerDark);
+            DrawSegment(px, w, h, w - 18, h - 22, 24, h - 20, 2.4f, markerDark);
+            DrawSegment(px, w, h, 24, h - 20, 20, 20, 2.4f, markerDark);
+
+            // Bold felt-tip handwritten-style lettering (double-stroked for authentic chisel-tip marker feel)
+            // Line 1: "SYSPROG'S" (with hand-drawn apostrophe between G and S)
+            DrawText(px, w, h, "SYSPROG", 78, 224, 24f, 40f, markerBlue);
+            DrawText(px, w, h, "SYSPROG", 80, 225, 24f, 40f, markerBlue);
+            DrawSegment(px, w, h, 356, 268, 350, 248, 3.6f, markerBlue); // Hand-drawn apostrophe
+            DrawText(px, w, h, "S", 368, 224, 24f, 40f, markerBlue);
+            DrawText(px, w, h, "S", 370, 225, 24f, 40f, markerBlue);
+
+            // Line 2: "DO IT"
+            DrawCenteredText(px, w, h, "DO IT", 152, 22f, 36f, markerDark);
+            DrawCenteredText(px, w, h, "DO IT", 153, 22f, 36f, markerDark);
+
+            // Line 3: "BYTE BY BYTE!" in bold red felt-tip marker with hand-drawn underline
+            DrawCenteredText(px, w, h, "BYTE BY BYTE!", 78, 22f, 38f, markerRed);
+            DrawCenteredText(px, w, h, "BYTE BY BYTE!", 79, 22f, 38f, markerRed);
+            DrawSegment(px, w, h, 66, 66, 444, 70, 3.2f, markerRed);
+            DrawSegment(px, w, h, 78, 59, 430, 62, 2.2f, markerRed);
+
+            // Tiny handwritten binary doodle in the bottom corner ("01001001 01000010 01001101")
+            DrawCenteredText(px, w, h, "01001001 01000010 01001101", 28, 7.5f, 11f, markerDark);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
         /// Classic 20-wedge bristle dartboard with a small paper cutout of the 7-box
         /// "digital" logo taped across the bullseye.
         /// </summary>

@@ -153,7 +153,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v6";
+        public const string VersionMarkerName = "SculptedModel_v7";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -204,6 +204,28 @@ namespace ComputerRoom.Devices
             CreateBox("CenterLowerBay", vis, new Vector3(0f, 0.46f, 0f), new Vector3(1.36f, 0.64f, 1.00f), p.IbmBlue, keepCollider: true);
             CreateBox("CenterConsoleHousing", vis, new Vector3(0f, 1.32f, 0.01f), new Vector3(1.36f, 1.08f, 1.02f), matBlk, keepCollider: true);
             CreateBox("TopTrim", vis, new Vector3(0f, 1.89f, 0f), new Vector3(3.64f, 0.055f, 1.04f), p.Aluminum);
+
+            // Handwritten 1970s paper note taped slightly crooked onto the blank IBM Blue bay: "Sysprog's do it byte by byte!"
+            var notePivot = new GameObject("SysprogHandwrittenSign").transform;
+            notePivot.SetParent(vis, false);
+            notePivot.localPosition = new Vector3(1.24f, 1.38f, 0.504f);
+            notePivot.localRotation = Quaternion.Euler(0f, 0f, -2.2f);
+            var noteMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            noteMat.SetColor("_BaseColor", Color.white);
+            noteMat.SetFloat("_Metallic", 0.02f);
+            noteMat.SetFloat("_Smoothness", 0.16f);
+            noteMat.SetTexture("_BaseMap", ProceduralDeviceArt.GetSysprogSignTexture());
+            CreateBox("SysprogNotePaper", notePivot, Vector3.zero, new Vector3(0.56f, 0.37f, 0.003f), p.OffWhite);
+            CreateQuad("SysprogNoteFace", notePivot, new Vector3(0f, 0f, 0.0025f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.365f, 1f), noteMat);
+            Material tapeMat = p.ManilaCard != null ? p.ManilaCard : p.OffWhite;
+            var t1 = CreateBox("NoteTapeTL", notePivot, new Vector3(-0.26f,  0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            t1.transform.localRotation = Quaternion.Euler(0f, 0f, 36f);
+            var t2 = CreateBox("NoteTapeTR", notePivot, new Vector3( 0.26f,  0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            t2.transform.localRotation = Quaternion.Euler(0f, 0f, -34f);
+            var t3 = CreateBox("NoteTapeBL", notePivot, new Vector3(-0.26f, -0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            t3.transform.localRotation = Quaternion.Euler(0f, 0f, -38f);
+            var t4 = CreateBox("NoteTapeBR", notePivot, new Vector3( 0.26f, -0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            t4.transform.localRotation = Quaternion.Euler(0f, 0f, 35f);
 
             // Matte-black S/370 procedural faceplate with System Status / Register strips / meter legends
             CreateQuad("S370Faceplate", vis, new Vector3(0f, 1.32f, 0.522f), new Vector3(0f, 180f, 0f), new Vector3(1.32f, 1.04f, 1f), p.S370Panel);
