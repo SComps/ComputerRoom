@@ -12,7 +12,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class RoomPropsBuilder
     {
-        public const string PropsRootName = "WorkingRoomProps_v3";
+        public const string PropsRootName = "WorkingRoomProps_v4";
 
         public static GameObject BuildAllWorkingRoomProps(
             Transform roomRoot,
@@ -111,26 +111,27 @@ namespace ComputerRoom.Devices
             go.transform.position = pos;
             go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            CreateCylinder("ClockRim", go.transform, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.46f, 0.032f, 0.46f), matFrame);
-            CreateCylinder("ClockInnerRim", go.transform, new Vector3(0f, 0f, 0.022f), new Vector3(90f, 0f, 0f), new Vector3(0.42f, 0.014f, 0.42f), matTrim);
-            CreateQuad("ClockFaceQuad", go.transform, new Vector3(0f, 0f, 0.036f), new Vector3(0f, 180f, 0f), new Vector3(0.40f, 0.40f, 1f), matFace);
+            CreateCylinder("ClockRim", go.transform, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.46f, 0.030f, 0.46f), matFrame);
+            CreateCylinder("ClockInnerRim", go.transform, new Vector3(0f, 0f, 0.020f), new Vector3(90f, 0f, 0f), new Vector3(0.42f, 0.014f, 0.42f), matTrim);
+            // Circular disc mesh sits 4mm in front of ClockInnerRim (front cap at z=0.034) with no square corners or z-fighting
+            CreateDisc("ClockFaceDisc", go.transform, new Vector3(0f, 0f, 0.038f), 0.198f, matFace);
 
             var hourPivot = new GameObject("HourHandPivot").transform;
             hourPivot.SetParent(go.transform, false);
-            hourPivot.localPosition = new Vector3(0f, 0f, 0.042f);
+            hourPivot.localPosition = new Vector3(0f, 0f, 0.044f);
             CreateBox("HourHand", hourPivot, new Vector3(0f, 0.055f, 0f), new Vector3(0.016f, 0.115f, 0.004f), matFrame);
 
             var minPivot = new GameObject("MinuteHandPivot").transform;
             minPivot.SetParent(go.transform, false);
-            minPivot.localPosition = new Vector3(0f, 0f, 0.046f);
+            minPivot.localPosition = new Vector3(0f, 0f, 0.049f);
             CreateBox("MinuteHand", minPivot, new Vector3(0f, 0.080f, 0f), new Vector3(0.011f, 0.165f, 0.004f), matFrame);
 
             var secPivot = new GameObject("SecondHandPivot").transform;
             secPivot.SetParent(go.transform, false);
-            secPivot.localPosition = new Vector3(0f, 0f, 0.050f);
+            secPivot.localPosition = new Vector3(0f, 0f, 0.054f);
             CreateBox("SecondHand", secPivot, new Vector3(0f, 0.082f, 0f), new Vector3(0.005f, 0.175f, 0.003f), matSecond);
 
-            CreateCylinder("CenterPin", go.transform, new Vector3(0f, 0f, 0.052f), new Vector3(90f, 0f, 0f), new Vector3(0.020f, 0.006f, 0.020f), matSecond);
+            CreateCylinder("CenterPin", go.transform, new Vector3(0f, 0f, 0.056f), new Vector3(90f, 0f, 0f), new Vector3(0.020f, 0.006f, 0.020f), matSecond);
 
             var clk = go.AddComponent<AnalogWallClock>();
             clk.HourHand = hourPivot;
@@ -477,6 +478,51 @@ namespace ComputerRoom.Devices
             go.transform.localScale = scale;
             if (mat != null) go.GetComponent<Renderer>().sharedMaterial = mat;
             SafeDestroy(go.GetComponent<Collider>());
+            return go;
+        }
+
+        private static GameObject CreateDisc(string name, Transform parent, Vector3 localPos, float radius, Material mat, int segments = 32)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+
+            var mesh = new Mesh { name = name + "_Mesh" };
+            var verts = new Vector3[segments + 1];
+            var norms = new Vector3[segments + 1];
+            var uvs = new Vector2[segments + 1];
+            var tris = new int[segments * 3];
+
+            verts[0] = Vector3.zero;
+            norms[0] = Vector3.forward;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (i / (float)segments) * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                verts[i + 1] = new Vector3(c * radius, s * radius, 0f);
+                norms[i + 1] = Vector3.forward;
+                // Looking from +Z: local +X is left (u=0), local -X is right (u=1), local +Y is up (v=1)
+                uvs[i + 1] = new Vector2(0.5f - 0.5f * c, 0.5f + 0.5f * s);
+
+                int next = (i + 1) % segments;
+                tris[i * 3 + 0] = 0;
+                tris[i * 3 + 1] = i + 1;
+                tris[i * 3 + 2] = next + 1;
+            }
+
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            if (mat != null) r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
             return go;
         }
 
