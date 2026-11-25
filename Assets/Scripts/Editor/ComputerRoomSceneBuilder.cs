@@ -72,6 +72,7 @@ namespace ComputerRoom.Editor
             SaveProceduralPng($"{TexturesDir}/proc_badge_3505.png", ProceduralDeviceArt.GetModelBadgeTexture("3505"));
             SaveProceduralPng($"{TexturesDir}/proc_badge_3525.png", ProceduralDeviceArt.GetModelBadgeTexture("3525"));
             SaveProceduralPng($"{TexturesDir}/proc_badge_3287.png", ProceduralDeviceArt.GetModelBadgeTexture("3287"));
+            SaveProceduralPng($"{TexturesDir}/proc_blinkenlichten_sign.png", ProceduralDeviceArt.GetBlinkenlichtenSignTexture());
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             ConfigureNormalMap("Assets/Art/Textures/raised_floor_normal.png");
@@ -122,6 +123,7 @@ namespace ComputerRoom.Editor
             var matBadge3505 = CreateLitMaterial($"{MaterialsDir}/Badge3505.mat", Color.white, $"{TexturesDir}/proc_badge_3505.png", Vector2.one, 0.65f, 0.68f);
             var matBadge3525 = CreateLitMaterial($"{MaterialsDir}/Badge3525.mat", Color.white, $"{TexturesDir}/proc_badge_3525.png", Vector2.one, 0.65f, 0.68f);
             var matBadge3287 = CreateLitMaterial($"{MaterialsDir}/Badge3287.mat", Color.white, $"{TexturesDir}/proc_badge_3287.png", Vector2.one, 0.65f, 0.68f);
+            var matBlinkenlichten = CreateLitMaterial($"{MaterialsDir}/BlinkenlichtenSign.mat", Color.white, $"{TexturesDir}/proc_blinkenlichten_sign.png", Vector2.one, 0.04f, 0.24f);
 
             var palette = new DeviceMaterialPalette
             {
@@ -153,7 +155,8 @@ namespace ComputerRoom.Editor
                 Badge1403 = matBadge1403,
                 Badge3505 = matBadge3505,
                 Badge3525 = matBadge3525,
-                Badge3287 = matBadge3287
+                Badge3287 = matBadge3287,
+                BlinkenlichtenSign = matBlinkenlichten
             };
 
             // 3. Build Modular Device Prefabs
@@ -178,6 +181,9 @@ namespace ComputerRoom.Editor
             BuildPostProcessingVolume();
 
             var roomScaler = BuildArchitecture(matFloor, matVentGrille, matCeiling, matWall, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matRedEpo, matYellowHazard, matLed);
+
+            // Place iconic 1970s "ACHTUNG! ... BLINKENLICHTEN" visitor easel near the spawn point
+            DeviceModelBuilder.BuildBlinkenlichtenEasel(roomScaler.transform, new Vector3(-1.05f, 0f, -3.25f), 152f, palette);
 
             // Managers root
             var managersGo = new GameObject("ComputerRoomManagers");

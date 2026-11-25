@@ -32,12 +32,14 @@ namespace ComputerRoom.Devices
             ['G'] = new[] { 0.9f,0.85f,0.15f,1.0f, 0.15f,1.0f,0.1f,0.0f, 0.1f,0.0f,0.9f,0.0f, 0.9f,0.0f,0.9f,0.48f, 0.52f,0.48f,0.9f,0.48f },
             ['H'] = new[] { 0.1f,0.0f,0.1f,1.0f, 0.9f,0.0f,0.9f,1.0f, 0.1f,0.5f,0.9f,0.5f },
             ['I'] = new[] { 0.5f,0.0f,0.5f,1.0f, 0.2f,1.0f,0.8f,1.0f, 0.2f,0.0f,0.8f,0.0f },
+            ['J'] = new[] { 0.25f,1.0f,0.85f,1.0f, 0.65f,1.0f,0.65f,0.18f, 0.65f,0.18f,0.40f,0.0f, 0.40f,0.0f,0.12f,0.18f },
             ['K'] = new[] { 0.1f,0.0f,0.1f,1.0f, 0.1f,0.48f,0.9f,1.0f, 0.35f,0.62f,0.9f,0.0f },
             ['L'] = new[] { 0.1f,1.0f,0.1f,0.0f, 0.1f,0.0f,0.9f,0.0f },
             ['M'] = new[] { 0.08f,0.0f,0.08f,1.0f, 0.08f,1.0f,0.5f,0.35f, 0.5f,0.35f,0.92f,1.0f, 0.92f,1.0f,0.92f,0.0f },
             ['N'] = new[] { 0.1f,0.0f,0.1f,1.0f, 0.1f,1.0f,0.9f,0.0f, 0.9f,0.0f,0.9f,1.0f },
             ['O'] = new[] { 0.15f,0.0f,0.85f,0.0f, 0.85f,0.0f,0.92f,0.5f, 0.92f,0.5f,0.85f,1.0f, 0.85f,1.0f,0.15f,1.0f, 0.15f,1.0f,0.08f,0.5f, 0.08f,0.5f,0.15f,0.0f },
             ['P'] = new[] { 0.1f,0.0f,0.1f,1.0f, 0.1f,1.0f,0.88f,1.0f, 0.88f,1.0f,0.88f,0.5f, 0.88f,0.5f,0.1f,0.5f },
+            ['Q'] = new[] { 0.15f,0.0f,0.85f,0.0f, 0.85f,0.0f,0.92f,0.5f, 0.92f,0.5f,0.85f,1.0f, 0.85f,1.0f,0.15f,1.0f, 0.15f,1.0f,0.08f,0.5f, 0.08f,0.5f,0.15f,0.0f, 0.58f,0.32f,0.95f,0.0f },
             ['R'] = new[] { 0.1f,0.0f,0.1f,1.0f, 0.1f,1.0f,0.88f,1.0f, 0.88f,1.0f,0.88f,0.5f, 0.88f,0.5f,0.1f,0.5f, 0.48f,0.5f,0.9f,0.0f },
             ['S'] = new[] { 0.9f,0.92f,0.15f,1.0f, 0.15f,1.0f,0.12f,0.52f, 0.12f,0.52f,0.88f,0.48f, 0.88f,0.48f,0.85f,0.0f, 0.85f,0.0f,0.1f,0.08f },
             ['T'] = new[] { 0.08f,1.0f,0.92f,1.0f, 0.5f,0.0f,0.5f,1.0f },
@@ -46,6 +48,10 @@ namespace ComputerRoom.Devices
             ['W'] = new[] { 0.06f,1.0f,0.28f,0.0f, 0.28f,0.0f,0.5f,0.55f, 0.5f,0.55f,0.72f,0.0f, 0.72f,0.0f,0.94f,1.0f },
             ['X'] = new[] { 0.1f,0.0f,0.9f,1.0f, 0.1f,1.0f,0.9f,0.0f },
             ['Y'] = new[] { 0.1f,1.0f,0.5f,0.48f, 0.9f,1.0f,0.5f,0.48f, 0.5f,0.48f,0.5f,0.0f },
+            ['Z'] = new[] { 0.1f,1.0f,0.9f,1.0f, 0.9f,1.0f,0.1f,0.0f, 0.1f,0.0f,0.9f,0.0f },
+            ['!'] = new[] { 0.5f,0.28f,0.5f,1.0f, 0.5f,0.0f,0.5f,0.10f },
+            ['.'] = new[] { 0.48f,0.02f,0.52f,0.08f },
+            [','] = new[] { 0.55f,0.14f,0.38f,-0.08f },
             ['-'] = new[] { 0.18f,0.5f,0.82f,0.5f }
         };
 
@@ -533,6 +539,101 @@ namespace ComputerRoom.Devices
             }
 
             return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
+        /// Classic 1970s computer-room "ACHTUNG! ... BLINKENLICHTEN" visitor placard texture.
+        /// </summary>
+        public static Texture2D GetBlinkenlichtenSignTexture()
+        {
+            const string key = "proc_blinkenlichten_sign";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 768, h = 1024;
+            var px = new Color32[w * h];
+
+            Color32 parchment = new Color32(238, 231, 212, 255);
+            Color32 darkInk = new Color32(28, 30, 34, 255);
+            Color32 warningRed = new Color32(186, 38, 32, 255);
+            Color32 amberLamp = new Color32(235, 168, 42, 255);
+            Color32 whiteInk = new Color32(248, 244, 236, 255);
+
+            // Warm 1970s matte card-stock background with subtle paper texture
+            for (int y = 0; y < h; y++)
+            {
+                int ro = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    int n = ((x * 17 + y * 31) ^ (x * y)) & 7;
+                    px[ro + x] = new Color32(
+                        (byte)(parchment.r - n),
+                        (byte)(parchment.g - n),
+                        (byte)(parchment.b - n), 255);
+                }
+            }
+
+            // Outer double border (classic 1970s safety placard framing)
+            DrawBevelBorder(px, w, h, 18, 18, w - 36, h - 36, 8, darkInk, darkInk);
+            DrawBevelBorder(px, w, h, 34, 34, w - 68, h - 68, 3, warningRed, warningRed);
+
+            // Bold red ACHTUNG! header banner
+            FillRect(px, w, h, 52, 844, w - 104, 120, warningRed);
+            DrawCenteredText(px, w, h, "ACHTUNG!", 872, 46f, 64f, whiteInk);
+
+            // Subheader
+            DrawCenteredText(px, w, h, "ALLES TURISTEN UND", 776, 22f, 32f, warningRed);
+            DrawCenteredText(px, w, h, "NONTEKNISCHEN LOOKENPEEPERS!", 728, 17.5f, 28f, warningRed);
+            FillRect(px, w, h, 72, 706, w - 144, 4, darkInk);
+
+            // Body paragraph 1
+            string[] para1 =
+            {
+                "DAS KOMPUTERMASCHINE IST NICHT",
+                "FUR DER GEFINGERPOKEN UND",
+                "MITTENGRABEN! ODERWISE IST EASY",
+                "TO SCHNAPPEN DER SPRINGENWERK,",
+                "BLOWENFUSE UND POPPENCORKEN",
+                "MIT SPITZENSPARKSEN."
+            };
+            for (int i = 0; i < para1.Length; i++)
+                DrawCenteredText(px, w, h, para1[i], 648 - i * 42, 14.5f, 22f, darkInk);
+
+            // Body paragraph 2
+            string[] para2 =
+            {
+                "IST NICHT FUR GEWERKEN BEI",
+                "DUMMKOPFEN. DER RUBBERNECKEN",
+                "SIGHTSEEREN KEEPEN DAS",
+                "COTTONPICKEN HANDER IN DAS",
+                "POCKETS MUSS."
+            };
+            for (int i = 0; i < para2.Length; i++)
+                DrawCenteredText(px, w, h, para2[i], 382 - i * 42, 14.5f, 22f, darkInk);
+
+            // Decorative blinking-lamp strip above the punchline
+            FillRect(px, w, h, 72, 182, w - 144, 3, darkInk);
+            for (int l = 0; l < 9; l++)
+            {
+                int lx = 184 + l * 50;
+                FillCircle(px, w, h, lx, 183, 8f, darkInk);
+                FillCircle(px, w, h, lx, 183, 5.5f, (l % 2 == 0) ? warningRed : amberLamp);
+            }
+
+            // Iconic closing instruction
+            DrawCenteredText(px, w, h, "ZO RELAXEN UND WATSCHEN", 118, 18.5f, 28f, darkInk);
+            DrawCenteredText(px, w, h, "DER BLINKENLICHTEN.", 72, 21f, 32f, warningRed);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        private static void DrawCenteredText(Color32[] px, int w, int h, string text, float y, float gw, float gh, Color32 ink)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            float adv = gw * 1.30f;
+            float totalW = (text.Length - 1) * adv + gw;
+            float x = (w - totalW) * 0.5f;
+            DrawText(px, w, h, text, x, y, gw, gh, ink);
         }
 
         private static Texture2D CreateTex(string name, int w, int h, Color32[] px, TextureWrapMode wrap = TextureWrapMode.Clamp)

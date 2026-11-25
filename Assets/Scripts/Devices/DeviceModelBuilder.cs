@@ -36,6 +36,7 @@ namespace ComputerRoom.Devices
         public Material Badge3505;
         public Material Badge3525;
         public Material Badge3287;
+        public Material BlinkenlichtenSign;
 
         public static DeviceMaterialPalette CreateRuntimeFallback(
             Material existingScreen = null,
@@ -75,7 +76,8 @@ namespace ComputerRoom.Devices
                 Badge1403 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("1403"), 0.65f, 0.68f),
                 Badge3505 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3505"), 0.65f, 0.68f),
                 Badge3525 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3525"), 0.65f, 0.68f),
-                Badge3287 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3287"), 0.65f, 0.68f)
+                Badge3287 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3287"), 0.65f, 0.68f),
+                BlinkenlichtenSign = MakeLit(Color.white, ProceduralDeviceArt.GetBlinkenlichtenSignTexture(), 0.04f, 0.24f)
             };
             return p;
         }
@@ -726,6 +728,67 @@ namespace ComputerRoom.Devices
             CreateBox("ChairPost", chair, new Vector3(0f, 0.24f, 0f), new Vector3(0.06f, 0.38f, 0.06f), matFrame);
             CreateBox("ChairSeat", chair, new Vector3(0f, 0.46f, 0f), new Vector3(0.46f, 0.07f, 0.44f), matVinyl);
             CreateBox("ChairBack", chair, new Vector3(0f, 0.72f, 0.20f), new Vector3(0.44f, 0.42f, 0.06f), matVinyl);
+        }
+
+        /// <summary>
+        /// Builds a 1970s-era brushed-aluminum & walnut presentation tripod easel holding
+        /// the classic "ACHTUNG! ... BLINKENLICHTEN" mainframe visitor placard.
+        /// Front of sign faces +Z.
+        /// </summary>
+        public static GameObject BuildBlinkenlichtenEasel(Transform parent, Vector3 worldPos, float yawDegrees, in DeviceMaterialPalette p)
+        {
+            var root = new GameObject("BlinkenlichtenEasel");
+            if (parent != null)
+                root.transform.SetParent(parent, false);
+            root.transform.position = worldPos;
+            root.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
+
+            // Brushed-aluminum tripod legs with black rubber floor ferrules (splayed A-frame)
+            var legL = CreateCylinder("EaselLegL", root.transform, new Vector3(-0.22f, 0.84f, 0.06f), new Vector3(9f, 0f, -10f), new Vector3(0.024f, 0.86f, 0.024f), p.Aluminum);
+            var legR = CreateCylinder("EaselLegR", root.transform, new Vector3( 0.22f, 0.84f, 0.06f), new Vector3(9f, 0f,  10f), new Vector3(0.024f, 0.86f, 0.024f), p.Aluminum);
+            var legB = CreateCylinder("EaselLegRear", root.transform, new Vector3(0f, 0.82f, -0.24f), new Vector3(-16f, 0f, 0f), new Vector3(0.024f, 0.86f, 0.024f), p.Aluminum);
+
+            // Rubber feet tips on raised floor
+            CreateCylinder("FootTipL", root.transform, new Vector3(-0.37f, 0.018f, 0.19f), Vector3.zero, new Vector3(0.032f, 0.018f, 0.032f), p.Charcoal);
+            CreateCylinder("FootTipR", root.transform, new Vector3( 0.37f, 0.018f, 0.19f), Vector3.zero, new Vector3(0.032f, 0.018f, 0.032f), p.Charcoal);
+            CreateCylinder("FootTipRear", root.transform, new Vector3(0f, 0.018f, -0.47f), Vector3.zero, new Vector3(0.032f, 0.018f, 0.032f), p.Charcoal);
+
+            // Top hinged aluminum apex head & lower folding spreader crossbar
+            CreateBox("EaselApexClamp", root.transform, new Vector3(0f, 1.66f, -0.02f), new Vector3(0.16f, 0.055f, 0.075f), p.Charcoal);
+            CreateBox("SpreaderBarFront", root.transform, new Vector3(0f, 0.56f, 0.09f), new Vector3(0.56f, 0.020f, 0.022f), p.Aluminum);
+            CreateBox("SpreaderStrutRear", root.transform, new Vector3(0f, 0.56f, -0.10f), new Vector3(0.020f, 0.018f, 0.38f), p.Aluminum);
+
+            // Tilted display shelf & framed placard assembly (-10 deg tilt back for comfortable reading)
+            var boardPivot = new GameObject("SignBoardPivot").transform;
+            boardPivot.SetParent(root.transform, false);
+            boardPivot.localPosition = new Vector3(0f, 1.24f, 0.07f);
+            boardPivot.localRotation = Quaternion.Euler(-10f, 0f, 0f);
+
+            // Horizontal aluminum & charcoal display ledge under the sign
+            CreateBox("EaselLedgeBase", boardPivot, new Vector3(0f, -0.39f, 0.030f), new Vector3(0.68f, 0.022f, 0.075f), p.Aluminum);
+            CreateBox("EaselLedgeLip", boardPivot, new Vector3(0f, -0.372f, 0.064f), new Vector3(0.68f, 0.026f, 0.012f), p.Charcoal);
+
+            // 1970s walnut/wood-toned backing board & slim matte-charcoal trim frame
+            CreateBox("BoardBacking", boardPivot, new Vector3(0f, 0f, 0.008f), new Vector3(0.58f, 0.76f, 0.020f), p.Desk);
+            CreateBox("FrameTop", boardPivot, new Vector3(0f, 0.385f, 0.014f), new Vector3(0.60f, 0.022f, 0.028f), p.Charcoal);
+            CreateBox("FrameBottom", boardPivot, new Vector3(0f, -0.385f, 0.014f), new Vector3(0.60f, 0.022f, 0.028f), p.Charcoal);
+            CreateBox("FrameLeft", boardPivot, new Vector3(-0.295f, 0f, 0.014f), new Vector3(0.022f, 0.77f, 0.028f), p.Charcoal);
+            CreateBox("FrameRight", boardPivot, new Vector3( 0.295f, 0f, 0.014f), new Vector3(0.022f, 0.77f, 0.028f), p.Charcoal);
+
+            // Top brushed-aluminum spring paper clip
+            CreateBox("TopPaperClip", boardPivot, new Vector3(0f, 0.395f, 0.024f), new Vector3(0.11f, 0.032f, 0.018f), p.Aluminum);
+
+            // High-resolution ACHTUNG! BLINKENLICHTEN placard face (facing +Z)
+            CreateQuad("BlinkenlichtenFace", boardPivot, new Vector3(0f, 0f, 0.021f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.735f, 1f), p.BlinkenlichtenSign);
+
+            // Subtle BoxCollider so player doesn't walk straight through the easel
+            var col = root.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 0.85f, -0.05f);
+            col.size = new Vector3(0.76f, 1.70f, 0.68f);
+
+            // Keep references used so compiler never warns on unused locals
+            if (legL == null || legR == null || legB == null) return root;
+            return root;
         }
 
         private static GameObject CreateBox(string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat, bool keepCollider = false)

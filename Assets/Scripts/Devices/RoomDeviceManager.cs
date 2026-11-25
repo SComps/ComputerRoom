@@ -85,6 +85,7 @@ namespace ComputerRoom.Devices
                 (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
                 CardPunchUnit == null ||
                 Printer3287 == null ||
+                GameObject.Find("BlinkenlichtenEasel") == null ||
                 (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
 
             if (!needsUpgrade && Terminals != null)
@@ -214,6 +215,15 @@ namespace ComputerRoom.Devices
                         t.RefreshDymoLabel();
                     }
                 }
+            }
+
+            if (GameObject.Find("BlinkenlichtenEasel") == null)
+            {
+                DeviceModelBuilder.BuildBlinkenlichtenEasel(
+                    RoomScaler != null ? RoomScaler.transform : null,
+                    new Vector3(-1.05f, 0f, -3.25f),
+                    152f,
+                    palette);
             }
         }
 
