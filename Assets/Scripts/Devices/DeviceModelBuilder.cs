@@ -209,7 +209,7 @@ namespace ComputerRoom.Devices
             var notePivot = new GameObject("SysprogHandwrittenSign").transform;
             notePivot.SetParent(vis, false);
             notePivot.localPosition = new Vector3(1.24f, 1.38f, 0.504f);
-            notePivot.localRotation = Quaternion.Euler(0f, 0f, -2.2f);
+            notePivot.localRotation = Quaternion.Euler(0f, 0f, -7.5f);
             var noteMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             noteMat.SetColor("_BaseColor", Color.white);
             noteMat.SetFloat("_Metallic", 0.02f);
