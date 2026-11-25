@@ -37,6 +37,7 @@ namespace ComputerRoom.Devices
         public Material Badge3525;
         public Material Badge3287;
         public Material BlinkenlichtenSign;
+        public Material GreenbarPinupPoster;
 
         public static DeviceMaterialPalette CreateRuntimeFallback(
             Material existingScreen = null,
@@ -77,7 +78,8 @@ namespace ComputerRoom.Devices
                 Badge3505 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3505"), 0.65f, 0.68f),
                 Badge3525 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3525"), 0.65f, 0.68f),
                 Badge3287 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3287"), 0.65f, 0.68f),
-                BlinkenlichtenSign = MakeLit(Color.white, ProceduralDeviceArt.GetBlinkenlichtenSignTexture(), 0.04f, 0.24f)
+                BlinkenlichtenSign = MakeLit(Color.white, ProceduralDeviceArt.GetBlinkenlichtenSignTexture(), 0.04f, 0.24f),
+                GreenbarPinupPoster = MakeLit(Color.white, ProceduralDeviceArt.GetGreenbarPinupPosterTexture(), 0.02f, 0.14f)
             };
             return p;
         }
@@ -788,6 +790,37 @@ namespace ComputerRoom.Devices
 
             // Keep references used so compiler never warns on unused locals
             if (legL == null || legR == null || legB == null) return root;
+            return root;
+        }
+
+        /// <summary>
+        /// Mounts a wide continuous-form greenbar line-printer ASCII art pin-up printout
+        /// taped to the computer room wall with 4 angled masking-tape strips.
+        /// Front face points along +Z.
+        /// </summary>
+        public static GameObject BuildGreenbarPinupPoster(Transform parent, Vector3 worldPos, float yawDegrees, in DeviceMaterialPalette p)
+        {
+            var root = new GameObject("GreenbarPinupPoster");
+            if (parent != null)
+                root.transform.SetParent(parent, false);
+            root.transform.position = worldPos;
+            root.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
+
+            // Thin paper sheet backing + high-res greenbar overstrike poster quad (0.64m x 0.96m)
+            CreateBox("PaperBacking", root.transform, new Vector3(0f, 0f, 0.002f), new Vector3(0.64f, 0.96f, 0.003f), p.OffWhite);
+            CreateQuad("PinupPrintoutFace", root.transform, new Vector3(0f, 0f, 0.0045f), new Vector3(0f, 180f, 0f), new Vector3(0.64f, 0.96f, 1f), p.GreenbarPinupPoster);
+
+            // Four angled beige masking-tape strips holding the corners to the wall
+            Material tapeMat = p.ManilaCard != null ? p.ManilaCard : p.OffWhite;
+            var tl = CreateBox("TapeTL", root.transform, new Vector3(-0.30f,  0.46f, 0.006f), new Vector3(0.11f, 0.026f, 0.002f), tapeMat);
+            tl.transform.localRotation = Quaternion.Euler(0f, 0f, 38f);
+            var tr = CreateBox("TapeTR", root.transform, new Vector3( 0.30f,  0.46f, 0.006f), new Vector3(0.11f, 0.026f, 0.002f), tapeMat);
+            tr.transform.localRotation = Quaternion.Euler(0f, 0f, -36f);
+            var bl = CreateBox("TapeBL", root.transform, new Vector3(-0.30f, -0.46f, 0.006f), new Vector3(0.11f, 0.026f, 0.002f), tapeMat);
+            bl.transform.localRotation = Quaternion.Euler(0f, 0f, -42f);
+            var br = CreateBox("TapeBR", root.transform, new Vector3( 0.30f, -0.46f, 0.006f), new Vector3(0.11f, 0.026f, 0.002f), tapeMat);
+            br.transform.localRotation = Quaternion.Euler(0f, 0f, 40f);
+
             return root;
         }
 

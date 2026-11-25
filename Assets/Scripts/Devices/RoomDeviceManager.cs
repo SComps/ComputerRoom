@@ -86,6 +86,7 @@ namespace ComputerRoom.Devices
                 CardPunchUnit == null ||
                 Printer3287 == null ||
                 GameObject.Find("BlinkenlichtenEasel") == null ||
+                GameObject.Find("GreenbarPinupPoster") == null ||
                 (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
 
             if (!needsUpgrade && Terminals != null)
@@ -223,6 +224,15 @@ namespace ComputerRoom.Devices
                     RoomScaler != null ? RoomScaler.transform : null,
                     new Vector3(-1.05f, 0f, -3.25f),
                     152f,
+                    palette);
+            }
+
+            if (GameObject.Find("GreenbarPinupPoster") == null)
+            {
+                DeviceModelBuilder.BuildGreenbarPinupPoster(
+                    RoomScaler != null ? RoomScaler.transform : null,
+                    new Vector3(-8.985f, 1.72f, 1.15f),
+                    90f,
                     palette);
             }
         }

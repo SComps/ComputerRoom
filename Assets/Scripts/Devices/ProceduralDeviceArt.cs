@@ -627,6 +627,246 @@ namespace ComputerRoom.Devices
             return Store(key, CreateTex(key, w, h, px));
         }
 
+        /// <summary>
+        /// Classic 1970s IBM 1403 wide continuous-form greenbar line-printer ASCII overstrike
+        /// art poster (tasteful retro 70s glamour pin-up silhouette rendered in authentic
+        /// character-density overstrike halftones on 3 fanfold greenbar sheets).
+        /// </summary>
+        public static Texture2D GetGreenbarPinupPosterTexture()
+        {
+            const string key = "proc_greenbar_pinup";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 768, h = 1152;
+            var px = new Color32[w * h];
+
+            Color32 whiteBar = new Color32(244, 244, 234, 255);
+            Color32 greenBar = new Color32(204, 231, 198, 255);
+            Color32 ruleLine = new Color32(162, 202, 160, 255);
+            Color32 perfDot = new Color32(142, 146, 138, 255);
+            Color32 holeBg = new Color32(170, 174, 168, 255);
+            Color32 holeRim = new Color32(96, 102, 98, 255);
+            Color32 inkDark = new Color32(26, 28, 32, 255);
+            Color32 inkMid = new Color32(62, 66, 72, 255);
+            Color32 inkLight = new Color32(118, 124, 126, 255);
+
+            // 1. Wide continuous-form greenbar bands + fanfold creases
+            for (int y = 0; y < h; y++)
+            {
+                int band = (y / 24) % 2;
+                bool isRule = (y % 24 == 0);
+                // Horizontal fanfold paper-crease shadows at 1/3 and 2/3 height
+                int creaseDist = Mathf.Min(Mathf.Abs(y - h / 3), Mathf.Abs(y - (2 * h) / 3));
+                int shade = creaseDist < 5 ? (5 - creaseDist) * 7 : 0;
+
+                Color32 baseCol = isRule ? ruleLine : (band == 0 ? greenBar : whiteBar);
+                Color32 rowCol = new Color32(
+                    (byte)Mathf.Max(0, baseCol.r - shade),
+                    (byte)Mathf.Max(0, baseCol.g - shade),
+                    (byte)Mathf.Max(0, baseCol.b - shade), 255);
+
+                int ro = y * w;
+                for (int x = 0; x < w; x++)
+                    px[ro + x] = rowCol;
+            }
+
+            // 2. Left & right tractor-feed sprocket margins + perforation ticks
+            for (int y = 12; y < h; y += 24)
+            {
+                FillCircle(px, w, h, 20, y, 6.2f, holeRim);
+                FillCircle(px, w, h, 20, y, 4.8f, holeBg);
+                FillCircle(px, w, h, w - 21, y, 6.2f, holeRim);
+                FillCircle(px, w, h, w - 21, y, 4.8f, holeBg);
+            }
+            for (int y = 0; y < h; y += 8)
+            {
+                FillRect(px, w, h, 42, y, 2, 4, perfDot);
+                FillRect(px, w, h, w - 44, y, 2, 4, perfDot);
+            }
+
+            // 3. Classic 1403 job header & footer lines
+            DrawCenteredText(px, w, h, "IBM 1403  -  SYS1.FUNLIB  -  PINUP74", h - 42, 11f, 16f, inkDark);
+            DrawCenteredText(px, w, h, "END OF LISTING  -  132 COL OVERSTRIKE", 24, 10f, 14f, inkMid);
+
+            // 4. Tasteful retro 1970s glamour pin-up silhouette rendered in ASCII overstrike halftone cells
+            const int cols = 74;
+            const int rows = 92;
+            const int marginX = 58;
+            const int marginBottom = 60;
+            const int cellW = 9;
+            const int cellH = 11;
+
+            for (int r = 0; r < rows; r++)
+            {
+                // Normalized portrait coords: u in [-1, 1], v in [0 (feet), 1 (top of head)]
+                float v = (r + 0.5f) / rows;
+                int py = marginBottom + r * cellH;
+
+                for (int c = 0; c < cols; c++)
+                {
+                    float u = ((c + 0.5f) / cols) * 2f - 1f;
+                    int pxX = marginX + c * cellW;
+
+                    float density = EvaluateRetroPinupDensity(u, v);
+                    if (density < 0.08f)
+                        continue;
+
+                    // Map density to authentic 1403 line-printer overstrike glyph patterns
+                    DrawAsciiHalftoneCell(px, w, h, pxX, py, cellW, cellH, density, (c + r) & 3, inkDark, inkMid, inkLight);
+                }
+            }
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        private static float EvaluateRetroPinupDensity(float u, float v)
+        {
+            // Subtle vintage oval studio vignette border
+            float ovalDist = Mathf.Sqrt((u / 0.88f) * (u / 0.88f) + ((v - 0.50f) / 0.47f) * ((v - 0.50f) / 0.47f));
+            float frameBg = (ovalDist > 0.94f && ovalDist < 1.01f) ? 0.34f : 0f;
+
+            // Classic retro glamour pose (head slightly tilted, voluminous 70s waved hair,
+            // graceful one-piece swimsuit/evening-gown silhouette, left arm raised behind head, right hand on hip)
+            float d = 0f;
+
+            // Voluminous 1970s waved hair halo behind & framing head
+            float hair = SoftEllipse(u - 0.03f, v - 0.82f, 0.24f, 0.135f)
+                       + SoftEllipse(u - 0.14f, v - 0.74f, 0.14f, 0.11f) * 0.85f
+                       + SoftEllipse(u + 0.12f, v - 0.75f, 0.12f, 0.10f) * 0.80f;
+            if (hair > 0.25f)
+            {
+                float wave = 0.75f + 0.25f * Mathf.Sin(v * 68f + u * 18f);
+                d = Mathf.Max(d, Mathf.Clamp01(hair) * 0.92f * wave);
+            }
+
+            // Face & neck (lighter highlight tone inside hair frame)
+            float face = SoftEllipse(u + 0.01f, v - 0.81f, 0.115f, 0.082f);
+            float neck = SoftEllipse(u + 0.01f, v - 0.725f, 0.048f, 0.045f);
+            if (face > 0.35f)
+            {
+                // Expressive retro eyes & smile hints in darker overstrike
+                float eyeL = SoftEllipse(u + 0.045f, v - 0.822f, 0.022f, 0.010f);
+                float eyeR = SoftEllipse(u - 0.028f, v - 0.822f, 0.022f, 0.010f);
+                float lips = SoftEllipse(u + 0.010f, v - 0.772f, 0.032f, 0.010f);
+                float faceShade = 0.26f + 0.18f * Mathf.Clamp01((u + 0.05f) * 2.5f);
+                d = Mathf.Max(faceShade, Mathf.Max(eyeL, Mathf.Max(eyeR, lips)) * 0.95f);
+            }
+            else if (neck > 0.35f)
+            {
+                d = Mathf.Max(d, 0.34f);
+            }
+
+            // Raised left arm posed gracefully behind head
+            float armL1 = SoftSegment(u, v, -0.14f, 0.67f, -0.34f, 0.78f, 0.045f);
+            float armL2 = SoftSegment(u, v, -0.34f, 0.78f, -0.14f, 0.88f, 0.040f);
+            // Right arm gracefully posed on hip
+            float armR1 = SoftSegment(u, v, 0.14f, 0.67f, 0.32f, 0.56f, 0.044f);
+            float armR2 = SoftSegment(u, v, 0.32f, 0.56f, 0.16f, 0.44f, 0.038f);
+            float arms = Mathf.Max(Mathf.Max(armL1, armL2), Mathf.Max(armR1, armR2));
+            if (arms > 0.30f)
+                d = Mathf.Max(d, 0.40f + 0.20f * arms);
+
+            // Classic retro hourglass one-piece swimsuit / cocktail bodice (dark high-contrast overstrike!)
+            float shoulders = SoftEllipse(u, v - 0.665f, 0.18f, 0.055f);
+            float bust = SoftEllipse(u - 0.02f, v - 0.605f, 0.175f, 0.068f);
+            float waist = SoftEllipse(u - 0.01f, v - 0.515f, 0.112f, 0.068f);
+            float hips = SoftEllipse(u + 0.01f, v - 0.405f, 0.205f, 0.095f);
+            float bodice = Mathf.Max(Mathf.Max(bust, waist), hips);
+
+            if (shoulders > 0.35f && bodice < 0.45f)
+                d = Mathf.Max(d, 0.36f);
+
+            if (bodice > 0.35f)
+            {
+                // High-contrast dark retro one-piece with subtle directional shading highlight
+                float shade = 0.78f + 0.22f * Mathf.Clamp01(0.5f - u * 1.4f);
+                d = Mathf.Max(d, shade);
+            }
+
+            // Classic posed legs + vintage high-heel pumps
+            float legL1 = SoftSegment(u, v, -0.07f, 0.35f, -0.11f, 0.19f, 0.064f);
+            float legL2 = SoftSegment(u, v, -0.11f, 0.19f, -0.08f, 0.05f, 0.045f);
+            float legR1 = SoftSegment(u, v,  0.08f, 0.35f,  0.14f, 0.20f, 0.062f);
+            float legR2 = SoftSegment(u, v,  0.14f, 0.20f,  0.07f, 0.06f, 0.043f);
+            float legs = Mathf.Max(Mathf.Max(legL1, legL2), Mathf.Max(legR1, legR2));
+            if (legs > 0.30f)
+                d = Mathf.Max(d, 0.32f + 0.28f * Mathf.Clamp01(0.5f - u * 1.6f));
+
+            float shoeL = SoftEllipse(u + 0.08f, v - 0.045f, 0.055f, 0.022f);
+            float shoeR = SoftEllipse(u - 0.08f, v - 0.052f, 0.055f, 0.022f);
+            if (Mathf.Max(shoeL, shoeR) > 0.35f)
+                d = Mathf.Max(d, 0.92f);
+
+            // Subtle retro sparkle stars in the studio corners
+            float star1 = SoftEllipse(u + 0.62f, v - 0.80f, 0.030f, 0.018f) + SoftEllipse(u + 0.62f, v - 0.80f, 0.014f, 0.036f);
+            float star2 = SoftEllipse(u - 0.64f, v - 0.72f, 0.028f, 0.016f) + SoftEllipse(u - 0.64f, v - 0.72f, 0.012f, 0.032f);
+            if (Mathf.Max(star1, star2) > 0.45f)
+                d = Mathf.Max(d, 0.65f);
+
+            return Mathf.Clamp01(Mathf.Max(d, frameBg));
+        }
+
+        private static float SoftEllipse(float dx, float dy, float rx, float ry)
+        {
+            float q = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+            return Mathf.Clamp01(1.15f - q);
+        }
+
+        private static float SoftSegment(float px, float py, float ax, float ay, float bx, float by, float r)
+        {
+            float vx = bx - ax, vy = by - ay;
+            float lenSq = vx * vx + vy * vy;
+            float t = lenSq > 1e-5f ? Mathf.Clamp01(((px - ax) * vx + (py - ay) * vy) / lenSq) : 0f;
+            float dx = px - (ax + vx * t);
+            float dy = py - (ay + vy * t);
+            float dist = Mathf.Sqrt(dx * dx + dy * dy);
+            return Mathf.Clamp01((r * 1.15f - dist) / (r * 0.45f));
+        }
+
+        private static void DrawAsciiHalftoneCell(
+            Color32[] px, int w, int h, int x0, int y0, int cw, int ch,
+            float density, int variant, Color32 dark, Color32 mid, Color32 light)
+        {
+            int cx = x0 + cw / 2;
+            int cy = y0 + ch / 2;
+
+            if (density < 0.26f)
+            {
+                // '.' or ':'
+                FillRect(px, w, h, cx, y0 + 2, 2, 2, light);
+                if (density > 0.18f) FillRect(px, w, h, cx, y0 + 6, 2, 2, light);
+            }
+            else if (density < 0.46f)
+            {
+                // '-' or '=' or '+'
+                FillRect(px, w, h, x0 + 2, cy, cw - 4, 1, mid);
+                if (density > 0.36f) FillRect(px, w, h, x0 + 2, cy - 2, cw - 4, 1, mid);
+                if (variant == 0) FillRect(px, w, h, cx, y0 + 2, 1, ch - 4, mid);
+            }
+            else if (density < 0.68f)
+            {
+                // '*' or 'X' or '%'
+                DrawSegment(px, w, h, x0 + 2, y0 + 2, x0 + cw - 3, y0 + ch - 3, 0.8f, dark);
+                DrawSegment(px, w, h, x0 + 2, y0 + ch - 3, x0 + cw - 3, y0 + 2, 0.8f, dark);
+                FillRect(px, w, h, x0 + 1, cy, cw - 2, 1, mid);
+            }
+            else if (density < 0.84f)
+            {
+                // '#' heavy grid
+                FillRect(px, w, h, x0 + 2, y0 + 1, 2, ch - 2, dark);
+                FillRect(px, w, h, x0 + cw - 4, y0 + 1, 2, ch - 2, dark);
+                FillRect(px, w, h, x0 + 1, y0 + 3, cw - 2, 2, dark);
+                FillRect(px, w, h, x0 + 1, y0 + ch - 5, cw - 2, 2, dark);
+            }
+            else
+            {
+                // '@' / overstruck 'M'+'W'+'#' maximum 1403 ribbon overstrike density
+                FillRect(px, w, h, x0 + 1, y0 + 1, cw - 2, ch - 2, dark);
+                FillRect(px, w, h, cx, cy, 2, 2, mid);
+            }
+        }
+
         private static void DrawCenteredText(Color32[] px, int w, int h, string text, float y, float gw, float gh, Color32 ink)
         {
             if (string.IsNullOrEmpty(text)) return;
