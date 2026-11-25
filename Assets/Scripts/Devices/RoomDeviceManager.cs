@@ -816,8 +816,16 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Bind 3279 Terminals (dynamically spawning parallel West-wing columns of 3 workstations when Hercules defines > 3)
-            var terms = snapshot.GetByCategory(HerculesDeviceCategory.Terminal3270);
+            // Bind 3279 Terminals (exclude TCAM group terminals — only bind standard VTAM/TSO 3270 displays)
+            var allTerms = snapshot.GetByCategory(HerculesDeviceCategory.Terminal3270);
+            var terms = new List<HerculesDeviceInfo>(allTerms.Count);
+            foreach (var t in allTerms)
+            {
+                bool isTcam = string.Equals(t.TerminalGroup, "TCAM", StringComparison.OrdinalIgnoreCase) ||
+                              (!string.IsNullOrEmpty(t.RawLine) && t.RawLine.IndexOf("TCAM", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!isTcam)
+                    terms.Add(t);
+            }
             if (Terminals.Count > 0 && Terminals[0] != null)
             {
                 int targetTerms = Mathf.Min(terms.Count, 12);
@@ -856,6 +864,7 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
+                    unit.DisconnectBuiltInJ3270();
                     unit.gameObject.SetActive(showUnboundShowcase);
                 }
             }
