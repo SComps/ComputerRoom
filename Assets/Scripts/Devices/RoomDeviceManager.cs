@@ -323,9 +323,11 @@ namespace ComputerRoom.Devices
             StartupFailureMessage = "";
 
             string host = Config.GetHerculesHost();
+            int port = Config.GetHerculesPort();
             bool isLocal = host == "127.0.0.1" || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
 
-            if (!Config.UseOfflineSimulation && isLocal && BundledTk5Launcher.IsValidTk5Directory(Config.BundledHerculesDirectory))
+            if (!Config.UseOfflineSimulation && isLocal &&
+                BundledTk5Launcher.CanLaunchHercules(Config.BundledHerculesDirectory, Config.HerculesLaunchCommand))
             {
                 IsStartingUp = true;
                 StartupStatusMessage = "Checking if Hercules is running...";
@@ -338,7 +340,10 @@ namespace ComputerRoom.Devices
                         StartupStatusMessage = msg;
                         StatusMessageChanged?.Invoke(msg);
                     },
-                    maxWaitSeconds: 30);
+                    maxWaitSeconds: 30,
+                    launchCommand: Config.HerculesLaunchCommand,
+                    httpHost: host,
+                    httpPort: port);
 
                 if (!launch.Success)
                 {

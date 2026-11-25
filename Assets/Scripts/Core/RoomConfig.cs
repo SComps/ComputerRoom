@@ -16,6 +16,7 @@ namespace ComputerRoom.Core
         public bool KeepShowcaseLayoutWhenSynced = false;
         public string MainframeEra = "System370";
         public string BundledHerculesDirectory = "";
+        public string HerculesLaunchCommand = "";
         public string TapeDirectory = "";
         public string CardReaderDirectory = "";
         public string CardPunchDirectory = "";
@@ -47,6 +48,8 @@ namespace ComputerRoom.Core
             {
                 if (string.IsNullOrWhiteSpace(BundledHerculesDirectory))
                     BundledHerculesDirectory = tk5Dir;
+                if (string.IsNullOrWhiteSpace(HerculesLaunchCommand))
+                    HerculesLaunchCommand = BundledTk5Launcher.DefaultTk5LaunchCommand;
                 if (string.IsNullOrWhiteSpace(TapeDirectory))
                     TapeDirectory = Path.Combine(tk5Dir, "tape");
                 if (string.IsNullOrWhiteSpace(CardReaderDirectory))
@@ -151,5 +154,175 @@ namespace ComputerRoom.Core
                 Debug.LogWarning($"[RoomConfigService] Failed to save config: {ex.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// Zero-dependency native OS folder and file picker for Settings & First-Run path fields.
+    /// Uses EditorUtility in Unity Editor and Windows Vista/10/11 IFileOpenDialog COM in Standalone builds.
+    /// </summary>
+    public static class NativeFileBrowser
+    {
+        public static string PickFolder(string title, string initialDirectory = "")
+        {
+#if UNITY_EDITOR
+            string startDir = (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+                ? initialDirectory
+                : "";
+            string chosen = UnityEditor.EditorUtility.OpenFolderPanel(title ?? "Select Folder", startDir, "");
+            return string.IsNullOrWhiteSpace(chosen) ? null : Path.GetFullPath(chosen);
+#elif UNITY_STANDALONE_WIN
+            return ShowWinFileOpenDialog(title ?? "Select Folder", initialDirectory, pickFolder: true);
+#else
+            return null;
+#endif
+        }
+
+        public static string PickFile(string title, string initialDirectory = "", string extensions = "")
+        {
+#if UNITY_EDITOR
+            string startDir = ResolveInitialDirectory(initialDirectory);
+            string chosen = UnityEditor.EditorUtility.OpenFilePanel(title ?? "Select File", startDir, extensions ?? "");
+            return string.IsNullOrWhiteSpace(chosen) ? null : Path.GetFullPath(chosen);
+#elif UNITY_STANDALONE_WIN
+            return ShowWinFileOpenDialog(title ?? "Select File", ResolveInitialDirectory(initialDirectory), pickFolder: false);
+#else
+            return null;
+#endif
+        }
+
+        private static string ResolveInitialDirectory(string pathOrFile)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrFile))
+                return "";
+            try
+            {
+                if (Directory.Exists(pathOrFile))
+                    return Path.GetFullPath(pathOrFile);
+                if (File.Exists(pathOrFile))
+                    return Path.GetDirectoryName(Path.GetFullPath(pathOrFile)) ?? "";
+            }
+            catch { }
+            return "";
+        }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, PreserveSig = true)]
+        private static extern int SHCreateItemFromParsingName(
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszPath,
+            IntPtr pbc,
+            ref Guid riid,
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Interface)] out IShellItem ppv);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr GetActiveWindow();
+
+        [System.Runtime.InteropServices.ComImport]
+        [System.Runtime.InteropServices.Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        private class FileOpenDialogCom { }
+
+        [System.Runtime.InteropServices.ComImport]
+        [System.Runtime.InteropServices.Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
+        [System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] out string ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare(IShellItem psi, uint hint, out int piOrder);
+        }
+
+        [System.Runtime.InteropServices.ComImport]
+        [System.Runtime.InteropServices.Guid("d57c7288-d4ad-4768-be02-9d969532d960")]
+        [System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IFileOpenDialog
+        {
+            [System.Runtime.InteropServices.PreserveSig]
+            int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+            void AddPlace(IShellItem psi, int alignment);
+            void SetDefaultExtension([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+            void GetResults(out IntPtr ppenum);
+            void GetSelectedItems(out IntPtr ppsai);
+        }
+
+        private static string ShowWinFileOpenDialog(string title, string initialDirectory, bool pickFolder)
+        {
+            const uint FOS_NOCHANGEDIR = 0x00000008u;
+            const uint FOS_PICKFOLDERS = 0x00000020u;
+            const uint FOS_FORCEFILESYSTEM = 0x00000040u;
+            const uint SIGDN_FILESYSPATH = 0x80058000u;
+
+            IFileOpenDialog dialog = null;
+            try
+            {
+                dialog = (IFileOpenDialog)new FileOpenDialogCom();
+                dialog.GetOptions(out uint options);
+                options |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+                if (pickFolder) options |= FOS_PICKFOLDERS;
+                dialog.SetOptions(options);
+                if (!string.IsNullOrWhiteSpace(title))
+                    dialog.SetTitle(title);
+
+                if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+                {
+                    var iidShellItem = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+                    if (SHCreateItemFromParsingName(Path.GetFullPath(initialDirectory), IntPtr.Zero, ref iidShellItem, out IShellItem folderItem) == 0 && folderItem != null)
+                    {
+                        dialog.SetFolder(folderItem);
+                        System.Runtime.InteropServices.Marshal.ReleaseComObject(folderItem);
+                    }
+                }
+
+                int hr = dialog.Show(GetActiveWindow());
+                if (hr != 0)
+                    return null;
+
+                dialog.GetResult(out IShellItem resultItem);
+                if (resultItem == null)
+                    return null;
+
+                try
+                {
+                    resultItem.GetDisplayName(SIGDN_FILESYSPATH, out string path);
+                    return string.IsNullOrWhiteSpace(path) ? null : path;
+                }
+                finally
+                {
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(resultItem);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NativeFileBrowser] Dialog failed: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                if (dialog != null)
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(dialog);
+            }
+        }
+#endif
     }
 }

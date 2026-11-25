@@ -18,6 +18,11 @@
   #define OutputDir "..\Releases"
 #endif
 
+; Set /DIncludeTk5=0 to compile a lightweight Viewer-Only installer that NEVER bundles or touches mvs-tk5
+#ifndef IncludeTk5
+  #define IncludeTk5 1
+#endif
+
 [Setup]
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
 AppName=IBM System/370 Computer Room
@@ -33,7 +38,11 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
+#if IncludeTk5
 OutputBaseFilename=ComputerRoom-Setup-{#AppVersion}
+#else
+OutputBaseFilename=ComputerRoom-Setup-ViewerOnly-{#AppVersion}
+#endif
 Compression=lzma2/fast
 SolidCompression=no
 WizardStyle=modern
@@ -43,17 +52,26 @@ UninstallDisplayIcon={app}\ComputerRoom.exe
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Types]
+#if IncludeTk5
 Name: "full"; Description: "Complete Installation (Computer Room + Bundled MVS 3.8j TK5)"
 Name: "compact"; Description: "Viewer Only (Connect to an Existing External Hercules Server)"
 Name: "custom"; Description: "Custom Installation"; Flags: iscustom
+#else
+Name: "compact"; Description: "Viewer Only (Connect to Your Existing MVS TK5 / VM/370 / Hercules Server)"
+#endif
 
 [Components]
+#if IncludeTk5
 Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
 Name: "tk5"; Description: "Bundled MVS 3.8j TK5 Mainframe Distribution (Hercules)"; Types: full
+#else
+Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer — No Mainframe OS Overwrite)"; Types: compact; Flags: fixed
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+#if IncludeTk5
 [Dirs]
 ; Ensure mvs-tk5 is user-writable for DASD, logs, printer/punch output even if installed system-wide
 Name: "{app}\mvs-tk5"; Components: tk5; Permissions: users-modify
@@ -62,13 +80,16 @@ Name: "{app}\mvs-tk5\prt"; Components: tk5; Permissions: users-modify
 Name: "{app}\mvs-tk5\pch"; Components: tk5; Permissions: users-modify
 Name: "{app}\mvs-tk5\dasd"; Components: tk5; Permissions: users-modify
 Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
+#endif
 
 [Files]
-; Core Unity Windows x64 build (excluding mvs-tk5 so it can be an optional component, and Unity's DoNotShip debug folders)
+; Core Unity Windows x64 build (strictly excludes mvs-tk5 and Unity's DoNotShip debug folders)
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+#if IncludeTk5
 ; Bundled MVS 3.8j TK5 distribution (skipped if user chooses to keep an existing mvs-tk5 installation)
 Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Check: ShouldInstallTk5; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Icons]
 Name: "{group}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
@@ -79,6 +100,7 @@ Name: "{autodesktop}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoo
 [Run]
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM System/370 Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
+#if IncludeTk5
 [Code]
 var
   KeepExistingTk5: Boolean;
@@ -174,3 +196,4 @@ begin
   if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
   Result := S;
 end;
+#endif

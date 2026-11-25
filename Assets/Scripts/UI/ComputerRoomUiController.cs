@@ -1431,11 +1431,19 @@ namespace ComputerRoom.UI
             _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
             _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
             _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
+            _editConfig.BundledHerculesDirectory = LabeledPathField("Hercules System Dir:", _editConfig.BundledHerculesDirectory, isFolder: true, "Select Hercules System Directory");
+            string pickedWizardCmd = LabeledPathField("Hercules Launch Cmd:", _editConfig.HerculesLaunchCommand, isFolder: false, "Select Hercules Startup Script or Executable", "bat,cmd,exe,sh", _editConfig.BundledHerculesDirectory);
+            if (pickedWizardCmd != _editConfig.HerculesLaunchCommand)
+            {
+                _editConfig.HerculesLaunchCommand = pickedWizardCmd;
+                if (string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory) && System.IO.File.Exists(pickedWizardCmd))
+                    _editConfig.BundledHerculesDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pickedWizardCmd)) ?? "";
+            }
             _editConfig.FlashbackPrinterUrl = LabeledField("Flashback URL (opt):", _editConfig.FlashbackPrinterUrl);
-            _editConfig.TapeDirectory = LabeledField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory);
-            _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
-            _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
-            _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
+            _editConfig.TapeDirectory = LabeledPathField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory, isFolder: true, "Select Tape Directory");
+            _editConfig.CardReaderDirectory = LabeledPathField("Card Reader Dir:", _editConfig.CardReaderDirectory, isFolder: true, "Select Card Reader Directory");
+            _editConfig.CardPunchDirectory = LabeledPathField("Card Punch Dir:", _editConfig.CardPunchDirectory, isFolder: true, "Select Card Punch Directory");
+            _editConfig.PrinterOutputDirectory = LabeledPathField("Printer Output Dir:", _editConfig.PrinterOutputDirectory, isFolder: true, "Select Printer Output Directory");
 
             GUILayout.Space(6);
             _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 3279 terminals on startup");
@@ -1487,9 +1495,9 @@ namespace ComputerRoom.UI
 
         private void DrawSettingsWindow()
         {
-            float w = Mathf.Min(760, Screen.width - 60);
-            float h = Mathf.Min(620, Screen.height - 70);
-            var rect = new Rect((Screen.width - w) * 0.5f, 60, w, h);
+            float w = Mathf.Min(800, Screen.width - 50);
+            float h = Mathf.Min(660, Screen.height - 60);
+            var rect = new Rect((Screen.width - w) * 0.5f, 45, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
@@ -1504,13 +1512,20 @@ namespace ComputerRoom.UI
             _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
             _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
             _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
-            _editConfig.BundledHerculesDirectory = LabeledField("Bundled MVS TK5 Dir:", _editConfig.BundledHerculesDirectory);
-            _editConfig.TapeDirectory = LabeledField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory);
-            _editConfig.CardReaderDirectory = LabeledField("Card Reader Dir:", _editConfig.CardReaderDirectory);
-            _editConfig.CardPunchDirectory = LabeledField("Card Punch Dir:", _editConfig.CardPunchDirectory);
-            _editConfig.PrinterOutputDirectory = LabeledField("Printer Output Dir:", _editConfig.PrinterOutputDirectory);
+            _editConfig.BundledHerculesDirectory = LabeledPathField("Hercules System Dir:", _editConfig.BundledHerculesDirectory, isFolder: true, "Select Hercules System Directory (MVS TK5, VM/370, etc.)");
+            string pickedCmd = LabeledPathField("Hercules Launch Cmd:", _editConfig.HerculesLaunchCommand, isFolder: false, "Select Hercules Startup Script or Executable", "bat,cmd,exe,sh", _editConfig.BundledHerculesDirectory);
+            if (pickedCmd != _editConfig.HerculesLaunchCommand)
+            {
+                _editConfig.HerculesLaunchCommand = pickedCmd;
+                if (string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory) && System.IO.File.Exists(pickedCmd))
+                    _editConfig.BundledHerculesDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pickedCmd)) ?? "";
+            }
+            _editConfig.TapeDirectory = LabeledPathField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory, isFolder: true, "Select Tape Directory");
+            _editConfig.CardReaderDirectory = LabeledPathField("Card Reader Dir:", _editConfig.CardReaderDirectory, isFolder: true, "Select Card Reader Directory");
+            _editConfig.CardPunchDirectory = LabeledPathField("Card Punch Dir:", _editConfig.CardPunchDirectory, isFolder: true, "Select Card Punch Directory");
+            _editConfig.PrinterOutputDirectory = LabeledPathField("Printer Output Dir:", _editConfig.PrinterOutputDirectory, isFolder: true, "Select Printer Output Directory");
             _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
-            _editConfig.ExternalTerminalPath = LabeledField("Optional External Term:", _editConfig.ExternalTerminalPath);
+            _editConfig.ExternalTerminalPath = LabeledPathField("Optional External Term:", _editConfig.ExternalTerminalPath, isFolder: false, "Select External 3270 Terminal Executable", "exe,bat,cmd");
             _editConfig.ExternalTerminalArgs = LabeledField("External Term Args:", _editConfig.ExternalTerminalArgs);
 
             GUILayout.Space(6);
@@ -1520,13 +1535,20 @@ namespace ComputerRoom.UI
 
             GUILayout.Space(10);
             string tk5Candidate = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
-            if (!string.IsNullOrEmpty(tk5Candidate))
+            bool canLaunchCustom = BundledTk5Launcher.CanLaunchHercules(_editConfig.BundledHerculesDirectory, _editConfig.HerculesLaunchCommand);
+            if (canLaunchCustom || !string.IsNullOrEmpty(tk5Candidate))
             {
+                string launchDir = canLaunchCustom ? _editConfig.BundledHerculesDirectory : tk5Candidate;
+                string launchCmd = BundledTk5Launcher.ResolveLaunchCommand(launchDir, _editConfig.HerculesLaunchCommand);
+                string btnLabel = _isStartingTk5
+                    ? $"Starting Hercules ({launchCmd})..."
+                    : $"Start & Connect Hercules ({launchCmd})";
+
                 GUI.enabled = !_isStartingTk5;
                 GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
-                if (GUILayout.Button(_isStartingTk5 ? "Starting MVS TK5 Hercules..." : "Start & Switch to Bundled MVS TK5 (127.0.0.1:8038)", GUILayout.Height(32)))
+                if (GUILayout.Button(btnLabel, GUILayout.Height(32)))
                 {
-                    _ = StartBundledTk5AndConnectAsync(tk5Candidate, closeWizard: false);
+                    _ = StartBundledTk5AndConnectAsync(launchDir, closeWizard: false, applyTk5Defaults: !canLaunchCustom);
                 }
                 GUI.backgroundColor = Color.white;
                 GUI.enabled = true;
@@ -1572,6 +1594,30 @@ namespace ComputerRoom.UI
             GUILayout.BeginHorizontal();
             GUILayout.Label(label, GUILayout.Width(170));
             var next = GUILayout.TextField(value ?? "");
+            GUILayout.EndHorizontal();
+            return next;
+        }
+
+        private static string LabeledPathField(
+            string label,
+            string value,
+            bool isFolder,
+            string dialogTitle,
+            string extensions = "",
+            string fallbackInitialDir = "")
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(170));
+            var next = GUILayout.TextField(value ?? "");
+            if (GUILayout.Button("Browse...", GUILayout.Width(76)))
+            {
+                string initial = !string.IsNullOrWhiteSpace(next) ? next : fallbackInitialDir;
+                string picked = isFolder
+                    ? NativeFileBrowser.PickFolder(dialogTitle, initial)
+                    : NativeFileBrowser.PickFile(dialogTitle, initial, extensions);
+                if (!string.IsNullOrWhiteSpace(picked))
+                    next = picked;
+            }
             GUILayout.EndHorizontal();
             return next;
         }
@@ -1674,20 +1720,24 @@ namespace ComputerRoom.UI
                 _printoutText = "(no printout file available for this printer)";
         }
 
-        private async System.Threading.Tasks.Task StartBundledTk5AndConnectAsync(string tk5Dir, bool closeWizard)
+        private async System.Threading.Tasks.Task StartBundledTk5AndConnectAsync(string tk5Dir, bool closeWizard, bool applyTk5Defaults = true)
         {
             if (_isStartingTk5) return;
             _isStartingTk5 = true;
             try
             {
-                BundledTk5Launcher.ApplyTk5ConfigDefaults(_editConfig, tk5Dir);
+                if (applyTk5Defaults && BundledTk5Launcher.IsValidTk5Directory(tk5Dir))
+                    BundledTk5Launcher.ApplyTk5ConfigDefaults(_editConfig, tk5Dir);
                 _editConfig.FirstRunCompleted = true;
                 _editConfig.EnsurePlatformDefaults();
 
                 var launch = await BundledTk5Launcher.StartAndWaitReadyAsync(
                     tk5Dir,
                     progress => _actionFeedback = progress,
-                    maxWaitSeconds: 35);
+                    maxWaitSeconds: 35,
+                    launchCommand: _editConfig.HerculesLaunchCommand,
+                    httpHost: _editConfig.GetHerculesHost(),
+                    httpPort: _editConfig.GetHerculesPort());
 
                 _actionFeedback = launch.Message;
                 if (!launch.Success)

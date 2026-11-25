@@ -24,6 +24,37 @@ namespace ComputerRoom.Core
     {
         public const int DefaultTk5HttpPort = 8038;
         public const int DefaultTk5Tn3270Port = 3270;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        public const string DefaultTk5LaunchCommand = "mvs.bat";
+#else
+        public const string DefaultTk5LaunchCommand = "./mvs";
+#endif
+
+        public static bool CanLaunchHercules(string workingDir, string launchCommand)
+        {
+            if (!string.IsNullOrWhiteSpace(launchCommand))
+            {
+                string trimmed = launchCommand.Trim();
+                // Allow either a direct executable/script file path (absolute or relative to workingDir) or a shell command line
+                if (File.Exists(trimmed))
+                    return true;
+                if (!string.IsNullOrWhiteSpace(workingDir) && Directory.Exists(workingDir))
+                    return true;
+                // Even without workingDir, allow explicit command strings that reference an existing file or command
+                return trimmed.IndexOf(' ') > 0;
+            }
+
+            return IsValidTk5Directory(workingDir);
+        }
+
+        public static string ResolveLaunchCommand(string workingDir, string configuredCommand)
+        {
+            if (!string.IsNullOrWhiteSpace(configuredCommand))
+                return configuredCommand.Trim();
+            if (IsValidTk5Directory(workingDir))
+                return DefaultTk5LaunchCommand;
+            return "";
+        }
 
         public static string DetectBundledTk5Directory(string configuredDirectory = null)
         {
@@ -69,6 +100,8 @@ namespace ComputerRoom.Core
 
             string fullDir = Path.GetFullPath(tk5Dir);
             config.BundledHerculesDirectory = fullDir;
+            if (string.IsNullOrWhiteSpace(config.HerculesLaunchCommand))
+                config.HerculesLaunchCommand = DefaultTk5LaunchCommand;
             config.HerculesBaseUrl = $"http://127.0.0.1:{DefaultTk5HttpPort}";
             config.BasicAuthUsername = "";
             config.BasicAuthPassword = "";
@@ -186,18 +219,33 @@ namespace ComputerRoom.Core
         public static async Task<Tk5LaunchResult> StartAndWaitReadyAsync(
             string tk5Dir,
             Action<string> onProgress = null,
-            int maxWaitSeconds = 30)
+            int maxWaitSeconds = 30,
+            string launchCommand = null,
+            string httpHost = "127.0.0.1",
+            int httpPort = DefaultTk5HttpPort)
         {
-            if (!IsValidTk5Directory(tk5Dir))
+            string resolvedCmd = ResolveLaunchCommand(tk5Dir, launchCommand);
+            if (string.IsNullOrWhiteSpace(resolvedCmd))
             {
                 return new Tk5LaunchResult
                 {
                     Success = false,
-                    Message = $"Valid MVS TK5 folder not found at '{tk5Dir}'."
+                    Message = $"No valid Hercules launch command or TK5 folder found at '{tk5Dir}'."
                 };
             }
 
-            string fullDir = Path.GetFullPath(tk5Dir);
+            string fullDir = "";
+            if (!string.IsNullOrWhiteSpace(tk5Dir) && Directory.Exists(tk5Dir))
+            {
+                fullDir = Path.GetFullPath(tk5Dir);
+            }
+            else if (File.Exists(resolvedCmd))
+            {
+                fullDir = Path.GetDirectoryName(Path.GetFullPath(resolvedCmd)) ?? "";
+            }
+
+            string host = string.IsNullOrWhiteSpace(httpHost) ? "127.0.0.1" : httpHost;
+            int port = httpPort > 0 ? httpPort : DefaultTk5HttpPort;
             int timeoutSecs = Mathf.Clamp(maxWaitSeconds, 5, 90);
 
             onProgress?.Invoke("Checking if Hercules is already running...");
@@ -205,51 +253,71 @@ namespace ComputerRoom.Core
 
             if (processAlreadyRunning)
             {
-                onProgress?.Invoke($"Hercules is already running — connecting to web interface on 127.0.0.1:{DefaultTk5HttpPort}...");
-                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 2000))
+                onProgress?.Invoke($"Hercules is already running — connecting to web interface on {host}:{port}...");
+                if (await IsHttpReadyAsync(host, port, 2000))
                 {
                     return new Tk5LaunchResult
                     {
                         Success = true,
                         AlreadyRunning = true,
                         Tk5Directory = fullDir,
-                        Message = $"Connected to running Hercules web interface on 127.0.0.1:{DefaultTk5HttpPort}."
+                        Message = $"Connected to running Hercules web interface on {host}:{port}."
                     };
                 }
             }
             else
             {
-                // Even if process name wasn't matched (e.g. remote or renamed), check if port 8038 is already answering
-                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 1000))
+                // Even if process name wasn't matched (e.g. remote or renamed), check if HTTP port is already answering
+                if (await IsHttpReadyAsync(host, port, 1000))
                 {
                     return new Tk5LaunchResult
                     {
                         Success = true,
                         AlreadyRunning = true,
                         Tk5Directory = fullDir,
-                        Message = $"Hercules web interface is already active on 127.0.0.1:{DefaultTk5HttpPort}."
+                        Message = $"Hercules web interface is already active on {host}:{port}."
                     };
                 }
 
                 try
                 {
-                    onProgress?.Invoke("Hercules is not running — starting bundled MVS TK5 (mvs.bat / mvs)...");
+                    onProgress?.Invoke($"Hercules is not running — launching '{resolvedCmd}'...");
 
                     ProcessStartInfo psi;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                    psi = new ProcessStartInfo
+                    // If the user configured a bare executable path (e.g. C:\Hercules\start.exe), run directly;
+                    // for batch scripts (.bat/.cmd) or command lines with arguments, run through cmd.exe /c.
+                    bool isDirectExe = File.Exists(resolvedCmd) &&
+                        resolvedCmd.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+                    if (isDirectExe)
                     {
-                        FileName = "cmd.exe",
-                        Arguments = "/c mvs.bat",
-                        WorkingDirectory = fullDir,
-                        UseShellExecute = true,
-                        WindowStyle = ProcessWindowStyle.Minimized
-                    };
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = resolvedCmd,
+                            WorkingDirectory = fullDir,
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Minimized
+                        };
+                    }
+                    else
+                    {
+                        string cmdArg = (File.Exists(resolvedCmd) && resolvedCmd.IndexOf(' ') >= 0)
+                            ? $"/c \"\"{resolvedCmd}\"\""
+                            : $"/c {resolvedCmd}";
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "cmd.exe",
+                            Arguments = cmdArg,
+                            WorkingDirectory = fullDir,
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Minimized
+                        };
+                    }
 #else
                     psi = new ProcessStartInfo
                     {
                         FileName = "/bin/bash",
-                        Arguments = "-c \"./mvs\"",
+                        Arguments = $"-c \"{resolvedCmd.Replace("\"", "\\\"")}\"",
                         WorkingDirectory = fullDir,
                         UseShellExecute = false,
                         CreateNoWindow = true
@@ -259,12 +327,12 @@ namespace ComputerRoom.Core
                 }
                 catch (Exception ex)
                 {
-                    UnityEngine.Debug.LogError($"[BundledTk5Launcher] Failed to start MVS TK5: {ex.Message}");
+                    UnityEngine.Debug.LogError($"[BundledTk5Launcher] Failed to start Hercules ('{resolvedCmd}'): {ex.Message}");
                     return new Tk5LaunchResult
                     {
                         Success = false,
                         Tk5Directory = fullDir,
-                        Message = $"Failed to launch MVS TK5: {ex.Message}"
+                        Message = $"Failed to launch '{resolvedCmd}': {ex.Message}"
                     };
                 }
             }
@@ -272,13 +340,13 @@ namespace ComputerRoom.Core
             var startTime = DateTime.UtcNow;
             var deadline = startTime.AddSeconds(timeoutSecs);
 
-            // For a fresh Hercules launch, wait 7 seconds for tk5.cnf (DASD + CTCs + consoles) to finish
+            // For a fresh Hercules launch, wait 7 seconds for DASD/CTCs/consoles to finish
             // loading before polling the HTTP interface so we don't hit Hercules mid-config.
             if (!processAlreadyRunning)
             {
                 for (int s = 1; s <= 7 && DateTime.UtcNow < deadline; s++)
                 {
-                    onProgress?.Invoke($"Starting MVS TK5 Hercules — loading configuration ({s}s / {timeoutSecs}s)...");
+                    onProgress?.Invoke($"Starting Hercules ({resolvedCmd}) — loading configuration ({s}s / {timeoutSecs}s)...");
                     await Task.Delay(1000);
                 }
             }
@@ -287,10 +355,10 @@ namespace ComputerRoom.Core
             {
                 int secs = (int)Math.Floor((DateTime.UtcNow - startTime).TotalSeconds);
                 onProgress?.Invoke(processAlreadyRunning
-                    ? $"Waiting for Hercules web interface on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s / {timeoutSecs}s)..."
-                    : $"Starting MVS TK5 — polling web interface on 127.0.0.1:{DefaultTk5HttpPort} ({secs}s / {timeoutSecs}s)...");
+                    ? $"Waiting for Hercules web interface on {host}:{port} ({secs}s / {timeoutSecs}s)..."
+                    : $"Starting Hercules — polling web interface on {host}:{port} ({secs}s / {timeoutSecs}s)...");
 
-                if (await IsHttpReadyAsync("127.0.0.1", DefaultTk5HttpPort, 1800))
+                if (await IsHttpReadyAsync(host, port, 1800))
                 {
                     return new Tk5LaunchResult
                     {
@@ -298,8 +366,8 @@ namespace ComputerRoom.Core
                         AlreadyRunning = processAlreadyRunning,
                         Tk5Directory = fullDir,
                         Message = processAlreadyRunning
-                            ? $"Connected to existing Hercules on http://127.0.0.1:{DefaultTk5HttpPort}."
-                            : $"Bundled MVS TK5 is online at http://127.0.0.1:{DefaultTk5HttpPort}."
+                            ? $"Connected to existing Hercules on http://{host}:{port}."
+                            : $"Hercules is online at http://{host}:{port}."
                     };
                 }
 
@@ -310,7 +378,7 @@ namespace ComputerRoom.Core
             {
                 Success = false,
                 Tk5Directory = fullDir,
-                Message = $"Hercules web interface on http://127.0.0.1:{DefaultTk5HttpPort} did not respond within {timeoutSecs} seconds."
+                Message = $"Hercules web interface on http://{host}:{port} did not respond within {timeoutSecs} seconds."
             };
         }
     }

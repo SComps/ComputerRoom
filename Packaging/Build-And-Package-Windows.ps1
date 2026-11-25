@@ -14,6 +14,12 @@
 .PARAMETER SkipPortableZip
     Skip creating the portable .zip archive in Releases\.
 
+.PARAMETER Variant
+    Which release package set(s) to build:
+      - ViewerOnly  : Portable ZIP + Setup EXE with NO mvs-tk5 (safe for updates & custom OSes like VM/370)
+      - FullWithTk5 : Portable ZIP + Setup EXE including bundled mvs-tk5
+      - Both        : Produces both ViewerOnly and FullWithTk5 sets (default)
+
 .PARAMETER UnityExe
     Optional path to Unity.exe (auto-detected for Unity 6000.6.10f1 by default).
 #>
@@ -21,6 +27,8 @@
 param(
     [string]$Version = "",
     [string]$BuildDir = "",
+    [ValidateSet("ViewerOnly", "FullWithTk5", "Both")]
+    [string]$Variant = "Both",
     [switch]$SkipUnityBuild,
     [switch]$SkipPortableZip,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
@@ -104,11 +112,14 @@ if (-not (Test-Path (Join-Path $BuildDir "ComputerRoom.exe"))) {
     throw "ComputerRoom.exe not found in '$BuildDir'. Build in Unity (File -> Build Profiles -> Windows) into '$BuildDir' first, or run without -SkipUnityBuild."
 }
 
-# 2. Verify USER_GUIDE.md & Bundled mvs-tk5 in BuildDir
-Write-Host "[2/4] Verifying USER_GUIDE.md and bundled mvs-tk5..." -ForegroundColor Yellow
+$buildViewerOnly = ($Variant -eq "ViewerOnly" -or $Variant -eq "Both")
+$buildFullTk5    = ($Variant -eq "FullWithTk5" -or $Variant -eq "Both")
+
+# 2. Verify USER_GUIDE.md & Optional Bundled mvs-tk5 in BuildDir
+Write-Host "[2/4] Verifying USER_GUIDE.md (Variant: $Variant)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
 
-if ((Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5Dst "mvs.bat"))) {
+if ($buildFullTk5 -and (Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5Dst "mvs.bat"))) {
     Write-Host "      Copying mvs-tk5 into $Tk5Dst via robocopy..." -ForegroundColor Yellow
     & robocopy $Tk5Src $Tk5Dst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if ($LASTEXITCODE -ge 8) {
@@ -117,21 +128,37 @@ if ((Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5Dst "mvs.bat"))) {
 }
 Write-Host "      Build folder verified: $BuildDir" -ForegroundColor Green
 
-# 3. Optional Portable ZIP
+# 3. Optional Portable ZIP(s)
 if (-not $SkipPortableZip) {
-    $zipPath = Join-Path $ReleaseDir "ComputerRoom-Windows-Portable-$Version.zip"
-    if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-    Write-Host "[3/4] Creating portable ZIP -> $zipPath ..." -ForegroundColor Yellow
-    $zipItems = Get-ChildItem -Path $BuildDir | Where-Object {
-        $_.Name -notlike "*_ButDontShipItWithYourGame" -and $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
-    } | Select-Object -ExpandProperty FullName
-    Compress-Archive -Path $zipItems -DestinationPath $zipPath -CompressionLevel Optimal
-    Write-Host "      Portable ZIP created." -ForegroundColor Green
+    if ($buildViewerOnly) {
+        $viewerZip = Join-Path $ReleaseDir "ComputerRoom-Windows-Portable-ViewerOnly-$Version.zip"
+        if (Test-Path $viewerZip) { Remove-Item $viewerZip -Force }
+        Write-Host "[3/4] Creating Viewer-Only portable ZIP (no mvs-tk5) -> $viewerZip ..." -ForegroundColor Yellow
+        $viewerItems = Get-ChildItem -Path $BuildDir | Where-Object {
+            $_.Name -ne "mvs-tk5" -and
+            $_.Name -notlike "*_ButDontShipItWithYourGame" -and
+            $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
+        } | Select-Object -ExpandProperty FullName
+        Compress-Archive -Path $viewerItems -DestinationPath $viewerZip -CompressionLevel Optimal
+        Write-Host "      Viewer-Only Portable ZIP created." -ForegroundColor Green
+    }
+
+    if ($buildFullTk5) {
+        $zipPath = Join-Path $ReleaseDir "ComputerRoom-Windows-Portable-$Version.zip"
+        if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+        Write-Host "[3/4] Creating Full portable ZIP (with mvs-tk5) -> $zipPath ..." -ForegroundColor Yellow
+        $zipItems = Get-ChildItem -Path $BuildDir | Where-Object {
+            $_.Name -notlike "*_ButDontShipItWithYourGame" -and
+            $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
+        } | Select-Object -ExpandProperty FullName
+        Compress-Archive -Path $zipItems -DestinationPath $zipPath -CompressionLevel Optimal
+        Write-Host "      Full Portable ZIP created." -ForegroundColor Green
+    }
 } else {
     Write-Host "[3/4] Skipping portable ZIP (-SkipPortableZip)." -ForegroundColor DarkGray
 }
 
-# 4. Compile Windows Installer with Inno Setup 6
+# 4. Compile Windows Installer(s) with Inno Setup 6
 Write-Host "[4/4] Compiling Windows Installer (Inno Setup 6)..." -ForegroundColor Yellow
 $isccCandidates = @(
     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
@@ -149,15 +176,27 @@ if (-not $iscc) {
     Write-Host "Install Inno Setup 6 with one command:" -ForegroundColor Cyan
     Write-Host "    winget install --id JRSoftware.InnoSetup -e" -ForegroundColor White
     Write-Host "Then re-run:" -ForegroundColor Cyan
-    Write-Host "    .\Packaging\Build-And-Package-Windows.ps1 -SkipUnityBuild -SkipPortableZip -Version $Version" -ForegroundColor White
+    Write-Host "    .\Packaging\Build-And-Package-Windows.ps1 -SkipUnityBuild -SkipPortableZip -Variant $Variant -Version $Version" -ForegroundColor White
     exit 0
 }
 
-& $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" $IssPath
-if ($LASTEXITCODE -ne 0) {
-    throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
+if ($buildViewerOnly) {
+    Write-Host "      Compiling Viewer-Only Installer (no mvs-tk5)..." -ForegroundColor Yellow
+    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DIncludeTk5=0" $IssPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup Viewer-Only compilation failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "      Viewer-Only Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-ViewerOnly-$Version.exe")" -ForegroundColor Green
 }
 
-$setupExe = Join-Path $ReleaseDir "ComputerRoom-Setup-$Version.exe"
+if ($buildFullTk5) {
+    Write-Host "      Compiling Full Installer (with mvs-tk5)..." -ForegroundColor Yellow
+    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DIncludeTk5=1" $IssPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup Full compilation failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "      Full Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-$Version.exe")" -ForegroundColor Green
+}
+
 Write-Host ""
-Write-Host "SUCCESS! Windows Installer ready: $setupExe" -ForegroundColor Green
+Write-Host "SUCCESS! Packaging complete in: $ReleaseDir" -ForegroundColor Green
