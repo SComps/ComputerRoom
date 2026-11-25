@@ -754,6 +754,10 @@ namespace ComputerRoom.Devices
         /// the classic "ACHTUNG! ... BLINKENLICHTEN" mainframe visitor placard.
         /// Front of sign faces +Z.
         /// </summary>
+        /// <summary>
+        /// Builds a classic 1970s data-center lobby weighted chrome pedestal pole sign holding
+        /// the "ACHTUNG! ... BLINKENLICHTEN" mainframe visitor placard. Front faces +Z.
+        /// </summary>
         public static GameObject BuildBlinkenlichtenEasel(Transform parent, Vector3 worldPos, float yawDegrees, in DeviceMaterialPalette p)
         {
             var root = new GameObject("BlinkenlichtenEasel");
@@ -762,58 +766,37 @@ namespace ComputerRoom.Devices
             root.transform.position = worldPos;
             root.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
 
-            // Exact tripod geometry: apex at top-rear, 2 front legs splaying forward (+Z), 1 rear leg splaying back (-Z)
-            Vector3 apex = new Vector3(0f, 1.66f, -0.04f);
-            Vector3 footL = new Vector3(-0.34f, 0.018f, 0.20f);
-            Vector3 footR = new Vector3( 0.34f, 0.018f, 0.20f);
-            Vector3 footB = new Vector3( 0.00f, 0.018f, -0.52f);
+            // Version marker so runtime auto-upgrade replaces any older saved scene easel
+            var marker = new GameObject("PoleSign_v2");
+            marker.transform.SetParent(root.transform, false);
 
-            CreateStrut("EaselLegL", root.transform, apex, footL, 0.012f, p.Aluminum);
-            CreateStrut("EaselLegR", root.transform, apex, footR, 0.012f, p.Aluminum);
-            CreateStrut("EaselLegRear", root.transform, apex, footB, 0.012f, p.Aluminum);
+            // Heavy 1970s weighted circular pedestal base + rubber floor ring + chrome collar
+            CreateCylinder("PedestalRubberRing", root.transform, new Vector3(0f, 0.010f, 0f), Vector3.zero, new Vector3(0.42f, 0.010f, 0.42f), p.Charcoal);
+            CreateCylinder("PedestalBase", root.transform, new Vector3(0f, 0.032f, 0f), Vector3.zero, new Vector3(0.38f, 0.020f, 0.38f), p.Aluminum);
+            CreateCylinder("PedestalCollar", root.transform, new Vector3(0f, 0.068f, 0f), Vector3.zero, new Vector3(0.11f, 0.022f, 0.11f), p.Charcoal);
 
-            // Rubber feet tips seated right at the exact bottoms of the 3 legs
-            CreateCylinder("FootTipL", root.transform, footL, Vector3.zero, new Vector3(0.034f, 0.018f, 0.034f), p.Charcoal);
-            CreateCylinder("FootTipR", root.transform, footR, Vector3.zero, new Vector3(0.034f, 0.018f, 0.034f), p.Charcoal);
-            CreateCylinder("FootTipRear", root.transform, footB, Vector3.zero, new Vector3(0.034f, 0.018f, 0.034f), p.Charcoal);
+            // Single clean vertical chrome stanchion pole (y = 0.07..0.90m) terminating cleanly into bottom of sign frame
+            CreateCylinder("StanchionPole", root.transform, new Vector3(0f, 0.485f, 0f), Vector3.zero, new Vector3(0.038f, 0.42f, 0.038f), p.Aluminum);
+            CreateBox("FrameMountBracket", root.transform, new Vector3(0f, 0.90f, 0f), new Vector3(0.14f, 0.035f, 0.055f), p.Charcoal);
 
-            // Top hinged aluminum apex head & horizontal spreader bars connecting exact leg points at y = 0.56m
-            CreateBox("EaselApexClamp", root.transform, apex, new Vector3(0.14f, 0.052f, 0.072f), p.Charcoal);
-            float tSpread = (apex.y - 0.56f) / (apex.y - footL.y);
-            Vector3 midL = Vector3.Lerp(apex, footL, tSpread);
-            Vector3 midR = Vector3.Lerp(apex, footR, tSpread);
-            Vector3 midB = Vector3.Lerp(apex, footB, tSpread);
-            Vector3 midFront = (midL + midR) * 0.5f;
-            CreateStrut("SpreaderBarFront", root.transform, midL, midR, 0.010f, p.Aluminum);
-            CreateStrut("SpreaderStrutRear", root.transform, midFront, midB, 0.009f, p.Aluminum);
-
-            // Tilted display shelf & framed placard resting cleanly IN FRONT OF (+Z) the two front legs
+            // Framed ACHTUNG! BLINKENLICHTEN placard mounted cleanly atop the pole (y = 0.92..1.68m)
             var boardPivot = new GameObject("SignBoardPivot").transform;
             boardPivot.SetParent(root.transform, false);
-            boardPivot.localPosition = new Vector3(0f, 1.24f, 0.056f);
-            boardPivot.localRotation = Quaternion.Euler(-8.3f, 0f, 0f);
+            boardPivot.localPosition = new Vector3(0f, 1.30f, 0f);
 
-            // Horizontal aluminum & charcoal display ledge under the sign
-            CreateBox("EaselLedgeBase", boardPivot, new Vector3(0f, -0.39f, 0.025f), new Vector3(0.68f, 0.022f, 0.075f), p.Aluminum);
-            CreateBox("EaselLedgeLip", boardPivot, new Vector3(0f, -0.372f, 0.060f), new Vector3(0.68f, 0.026f, 0.012f), p.Charcoal);
+            CreateBox("BoardBacking", boardPivot, Vector3.zero, new Vector3(0.58f, 0.76f, 0.024f), p.Desk);
+            CreateBox("FrameTop", boardPivot, new Vector3(0f, 0.385f, 0f), new Vector3(0.61f, 0.026f, 0.034f), p.Charcoal);
+            CreateBox("FrameBottom", boardPivot, new Vector3(0f, -0.385f, 0f), new Vector3(0.61f, 0.026f, 0.034f), p.Charcoal);
+            CreateBox("FrameLeft", boardPivot, new Vector3(-0.295f, 0f, 0f), new Vector3(0.026f, 0.78f, 0.034f), p.Charcoal);
+            CreateBox("FrameRight", boardPivot, new Vector3( 0.295f, 0f, 0f), new Vector3(0.026f, 0.78f, 0.034f), p.Charcoal);
 
-            // 1970s walnut/wood-toned backing board & slim matte-charcoal trim frame
-            CreateBox("BoardBacking", boardPivot, new Vector3(0f, 0f, 0.010f), new Vector3(0.58f, 0.76f, 0.020f), p.Desk);
-            CreateBox("FrameTop", boardPivot, new Vector3(0f, 0.385f, 0.016f), new Vector3(0.60f, 0.022f, 0.028f), p.Charcoal);
-            CreateBox("FrameBottom", boardPivot, new Vector3(0f, -0.385f, 0.016f), new Vector3(0.60f, 0.022f, 0.028f), p.Charcoal);
-            CreateBox("FrameLeft", boardPivot, new Vector3(-0.295f, 0f, 0.016f), new Vector3(0.022f, 0.77f, 0.028f), p.Charcoal);
-            CreateBox("FrameRight", boardPivot, new Vector3( 0.295f, 0f, 0.016f), new Vector3(0.022f, 0.77f, 0.028f), p.Charcoal);
+            // High-resolution ACHTUNG! BLINKENLICHTEN placard face on front (+Z) and back (-Z)
+            CreateQuad("BlinkenlichtenFace", boardPivot, new Vector3(0f, 0f, 0.015f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.735f, 1f), p.BlinkenlichtenSign);
+            CreateQuad("BlinkenlichtenBackFace", boardPivot, new Vector3(0f, 0f, -0.015f), Vector3.zero, new Vector3(0.555f, 0.735f, 1f), p.BlinkenlichtenSign);
 
-            // Top brushed-aluminum spring paper clip
-            CreateBox("TopPaperClip", boardPivot, new Vector3(0f, 0.395f, 0.026f), new Vector3(0.11f, 0.032f, 0.018f), p.Aluminum);
-
-            // High-resolution ACHTUNG! BLINKENLICHTEN placard face (facing +Z)
-            CreateQuad("BlinkenlichtenFace", boardPivot, new Vector3(0f, 0f, 0.023f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.735f, 1f), p.BlinkenlichtenSign);
-
-            // Subtle BoxCollider so player doesn't walk straight through the easel
             var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 0.85f, -0.10f);
-            col.size = new Vector3(0.76f, 1.70f, 0.74f);
+            col.center = new Vector3(0f, 0.85f, 0f);
+            col.size = new Vector3(0.62f, 1.70f, 0.44f);
 
             return root;
         }

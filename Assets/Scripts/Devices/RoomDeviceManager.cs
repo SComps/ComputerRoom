@@ -83,13 +83,16 @@ namespace ComputerRoom.Devices
             if (RoomScaler != null)
                 RoomScaler.EnsureMinimumSize(22f, 19f);
 
+            var existingEaselCheck = GameObject.Find("BlinkenlichtenEasel");
+            bool needsEaselUpgrade = existingEaselCheck == null || existingEaselCheck.transform.Find("PoleSign_v2") == null;
+
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
                 (Printer1403 != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot)) ||
                 (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
                 CardPunchUnit == null ||
                 Printer3287 == null ||
-                GameObject.Find("BlinkenlichtenEasel") == null ||
+                needsEaselUpgrade ||
                 GameObject.Find("GreenbarPinupPoster") == null ||
                 GameObject.Find("IBM_029_Keypunch_Prop") == null ||
                 GameObject.Find(RoomPropsBuilder.PropsRootName) == null ||
@@ -224,8 +227,11 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            if (GameObject.Find("BlinkenlichtenEasel") == null)
+            var oldEasel = GameObject.Find("BlinkenlichtenEasel");
+            if (oldEasel == null || oldEasel.transform.Find("PoleSign_v2") == null)
             {
+                if (oldEasel != null)
+                    Destroy(oldEasel);
                 DeviceModelBuilder.BuildBlinkenlichtenEasel(
                     RoomScaler != null ? RoomScaler.transform : null,
                     new Vector3(-1.05f, 0f, -3.25f),
