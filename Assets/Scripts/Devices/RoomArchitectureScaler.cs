@@ -129,7 +129,7 @@ namespace ComputerRoom.Devices
             // Keep perimeter wall-mounted props flush against walls whenever room expands dynamically
             MoveIfFound("AnalogWallClock", new Vector3(0f, 2.60f, halfD - 0.04f));
             MoveIfFound("Halon1301_WarningStation", new Vector3(1.38f, 1.72f, -halfD + 0.05f));
-            MoveIfFound("NoSmokingSign", new Vector3(-2.10f, 1.62f, -halfD + 0.05f));
+            MoveIfFound("NoSmokingSign", new Vector3(-halfW + 0.04f, 1.68f, 2.75f));
             MoveIfFound("IBM_029_Keypunch_Prop", new Vector3(2.65f, 0f, -halfD + 0.95f));
             MoveIfFound("TabCardFileCabinet", new Vector3(4.05f, 0f, -halfD + 0.72f));
             MoveIfFound("PrintoutBurstingCartAndPaper", new Vector3(-4.35f, 0f, -halfD + 1.55f));

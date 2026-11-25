@@ -12,7 +12,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class RoomPropsBuilder
     {
-        public const string PropsRootName = "WorkingRoomProps_v2";
+        public const string PropsRootName = "WorkingRoomProps_v3";
 
         public static GameObject BuildAllWorkingRoomProps(
             Transform roomRoot,
@@ -53,8 +53,8 @@ namespace ComputerRoom.Devices
             // 2. Halon 1301 Warning Sign & Red Strobe/Horn (South wall right of Exit Door)
             BuildHalonStation(root, new Vector3(1.38f, 1.72f, -halfD + 0.05f), 0f, p.Charcoal, matRed, matHalon);
 
-            // 3. "NO SMOKING / NO FOOD OR DRINK" Notice Sign (South wall left of EPO switch)
-            BuildWallSign("NoSmokingSign", root, new Vector3(-2.10f, 1.62f, -halfD + 0.05f), 0f, 0.46f, 0.30f, p.Charcoal, matNoSmoke);
+            // 3. "NO SMOKING / NO FOOD OR DRINK" Notice Sign (solid West wall between pin-up & schedule board)
+            BuildWallSign("NoSmokingSign", root, new Vector3(-halfW + 0.04f, 1.68f, 2.75f), 90f, 0.48f, 0.32f, p.Charcoal, matNoSmoke);
 
             // 4. Wall-Mounted Shift 2 Batch Job Schedule Board (West wall north of 3279 terminals)
             BuildWallSign("ShiftScheduleBoard", root, new Vector3(-halfW + 0.04f, 1.68f, 4.45f), 90f, 1.25f, 0.82f, p.Aluminum, matSched);
@@ -80,9 +80,9 @@ namespace ComputerRoom.Devices
             // 11. Under-Floor Bus-and-Tag Cable Glimpse (propped raised-floor inspection tile near S/370)
             BuildUnderFloorCableGlimpse(root, new Vector3(-2.45f, 0.006f, 2.85f), p.Charcoal, p.Aluminum, p.PebbleGrey, p.IbmBlue, matYellow);
 
-            // 12. Operator Desk Clutter on 0009 Console: Interactive S/370 Green Card + Shift Logbook + Coffee Mug
+            // 12. Operator Desk Clutter on 0009 Console: Interactive S/370 Green Card + Shift Logbook + Coffee Mug + Desk "No Food/Drink" Tent Sign
             if (console0009Transform != null)
-                BuildOperatorDeskDetails(console0009Transform, p.OffWhite, p.IbmBlue, p.Charcoal, matGreenCard, matCoffee);
+                BuildOperatorDeskDetails(console0009Transform, p.OffWhite, p.IbmBlue, p.Charcoal, matGreenCard, matCoffee, matNoSmoke);
 
             // 13. Programmer-Corner Dartboard with taped "digital" logo on the bullseye and stuck darts (West wall)
             Material matDartboard = MakeTexLit(ProceduralDeviceArt.GetDartboardTexture(), 0.04f, 0.22f);
@@ -329,10 +329,12 @@ namespace ComputerRoom.Devices
         }
 
         private static void BuildOperatorDeskDetails(
-            Transform console0009, Material matCream, Material matBlue, Material matDark, Material matGreenCard, Material matCoffee)
+            Transform console0009, Material matCream, Material matBlue, Material matDark,
+            Material matGreenCard, Material matCoffee, Material matNoSmoke)
         {
-            if (console0009.Find("OperatorDeskDetails") != null)
-                return;
+            var existing = console0009.Find("OperatorDeskDetails");
+            if (existing != null)
+                SafeDestroy(existing.gameObject);
 
             var grp = new GameObject("OperatorDeskDetails").transform;
             grp.SetParent(console0009, false);
@@ -343,13 +345,24 @@ namespace ComputerRoom.Devices
             logBook.transform.localRotation = Quaternion.Euler(0f, 11f, 0f);
             CreateBox("LogbookPages", logBook.transform, new Vector3(0.008f, 0f, 0f), new Vector3(0.95f, 0.72f, 0.96f), matCream);
 
-            // 2. Classic Ceramic Coffee Mug (ironically despite the No Food or Drink sign!)
+            // 2. Classic Ceramic Coffee Mug (ironically right beside the No Food or Drink desk tent sign!)
             var mug = new GameObject("OperatorCoffeeMug").transform;
             mug.SetParent(grp, false);
             mug.localPosition = new Vector3(0.52f, 0.818f, 0.16f);
             CreateCylinder("MugBody", mug, Vector3.zero, Vector3.zero, new Vector3(0.078f, 0.048f, 0.078f), matCream);
             CreateCylinder("MugCoffee", mug, new Vector3(0f, 0.042f, 0f), Vector3.zero, new Vector3(0.068f, 0.008f, 0.068f), matCoffee);
             CreateBox("MugHandle", mug, new Vector3(0.046f, 0f, 0f), new Vector3(0.024f, 0.052f, 0.014f), matCream);
+
+            // 2b. Small angled "NO SMOKING / NO FOOD OR DRINK" desk tent placard right behind the coffee mug!
+            var tent = new GameObject("NoFoodDrinkDeskSign").transform;
+            tent.SetParent(grp, false);
+            tent.localPosition = new Vector3(0.50f, 0.822f, -0.24f);
+            tent.localRotation = Quaternion.Euler(0f, -18f, 0f);
+            var tentFront = CreateBox("TentFrontBacking", tent, new Vector3(0f, 0f, 0.014f), new Vector3(0.18f, 0.115f, 0.006f), matDark);
+            tentFront.transform.localRotation = Quaternion.Euler(-16f, 0f, 0f);
+            CreateQuad("TentFrontFace", tentFront.transform, new Vector3(0f, 0f, 0.004f), new Vector3(0f, 180f, 0f), new Vector3(0.172f, 0.108f, 1f), matNoSmoke);
+            var tentBack = CreateBox("TentBackLeg", tent, new Vector3(0f, 0f, -0.014f), new Vector3(0.18f, 0.115f, 0.006f), matDark);
+            tentBack.transform.localRotation = Quaternion.Euler(16f, 0f, 0f);
 
             // 3. Interactive IBM S/370 "Green Card" (GX20-1850) Reference Summary on right side of 0009 desk!
             var cardGo = new GameObject("OperatorRunbook_GreenCard");
