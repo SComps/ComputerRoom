@@ -12,7 +12,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class RoomPropsBuilder
     {
-        public const string PropsRootName = "WorkingRoomProps_v1";
+        public const string PropsRootName = "WorkingRoomProps_v2";
 
         public static GameObject BuildAllWorkingRoomProps(
             Transform roomRoot,
@@ -83,6 +83,10 @@ namespace ComputerRoom.Devices
             // 12. Operator Desk Clutter on 0009 Console: Interactive S/370 Green Card + Shift Logbook + Coffee Mug
             if (console0009Transform != null)
                 BuildOperatorDeskDetails(console0009Transform, p.OffWhite, p.IbmBlue, p.Charcoal, matGreenCard, matCoffee);
+
+            // 13. Programmer-Corner Dartboard with taped "digital" logo on the bullseye and stuck darts (West wall)
+            Material matDartboard = MakeTexLit(ProceduralDeviceArt.GetDartboardTexture(), 0.04f, 0.22f);
+            BuildDartboardProp(root, new Vector3(-halfW + 0.03f, 1.66f, -4.35f), 90f, p.Desk, p.Charcoal, matBrass, matRed, p.IbmBlue, matDartboard);
 
             return root.gameObject;
         }
@@ -366,6 +370,44 @@ namespace ComputerRoom.Devices
 
             var col = cardGo.AddComponent<BoxCollider>();
             col.size = new Vector3(0.18f, 0.05f, 0.25f);
+        }
+
+        private static void BuildDartboardProp(
+            Transform parent, Vector3 pos, float yaw,
+            Material matBackboard, Material matRim, Material matBrass, Material matRedFlight, Material matBlueFlight, Material matFace)
+        {
+            var go = new GameObject("MainframeShopDartboard").transform;
+            go.SetParent(parent, false);
+            go.position = pos;
+            go.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Cork/wood protective wall backboard + circular bristle dartboard
+            CreateBox("DartBackboard", go, new Vector3(0f, 0f, 0.010f), new Vector3(0.58f, 0.58f, 0.020f), matBackboard);
+            CreateCylinder("DartboardDrum", go, new Vector3(0f, 0f, 0.036f), new Vector3(90f, 0f, 0f), new Vector3(0.46f, 0.022f, 0.46f), matRim);
+            CreateQuad("DartboardFace", go, new Vector3(0f, 0f, 0.060f), new Vector3(0f, 180f, 0f), new Vector3(0.45f, 0.45f, 1f), matFace);
+
+            // Dart #1: Dead-center bullseye right through the taped "digital" logo!
+            BuildStuckDart("BullseyeDart", go, new Vector3(0.005f, 0.004f, 0.062f), new Vector3(-6f, 8f, 0f), matBrass, matRim, matRedFlight);
+
+            // Dart #2: Second dart stuck up in the triple-20 ring
+            BuildStuckDart("Triple20Dart", go, new Vector3(0.018f, 0.105f, 0.062f), new Vector3(-11f, -5f, 0f), matBrass, matRim, matBlueFlight);
+        }
+
+        private static void BuildStuckDart(
+            string name, Transform parent, Vector3 tipPos, Vector3 angleEuler,
+            Material matBrass, Material matShaft, Material matFlight)
+        {
+            var dart = new GameObject(name).transform;
+            dart.SetParent(parent, false);
+            dart.localPosition = tipPos;
+            dart.localRotation = Quaternion.Euler(angleEuler);
+
+            // Steel tip, brass barrel, dark shaft, and crossed 4-vane flights pointing out along +Z
+            CreateCylinder("DartTip", dart, new Vector3(0f, 0f, 0.010f), new Vector3(90f, 0f, 0f), new Vector3(0.003f, 0.012f, 0.003f), matShaft);
+            CreateCylinder("DartBarrel", dart, new Vector3(0f, 0f, 0.042f), new Vector3(90f, 0f, 0f), new Vector3(0.010f, 0.024f, 0.010f), matBrass);
+            CreateCylinder("DartShaft", dart, new Vector3(0f, 0f, 0.088f), new Vector3(90f, 0f, 0f), new Vector3(0.005f, 0.024f, 0.005f), matShaft);
+            CreateBox("FlightH", dart, new Vector3(0f, 0f, 0.122f), new Vector3(0.036f, 0.002f, 0.042f), matFlight);
+            CreateBox("FlightV", dart, new Vector3(0f, 0f, 0.122f), new Vector3(0.002f, 0.036f, 0.042f), matFlight);
         }
 
         private static Material MakeSimpleLit(Color col, float metallic, float smoothness)

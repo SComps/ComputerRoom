@@ -1053,6 +1053,78 @@ namespace ComputerRoom.Devices
             return Store(key, CreateTex(key, w, h, px));
         }
 
+        /// <summary>
+        /// Classic 20-wedge bristle dartboard with a small paper cutout of the 7-box
+        /// "digital" logo taped across the bullseye.
+        /// </summary>
+        public static Texture2D GetDartboardTexture()
+        {
+            const string key = "proc_dartboard";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 512, h = 512;
+            var px = new Color32[w * h];
+            Color32 black = new Color32(20, 22, 24, 255);
+            Color32 cream = new Color32(232, 222, 194, 255);
+            Color32 red = new Color32(194, 38, 32, 255);
+            Color32 green = new Color32(34, 132, 62, 255);
+            Color32 wire = new Color32(188, 192, 198, 255);
+
+            float cx = w * 0.5f, cy = h * 0.5f;
+            for (int y = 0; y < h; y++)
+            {
+                int ro = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = x - cx, dy = y - cy;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r > 248f) { px[ro + x] = black; continue; }
+                    if (r > 202f) { px[ro + x] = black; continue; } // outer number ring
+
+                    float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg + 189f;
+                    int wedge = ((int)(ang / 18f)) % 20;
+                    bool even = (wedge % 2 == 0);
+
+                    Color32 c;
+                    if (r < 12f) c = red;
+                    else if (r < 28f) c = green;
+                    else if (r > 186f || (r > 110f && r < 126f)) c = even ? red : green;
+                    else c = even ? black : cream;
+
+                    // Subtle metallic spider wire lines
+                    float wedgeMod = Mathf.Abs(((ang % 18f) + 18f) % 18f);
+                    if (r > 28f && (wedgeMod < 0.7f || Mathf.Abs(r - 110f) < 1.3f || Mathf.Abs(r - 126f) < 1.3f || Mathf.Abs(r - 186f) < 1.3f || Mathf.Abs(r - 202f) < 1.5f))
+                        c = wire;
+
+                    px[ro + x] = c;
+                }
+            }
+
+            // Slightly crooked paper cutout taped across the bullseye: 7 dark-maroon square boxes spelling "DIGITAL"
+            Color32 paper = new Color32(242, 238, 226, 255);
+            Color32 decMaroon = new Color32(108, 22, 34, 255);
+            Color32 white = new Color32(246, 246, 244, 255);
+            Color32 tape = new Color32(218, 206, 174, 255);
+
+            FillRect(px, w, h, 148, 228, 216, 56, paper);
+            DrawBevelBorder(px, w, h, 148, 228, 216, 56, 2, new Color32(150, 145, 134, 255), new Color32(150, 145, 134, 255));
+
+            // 7 iconic square boxes: d i g i t a l
+            string letters = "DIGITAL";
+            for (int i = 0; i < 7; i++)
+            {
+                int bx = 158 + i * 28;
+                FillRect(px, w, h, bx, 240, 24, 32, decMaroon);
+                DrawText(px, w, h, letters[i].ToString(), bx + 6, 247, 11f, 18f, white);
+            }
+
+            // Masking tape strips holding left & right edges of the paper cutout onto the dartboard
+            FillRect(px, w, h, 132, 246, 24, 18, tape);
+            FillRect(px, w, h, 356, 246, 24, 18, tape);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
         private static float EvaluateRetroPinupDensity(float u, float v)
         {
             // Subtle vintage oval studio vignette border
