@@ -242,6 +242,18 @@ namespace ComputerRoom.Core
                     }
                 }
 
+                var crHtml = await HttpGetRawAsync("/cgi-bin/registers/control", ct);
+                var crMatches = System.Text.RegularExpressions.Regex.Matches(
+                    crHtml, @"CR(\d{2})=([0-9A-Fa-f]{8})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                foreach (System.Text.RegularExpressions.Match m in crMatches)
+                {
+                    if (int.TryParse(m.Groups[1].Value, out int idx) && idx >= 0 && idx < 16 &&
+                        uint.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.HexNumber, null, out uint val))
+                    {
+                        snap.ControlRegisters[idx] = val;
+                    }
+                }
+
                 snap.Success = pswMatch.Success;
             }
             catch

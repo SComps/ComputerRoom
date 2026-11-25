@@ -54,6 +54,7 @@ namespace ComputerRoom.Devices
         private float _cpuRegTimer;
         private bool _isPollingCpuRegs;
         private bool _lastAnyDeviceBusy;
+        private string _lastSyslogTail = "";
 
         private void Awake()
         {
@@ -375,12 +376,12 @@ namespace ComputerRoom.Devices
 
             float dt = Time.unscaledDeltaTime;
 
-            // Fast lightweight CPU register poll (~4 Hz on localhost, 1.2s remote) for realistic S/370 blinkenlights
+            // Fast lightweight CPU register poll (~8 Hz on localhost, 1.2s remote) for realistic S/370 blinkenlights
             if (!_isPollingCpuRegs && Mainframe != null)
             {
                 bool isLocal = Client.EndpointUrl != null &&
                     (Client.EndpointUrl.Contains("127.0.0.1") || Client.EndpointUrl.Contains("localhost"));
-                float regInterval = isLocal ? 0.25f : 1.2f;
+                float regInterval = isLocal ? 0.125f : 1.2f;
                 _cpuRegTimer += dt;
                 if (_cpuRegTimer >= regInterval)
                 {
@@ -445,7 +446,9 @@ namespace ComputerRoom.Devices
                     byCuu[d.CuuAddress] = d;
                     if (d.IsBusy)
                     {
-                        anyDeviceBusy = true;
+                        // Ignore 2703/3705 LINE adapters which remain permanently "open busy" waiting for dial-in
+                        if (d.DeviceClass != "LINE")
+                            anyDeviceBusy = true;
                         if (d.DeviceClass == "PRT")
                             anyPrinterBusy = true;
                         else if (d.DeviceClass == "RDR")
@@ -455,9 +458,23 @@ namespace ComputerRoom.Devices
                     }
                 }
 
+                // Detect any new MVS/Hercules console output as real system activity (catches fast sub-millisecond MVS bursts)
+                bool syslogChanged = false;
+                try
+                {
+                    var tail = await Client.GetSyslogAsync(4);
+                    if (!string.IsNullOrEmpty(tail))
+                    {
+                        if (!string.IsNullOrEmpty(_lastSyslogTail) && tail != _lastSyslogTail)
+                            syslogChanged = true;
+                        _lastSyslogTail = tail;
+                    }
+                }
+                catch { }
+
                 _lastAnyDeviceBusy = anyDeviceBusy;
                 if (Mainframe != null)
-                    Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy);
+                    Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy || syslogChanged);
 
                 if (Printers != null && Printers.Count > 0)
                 {

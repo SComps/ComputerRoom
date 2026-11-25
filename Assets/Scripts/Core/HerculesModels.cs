@@ -105,5 +105,6 @@ namespace ComputerRoom.Core
         public bool IsCpuWait;
         public bool IsProblemState;
         public uint[] GeneralRegisters = new uint[16];
+        public uint[] ControlRegisters = new uint[16];
     }
 }

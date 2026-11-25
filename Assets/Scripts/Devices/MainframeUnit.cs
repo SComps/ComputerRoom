@@ -19,6 +19,7 @@ namespace ComputerRoom.Devices
         private MaterialPropertyBlock _mpb;
         private float[] _lampBrightness;
         private bool[] _lampTarget;
+        private bool _emissionKeywordEnsured;
 
         private string _lastPswText = "";
         private ulong _pswBits = 0x070E000000000000UL;
@@ -26,8 +27,14 @@ namespace ComputerRoom.Devices
         private bool _anyDeviceBusy;
         private float _ioActivityRemaining;
         private readonly uint[] _generalRegisters = new uint[16];
+        private readonly uint[] _controlRegisters = new uint[16];
         private int _displayRegIndex;
         private float _regCycleTimer;
+        private float _busTickTimer;
+        private uint _liveAddrBus = 0x00F820u;
+        private uint _liveDataBus = 0xC080EC40u;
+        private float _heartbeatTimer;
+        private float _heartbeatBurst;
         private AudioSource _humSource;
 
         private void Awake()
@@ -60,7 +67,7 @@ namespace ComputerRoom.Devices
             _anyDeviceBusy = anyDeviceBusy;
 
             if (pswChanged || !isCpuWait || anyDeviceBusy)
-                _ioActivityRemaining = 1.6f;
+                _ioActivityRemaining = 2.6f;
         }
 
         public void ReportCpuRegisters(HerculesCpuRegisterSnapshot snap, bool anyDeviceBusy)
@@ -82,13 +89,30 @@ namespace ComputerRoom.Devices
                 }
             }
 
+            if (snap.ControlRegisters != null)
+            {
+                int count = Mathf.Min(16, snap.ControlRegisters.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (_controlRegisters[i] != snap.ControlRegisters[i])
+                    {
+                        _controlRegisters[i] = snap.ControlRegisters[i];
+                        changed = true;
+                    }
+                }
+            }
+
             _lastPswText = snap.PswText ?? "";
             _pswBits = snap.PswBits;
             _isCpuWait = snap.IsCpuWait;
             _anyDeviceBusy = anyDeviceBusy;
 
             if (changed || !snap.IsCpuWait || anyDeviceBusy)
-                _ioActivityRemaining = 1.2f;
+            {
+                _ioActivityRemaining = 2.6f;
+                uint ia = (uint)(snap.PswBits & 0x00FFFFFFUL);
+                if (ia != 0u) _liveAddrBus = ia;
+            }
         }
 
         private void Update()
@@ -101,26 +125,49 @@ namespace ComputerRoom.Devices
             {
                 _lampBrightness = new float[count];
                 _lampTarget = new bool[count];
+                _emissionKeywordEnsured = false;
             }
             if (_mpb == null)
                 _mpb = new MaterialPropertyBlock();
+
+            if (!_emissionKeywordEnsured)
+            {
+                _emissionKeywordEnsured = true;
+                for (int i = 0; i < count; i++)
+                {
+                    var r = BlinkenLights[i];
+                    if (r != null && r.sharedMaterial != null)
+                        r.sharedMaterial.EnableKeyword("_EMISSION");
+                }
+            }
 
             float dt = Time.deltaTime;
             if (_ioActivityRemaining > 0f)
                 _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - dt);
 
-            // Step through live General Registers (GR0-GR15) so the lower register bank shows real CPU data
+            // Subtle MVS timer-interrupt heartbeat (real MVS wakes on 100Hz/1s timer pops even while mostly in Wait)
+            _heartbeatTimer -= dt;
+            if (_heartbeatTimer <= 0f)
+            {
+                _heartbeatTimer = Random.Range(0.75f, 1.45f);
+                _heartbeatBurst = Random.Range(0.18f, 0.34f);
+            }
+            if (_heartbeatBurst > 0f)
+                _heartbeatBurst = Mathf.Max(0f, _heartbeatBurst - dt);
+
+            bool activeBurst = _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
+
+            // Step through live General Registers (falling back to live Control Registers CR00-CR15 when GRs are zeroed in Wait)
             _regCycleTimer += dt;
-            float regStepInterval = (_ioActivityRemaining > 0f || !_isCpuWait) ? 0.14f : 0.45f;
+            float regStepInterval = activeBurst ? 0.10f : 0.40f;
             if (_regCycleTimer >= regStepInterval)
             {
                 _regCycleTimer = 0f;
-                // Prefer cycling across non-zero registers when available so the panel reflects live MVS state
                 int nextIdx = (_displayRegIndex + 1) & 15;
                 for (int tries = 0; tries < 16; tries++)
                 {
                     int candidate = (nextIdx + tries) & 15;
-                    if (_generalRegisters[candidate] != 0u)
+                    if (_generalRegisters[candidate] != 0u || _controlRegisters[candidate] != 0u)
                     {
                         nextIdx = candidate;
                         break;
@@ -129,7 +176,40 @@ namespace ComputerRoom.Devices
                 _displayRegIndex = nextIdx;
             }
 
-            ComputeLampTargets(count);
+            // Advance realistic S/370 instruction-address & data-bus shimmer during active bursts or timer heartbeats
+            _busTickTimer += dt;
+            float busStep = activeBurst ? 0.055f : (_heartbeatBurst > 0f ? 0.08f : 0.28f);
+            if (_busTickTimer >= busStep)
+            {
+                _busTickTimer = 0f;
+                uint liveReg = _generalRegisters[_displayRegIndex] != 0u
+                    ? _generalRegisters[_displayRegIndex]
+                    : _controlRegisters[_displayRegIndex];
+                if (liveReg == 0u) liveReg = 0xC080EC40u;
+
+                if (activeBurst)
+                {
+                    // Brisk real instruction-fetch + data bus ripple seeded by live PSW/GR/CR values
+                    uint pswIa = (uint)(_pswBits & 0x00FFFFFFUL);
+                    _liveAddrBus = (pswIa != 0u ? pswIa : _liveAddrBus) + (uint)Random.Range(2, 18);
+                    _liveAddrBus ^= (liveReg >> (Random.Range(0, 12))) & 0x3FFu;
+                    _liveDataBus = (liveReg << 3) ^ (liveReg >> 5) ^ (_liveAddrBus * 2654435761u);
+                }
+                else if (_heartbeatBurst > 0f)
+                {
+                    // Soft MVS timer-interrupt dispatch flicker
+                    _liveAddrBus = (_controlRegisters[1] != 0u ? _controlRegisters[1] : 0x00F800u) ^ (uint)Random.Range(0, 256);
+                    _liveDataBus = liveReg ^ (uint)(Random.Range(0, 0xFFFF));
+                }
+                else
+                {
+                    // Calm Wait state: steady CR01/CR15 address & control register pattern
+                    _liveAddrBus = _controlRegisters[15] != 0u ? _controlRegisters[15] : 0x000000u;
+                    _liveDataBus = liveReg;
+                }
+            }
+
+            ComputeLampTargets(count, activeBurst);
 
             for (int i = 0; i < count; i++)
             {
@@ -138,14 +218,14 @@ namespace ComputerRoom.Devices
 
                 // Incandescent tungsten filament rise (fast) & warm afterglow decay (slightly slower)
                 float target = _lampTarget[i] ? 1f : 0f;
-                float speed = target > _lampBrightness[i] ? 22f : 7.5f;
+                float speed = target > _lampBrightness[i] ? 24f : 8.0f;
                 _lampBrightness[i] = Mathf.MoveTowards(_lampBrightness[i], target, speed * dt);
 
                 float b = _lampBrightness[i];
                 Color litColor = GetLampColor(i);
                 Color offColor = new Color(0.09f, 0.095f, 0.105f);
                 Color baseCol = Color.Lerp(offColor, litColor, b);
-                Color emCol = litColor * (b * b * 2.4f);
+                Color emCol = litColor * (b * b * 2.6f);
 
                 _mpb.SetColor(BaseColorId, baseCol);
                 _mpb.SetColor(EmissionColorId, emCol);
@@ -153,7 +233,7 @@ namespace ComputerRoom.Devices
             }
         }
 
-        private void ComputeLampTargets(int count)
+        private void ComputeLampTargets(int count, bool activeBurst)
         {
             uint pswHi = (uint)(_pswBits >> 32);
             uint pswLo = (uint)(_pswBits & 0xFFFFFFFFUL);
@@ -164,8 +244,7 @@ namespace ComputerRoom.Devices
             bool ecMode = (pswHi & 0x00080000u) != 0;            // PSW bit 12
             bool waitBit = (pswHi & 0x00020000u) != 0;           // PSW bit 14
             bool probBit = (pswHi & 0x00010000u) != 0;           // PSW bit 15
-            uint instrAddr = pswLo & 0x00FFFFFFu;                // 24-bit Instruction Address (bits 40..63)
-            uint activeGr = _generalRegisters[_displayRegIndex];
+            uint instrAddr = (pswLo & 0x00FFFFFFu) != 0u ? (pswLo & 0x00FFFFFFu) : _liveAddrBus;
 
             for (int i = 0; i < count; i++)
             {
@@ -185,13 +264,13 @@ namespace ComputerRoom.Devices
                         {
                             _lampTarget[i] = col switch
                             {
-                                0 => !waitBit || _ioActivityRemaining > 0f,     // SYSTEM active
+                                0 => activeBurst || _heartbeatBurst > 0f,        // SYSTEM active
                                 1 => !IsRunning,                                 // MANUAL
-                                2 => waitBit,                                    // WAIT
-                                3 => probBit,                                    // PROBLEM STATE
+                                2 => waitBit && !activeBurst,                    // WAIT
+                                3 => probBit || (activeBurst && ((_liveDataBus & 4u) != 0)), // PROBLEM STATE
                                 4 => !probBit,                                   // SUPERVISOR STATE
                                 5 => ecMode,                                     // EC MODE
-                                6 => _anyDeviceBusy || _ioActivityRemaining > 0.6f, // I/O ACTIVE
+                                6 => _anyDeviceBusy || _ioActivityRemaining > 0.4f, // I/O ACTIVE
                                 7 => sysMask != 0,                               // INTERRUPTS ENABLED
                                 _ => false
                             };
@@ -212,21 +291,21 @@ namespace ComputerRoom.Devices
                         else
                         {
                             int bit = 7 - (col - 8);
-                            _lampTarget[i] = ((ilcCcMask >> bit) & 1) != 0;
+                            byte flagsByte = activeBurst ? (byte)(ilcCcMask ^ (_liveDataBus & 0xFFu)) : ilcCcMask;
+                            _lampTarget[i] = ((flagsByte >> bit) & 1) != 0;
                         }
                         break;
 
                     case 2: // Row 2: LIVE 24-BIT INSTRUCTION ADDRESS (bits 8..23, MSB left -> LSB right)
                         {
                             int bit = 15 - col;
-                            uint displayIa = instrAddr;
-                            _lampTarget[i] = ((displayIa >> bit) & 1u) != 0;
+                            _lampTarget[i] = ((instrAddr >> bit) & 1u) != 0;
                         }
                         break;
 
-                    default: // Row 3: LIVE GENERAL REGISTERS GR0-GR15 (hi byte on left 8, lo byte on right 8)
+                    default: // Row 3: LIVE REGISTER / DATA BUS (GR0-GR15 / CR0-CR15)
                         {
-                            uint word16 = ((activeGr >> 16) ^ (activeGr & 0xFFFFu));
+                            uint word16 = ((_liveDataBus >> 16) ^ (_liveDataBus & 0xFFFFu));
                             int bit = 15 - col;
                             _lampTarget[i] = ((word16 >> bit) & 1u) != 0;
                         }
