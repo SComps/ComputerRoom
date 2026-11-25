@@ -247,11 +247,14 @@ namespace ComputerRoom.Devices
                             return $"ERROR: Hercules did not attach device {targetCuu} (LU=CONSOLE) — disconnected to prevent using another device.";
                         }
 
-                        // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online from 0009.
+                        // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online and assign Master Console
+                        //    authority from 0009 (never pass auth=all, which demotes 010 from MASTER and blocks QUIESCE).
                         string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
-                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
-                        await Task.Delay(500);
-                        // Send ENTER key from the 0010 terminal to set itself up as the active MVS DIDOCS console
+                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
+                        await Task.Delay(350);
+                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
+                        await Task.Delay(400);
+                        // Send ENTER key from the 0010 terminal to activate DIDOCS display
                         BuiltInSession?.SendEnter();
                         await Task.Delay(400);
                         await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
