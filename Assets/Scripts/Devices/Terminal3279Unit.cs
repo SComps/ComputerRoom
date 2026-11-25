@@ -37,6 +37,7 @@ namespace ComputerRoom.Devices
         private bool _cursorVisible = true;
         private int _lastRenderedVersion = -1;
         private bool _isConnecting;
+        private bool _holdsMasterConsole;
         private float _lastDisconnectTime = -10f;
 
         public string ResolvedHerculesHost =>
@@ -253,6 +254,7 @@ namespace ComputerRoom.Devices
                         await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
                         await Task.Delay(350);
                         await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
+                        _holdsMasterConsole = true;
                         await Task.Delay(400);
                         // Send ENTER key from the 0010 terminal to activate DIDOCS display
                         BuiltInSession?.SendEnter();
@@ -273,10 +275,36 @@ namespace ComputerRoom.Devices
 
         public void DisconnectBuiltInJ3270()
         {
+            TransferMasterConsoleBackTo0009();
             if (BuiltInSession != null && BuiltInSession.IsConnected)
                 _lastDisconnectTime = Time.unscaledTime;
             BuiltInSession?.Disconnect();
             RestoreOriginalScreen();
+        }
+
+        private void TransferMasterConsoleBackTo0009()
+        {
+            if (!IsMvsConsole || !_holdsMasterConsole)
+                return;
+            _holdsMasterConsole = false;
+
+            if (BuiltInSession == null || !BuiltInSession.IsConnected)
+                return;
+
+            try
+            {
+                // Since 0010 currently holds MSTCONS, issue "v 009,mstcons" directly from 0010
+                // before closing the socket so 0009 regains MASTER authority (for TK5 shutdown / QUIESCE).
+                BuiltInSession.Screen.ResetKeyboardLock();
+                BuiltInSession.Screen.Home();
+                BuiltInSession.Screen.EraseEof();
+                const string cmd = "v 009,mstcons";
+                for (int i = 0; i < cmd.Length; i++)
+                    BuiltInSession.Screen.TypeAsciiChar(cmd[i]);
+                BuiltInSession.SendEnter();
+                System.Threading.Thread.Sleep(150);
+            }
+            catch { }
         }
 
         private static async Task<bool> IsHerculesDeviceOpenNowAsync(string targetCuu)
@@ -444,8 +472,14 @@ namespace ComputerRoom.Devices
                 _screenMaterialInstance.SetTexture("_EmissionMap", _originalEmissionMap);
         }
 
+        private void OnApplicationQuit()
+        {
+            TransferMasterConsoleBackTo0009();
+        }
+
         private void OnDestroy()
         {
+            TransferMasterConsoleBackTo0009();
             BuiltInSession?.Dispose();
             BuiltInSession = null;
             _crtRenderer?.Dispose();
