@@ -153,7 +153,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v4";
+        public const string VersionMarkerName = "SculptedModel_v5";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -241,8 +241,12 @@ namespace ComputerRoom.Devices
             }
 
             // Lower Protruding/Slanted Matte-Black Operator Control Deck (y = 0.80..1.16m)
-            var lowerDeck = CreateBox("LowerOperatorDeck", vis, new Vector3(0f, 0.97f, 0.542f), new Vector3(1.34f, 0.34f, 0.045f), matBlk);
-            lowerDeck.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            // Use a unit-scale pivot so child dials & pushbuttons are never distorted by non-uniform cube scale!
+            var lowerDeck = new GameObject("LowerOperatorDeckPivot").transform;
+            lowerDeck.SetParent(vis, false);
+            lowerDeck.localPosition = new Vector3(0f, 0.97f, 0.542f);
+            lowerDeck.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            CreateBox("LowerOperatorDeck", lowerDeck, Vector3.zero, new Vector3(1.34f, 0.34f, 0.045f), matBlk);
 
             // 2-column x 5-row vertical grid of classic IBM square light-blue & light-grey pushbuttons on left
             bool[,] bluePattern =
@@ -259,32 +263,32 @@ namespace ComputerRoom.Devices
                 for (int c = 0; c < 2; c++)
                 {
                     float bx = -0.35f + c * 0.058f;
-                    CreateBox($"DeckBtn_{r}_{c}", lowerDeck.transform, new Vector3(bx, by, 0.028f), new Vector3(0.042f, 0.036f, 0.018f), bluePattern[r, c] ? matBtnBlue : matBtnGrey);
+                    CreateBox($"DeckBtn_{r}_{c}", lowerDeck, new Vector3(bx, by, 0.028f), new Vector3(0.042f, 0.036f, 0.018f), bluePattern[r, c] ? matBtnBlue : matBtnGrey);
                 }
             }
 
             // Key-lock cylinder at bottom-left
-            CreateCylinder("KeyLockCyl", lowerDeck.transform, new Vector3(-0.48f, -0.115f, 0.026f), new Vector3(90f, 0f, 0f), new Vector3(0.024f, 0.010f, 0.024f), p.Aluminum);
+            CreateCylinder("KeyLockCyl", lowerDeck, new Vector3(-0.48f, -0.115f, 0.026f), new Vector3(90f, 0f, 0f), new Vector3(0.024f, 0.010f, 0.024f), p.Aluminum);
 
             // Row of 8 Large Brushed-Aluminum 16-Position Hexadecimal Rotary Dials (DATA + MAIN STORAGE ADDRESS)
             for (int h = 0; h < 8; h++)
             {
                 float hx = -0.075f + h * 0.088f;
-                CreateCylinder($"HexDialSkirt_{h}", lowerDeck.transform, new Vector3(hx, -0.015f, 0.032f), new Vector3(90f, 0f, 0f), new Vector3(0.074f, 0.014f, 0.074f), p.Aluminum);
-                CreateCylinder($"HexDialHub_{h}", lowerDeck.transform, new Vector3(hx, -0.015f, 0.044f), new Vector3(90f, 0f, 0f), new Vector3(0.036f, 0.010f, 0.036f), matBlk);
+                CreateCylinder($"HexDialSkirt_{h}", lowerDeck, new Vector3(hx, -0.015f, 0.032f), new Vector3(90f, 0f, 0f), new Vector3(0.074f, 0.014f, 0.074f), p.Aluminum);
+                CreateCylinder($"HexDialHub_{h}", lowerDeck, new Vector3(hx, -0.015f, 0.044f), new Vector3(90f, 0f, 0f), new Vector3(0.036f, 0.010f, 0.036f), matBlk);
             }
 
             // Bottom row of operator action pushbuttons (blue, red STOP, green START, red LOAD/RESET, blue)
-            CreateBox("ActBtn_Blue1", lowerDeck.transform, new Vector3(-0.19f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnBlue);
-            CreateBox("ActBtn_Blue2", lowerDeck.transform, new Vector3(-0.10f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnBlue);
-            CreateBox("ActBtn_Stop",  lowerDeck.transform, new Vector3( 0.02f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnRed);
-            CreateBox("ActBtn_Start", lowerDeck.transform, new Vector3( 0.07f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnGreen);
-            CreateBox("ActBtn_Load",  lowerDeck.transform, new Vector3( 0.36f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnRed);
-            CreateBox("ActBtn_SysRst",lowerDeck.transform, new Vector3( 0.54f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnBlue);
+            CreateBox("ActBtn_Blue1", lowerDeck, new Vector3(-0.19f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnBlue);
+            CreateBox("ActBtn_Blue2", lowerDeck, new Vector3(-0.10f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnBlue);
+            CreateBox("ActBtn_Stop",  lowerDeck, new Vector3( 0.02f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnRed);
+            CreateBox("ActBtn_Start", lowerDeck, new Vector3( 0.07f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnGreen);
+            CreateBox("ActBtn_Load",  lowerDeck, new Vector3( 0.36f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnRed);
+            CreateBox("ActBtn_SysRst",lowerDeck, new Vector3( 0.54f, -0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnBlue);
 
             // Top-right power-on/off buttons on lower deck
-            CreateBox("DeckPowerWhite", lowerDeck.transform, new Vector3(0.35f, 0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnGrey);
-            CreateBox("DeckPowerRed",   lowerDeck.transform, new Vector3(0.53f, 0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnRed);
+            CreateBox("DeckPowerWhite", lowerDeck, new Vector3(0.35f, 0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnGrey);
+            CreateBox("DeckPowerRed",   lowerDeck, new Vector3(0.53f, 0.115f, 0.028f), new Vector3(0.042f, 0.034f, 0.018f), matBtnRed);
 
             var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 1.855f, 0.525f), new Vector3(3.52f, 0.032f, 0.018f), p.Aluminum);
             if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
@@ -503,13 +507,15 @@ namespace ComputerRoom.Devices
             CreateBox("PunchThroatWell", vis, new Vector3(-0.02f, 0.92f, 0.12f), new Vector3(0.22f, 0.26f, 0.28f), p.Charcoal);
             CreateBox("PunchedCardStack", vis, new Vector3(-0.02f, 0.81f, 0.22f), new Vector3(0.15f, 0.045f, 0.18f), p.ManilaCard);
 
-            // Right-Center Angled Operator Pushbutton Console + Sloped Right Nose
+            // Right-Center Angled Operator Pushbutton Console + Sloped Right Nose (unit-scale pivot!)
             CreateBox("UpperRightBay", vis, new Vector3(0.34f, 0.96f, 0.12f), new Vector3(0.50f, 0.35f, 0.34f), p.PebbleGrey);
-            var bezel = CreateBox("AngledControlBezel", vis, new Vector3(0.22f, 1.055f, 0.295f), new Vector3(0.32f, 0.17f, 0.035f), p.Charcoal);
-            bezel.transform.localRotation = Quaternion.Euler(-18f, 0f, 0f);
-            var panelQuad = CreateQuad("OperatorPanel3525", bezel.transform, new Vector3(0f, 0f, 0.019f), new Vector3(0f, 180f, 0f), new Vector3(0.295f, 0.15f, 1f), p.Ctrl3525);
-            panelQuad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            CreateBox("PunchReadyLed", bezel.transform, new Vector3(-0.11f, 0.045f, 0.021f), new Vector3(0.032f, 0.018f, 0.008f), p.Led);
+            var bezel = new GameObject("AngledControlBezelPivot").transform;
+            bezel.SetParent(vis, false);
+            bezel.localPosition = new Vector3(0.22f, 1.055f, 0.295f);
+            bezel.localRotation = Quaternion.Euler(-18f, 0f, 0f);
+            CreateBox("AngledControlBezel", bezel, Vector3.zero, new Vector3(0.32f, 0.17f, 0.035f), p.Charcoal);
+            CreateQuad("OperatorPanel3525", bezel, new Vector3(0f, 0f, 0.019f), new Vector3(0f, 180f, 0f), new Vector3(0.295f, 0.15f, 1f), p.Ctrl3525);
+            CreateBox("PunchReadyLed", bezel, new Vector3(-0.11f, 0.045f, 0.021f), new Vector3(0.032f, 0.018f, 0.008f), p.Led);
 
             var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 0.762f, 0.418f), new Vector3(1.24f, 0.024f, 0.016f), p.Led);
             if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
@@ -962,9 +968,12 @@ namespace ComputerRoom.Devices
                 CreateCylinder($"ToggleBat_{s}", kbd, new Vector3(swX[s], 0.096f, 0.008f), new Vector3(54f, 0f, 0f), new Vector3(0.006f, 0.014f, 0.006f), matBlk);
             }
 
-            // Matte-black sloped keywell + 3D sculpted IBM 029 sky-blue & light-grey keycaps!
-            var keyWell = CreateBox("Kbd029Keywell", kbd, new Vector3(0f, 0.044f, 0.055f), new Vector3(0.375f, 0.016f, 0.165f), matBlk);
-            keyWell.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            // Matte-black sloped keywell + 3D sculpted IBM 029 sky-blue & light-grey keycaps (unit-scale pivot!)
+            var keyWell = new GameObject("Kbd029KeywellPivot").transform;
+            keyWell.SetParent(kbd, false);
+            keyWell.localPosition = new Vector3(0f, 0.044f, 0.055f);
+            keyWell.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            CreateBox("Kbd029Keywell", keyWell, Vector3.zero, new Vector3(0.375f, 0.016f, 0.165f), matBlk);
 
             // 4 rows of 11 sculpted 3D keycaps (outer & special function keys in IBM Sky-Blue, alphas in light grey)
             for (int r = 0; r < 4; r++)
@@ -974,11 +983,11 @@ namespace ComputerRoom.Devices
                 {
                     float kx = -0.145f + c * 0.029f;
                     bool isBlue = (c == 0) || (c >= 9) || (r == 0 && (c == 5 || c == 6)) || (r == 3 && c >= 8);
-                    CreateBox($"Key029_{r}_{c}", keyWell.transform, new Vector3(kx, 0.015f, kz), new Vector3(0.022f, 0.015f, 0.020f), isBlue ? matSky : matKeyGrey);
+                    CreateBox($"Key029_{r}_{c}", keyWell, new Vector3(kx, 0.015f, kz), new Vector3(0.022f, 0.015f, 0.020f), isBlue ? matSky : matKeyGrey);
                 }
             }
             // Iconic long IBM sky-blue spacebar along the bottom front
-            CreateBox("Key029_Spacebar", keyWell.transform, new Vector3(-0.015f, 0.014f, 0.058f), new Vector3(0.22f, 0.014f, 0.022f), matSky);
+            CreateBox("Key029_Spacebar", keyWell, new Vector3(-0.015f, 0.014f, 0.058f), new Vector3(0.22f, 0.014f, 0.022f), matSky);
 
             // 6. 80-Column Punch Cards on the Left Side of the Desk (neat JCL deck + fanned cards!)
             // Neat ~100-card deck stack with classic diagonal black marker stripe along the side
@@ -1065,9 +1074,12 @@ namespace ComputerRoom.Devices
             golfBall.GetComponent<Renderer>().sharedMaterial = p.Aluminum;
             SafeDestroy(golfBall.GetComponent<Collider>());
 
-            // Stepped rows of dark sculpted Selectric keycaps + spacebar & chrome return key
-            var twKeys = CreateBox("SelectricKeywell", tw, new Vector3(0f, 0.052f, 0.085f), new Vector3(0.38f, 0.016f, 0.15f), matBlk);
-            twKeys.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            // Stepped rows of dark sculpted Selectric keycaps + spacebar & chrome return key (unit-scale pivot!)
+            var twKeys = new GameObject("SelectricKeywellPivot").transform;
+            twKeys.SetParent(tw, false);
+            twKeys.localPosition = new Vector3(0f, 0.052f, 0.085f);
+            twKeys.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            CreateBox("SelectricKeywell", twKeys, Vector3.zero, new Vector3(0.38f, 0.016f, 0.15f), matBlk);
             for (int r = 0; r < 4; r++)
             {
                 float kz = -0.048f + r * 0.026f;
@@ -1075,10 +1087,10 @@ namespace ComputerRoom.Devices
                 {
                     float kx = -0.145f + c * 0.028f;
                     bool isRet = (r == 2 && c == 10);
-                    CreateBox($"TwKey_{r}_{c}", twKeys.transform, new Vector3(kx, 0.014f, kz), new Vector3(isRet ? 0.034f : 0.020f, 0.014f, 0.018f), isRet ? p.Aluminum : p.Charcoal);
+                    CreateBox($"TwKey_{r}_{c}", twKeys, new Vector3(kx, 0.014f, kz), new Vector3(isRet ? 0.034f : 0.020f, 0.014f, 0.018f), isRet ? p.Aluminum : p.Charcoal);
                 }
             }
-            CreateBox("TwSpacebar", twKeys.transform, new Vector3(0f, 0.013f, 0.056f), new Vector3(0.20f, 0.013f, 0.020f), p.Charcoal);
+            CreateBox("TwSpacebar", twKeys, new Vector3(0f, 0.013f, 0.056f), new Vector3(0.20f, 0.013f, 0.020f), p.Charcoal);
 
             // 2. 1970s Terracotta Potted Snake Plant (right-rear corner of desk)
             var plant = new GameObject("PottedOfficePlant").transform;
