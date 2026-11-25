@@ -153,7 +153,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v3";
+        public const string VersionMarkerName = "SculptedModel_v4";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -335,7 +335,8 @@ namespace ComputerRoom.Devices
             CreateBox("RearSupplyStack", vis, new Vector3(-0.04f, 0.24f, -0.44f), new Vector3(0.46f, 0.13f, 0.28f), p.Greenbar);
 
             // Middle Main Cabinet (y = 0.46..1.04m) — IBM Classic Blue matching room cabinets, split into left column + wide front door
-            CreateBox("MainCabinetCore", vis, new Vector3(0f, 0.75f, 0f), new Vector3(1.38f, 0.58f, 0.76f), p.Charcoal);
+            // Recessed inner charcoal seam core (20mm inset on all outer faces to prevent any z-fighting)
+            CreateBox("MainCabinetCore", vis, new Vector3(0f, 0.75f, 0f), new Vector3(1.34f, 0.55f, 0.74f), p.Charcoal);
             CreateBox("LeftColumnPanel", vis, new Vector3(-0.56f, 0.75f, 0.005f), new Vector3(0.26f, 0.575f, 0.775f), p.IbmBlue);
             CreateBox("MainFrontDoor", vis, new Vector3(0.135f, 0.75f, 0.005f), new Vector3(1.11f, 0.575f, 0.775f), p.IbmBlue);
 
