@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using ComputerRoom.Core;
 using UnityEngine;
 
@@ -14,9 +15,17 @@ namespace ComputerRoom.Devices
 
         private Transform _greenbarStack;
         private Vector3 _greenbarBasePos;
+        private Transform _dotMatrixHead;
+        private Vector3 _dotMatrixHeadBasePos;
         private int _lastTotalIo = -1;
         private float _printActivityTimer;
         private AudioSource _printSource;
+
+        // Spool file growth watcher (zero Hercules HTTP overhead; drives realistic LPM print duration)
+        private string _resolvedSpoolPath;
+        private long _lastSpoolLength = -1;
+        private float _spoolPollTimer;
+        private const float MaxQueuedPrintSeconds = 45f;
 
         protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
             ? new Vector3(0.22f, 0.885f, 0.214f)
@@ -64,6 +73,7 @@ namespace ComputerRoom.Devices
                     UnitDisplayName = $"IBM {model} Printer";
             }
             base.BindHerculesDevice(info);
+            RefreshSpoolFileBaseline();
         }
 
         private void Awake()
@@ -79,6 +89,158 @@ namespace ComputerRoom.Devices
                 _greenbarStack = VisualRoot.Find("GreenbarStack");
                 if (_greenbarStack != null)
                     _greenbarBasePos = _greenbarStack.localPosition;
+
+                _dotMatrixHead = VisualRoot.Find("DotMatrixPrintHead");
+                if (_dotMatrixHead != null)
+                    _dotMatrixHeadBasePos = _dotMatrixHead.localPosition;
+            }
+        }
+
+        private float GetAuthenticLinesPerSecond()
+        {
+            string model = (DeviceModel ?? "").ToUpperInvariant();
+            if (IsClusterPrinter3287 || IsClusterDeviceType(model))
+                return 2.5f;   // IBM 3287 dot-matrix cluster printer (~80-120 cps)
+            if (model.StartsWith("3211"))
+                return 33.3f;  // IBM 3211 high-speed train printer (2,000 LPM)
+            if (model.StartsWith("3203"))
+                return 20.0f;  // IBM 3203 (1,200 LPM)
+            return 18.3f;      // IBM 1403-N1 chain printer (1,100 LPM)
+        }
+
+        private string ResolveSpoolFilePath()
+        {
+            if (BoundDeviceInfo == null || !BoundDeviceInfo.HasMediaMounted)
+                return null;
+
+            string attached = BoundDeviceInfo.AttachedResource;
+            if (string.IsNullOrWhiteSpace(attached) || attached == "*")
+                return null;
+
+            try
+            {
+                if (File.Exists(attached))
+                    return Path.GetFullPath(attached);
+
+                var cfg = RoomDeviceManager.Instance?.Config;
+                if (cfg != null)
+                {
+                    string rel = attached.Replace('/', Path.DirectorySeparatorChar);
+                    if (!string.IsNullOrWhiteSpace(cfg.BundledHerculesDirectory))
+                    {
+                        string candidate = Path.Combine(cfg.BundledHerculesDirectory, rel);
+                        if (File.Exists(candidate))
+                            return Path.GetFullPath(candidate);
+                    }
+                    if (!string.IsNullOrWhiteSpace(cfg.PrinterOutputDirectory))
+                    {
+                        string byName = Path.Combine(cfg.PrinterOutputDirectory, Path.GetFileName(rel));
+                        if (File.Exists(byName))
+                            return Path.GetFullPath(byName);
+                    }
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
+        private void RefreshSpoolFileBaseline()
+        {
+            _resolvedSpoolPath = ResolveSpoolFilePath();
+            _lastSpoolLength = -1;
+            if (!string.IsNullOrEmpty(_resolvedSpoolPath))
+            {
+                try
+                {
+                    if (File.Exists(_resolvedSpoolPath))
+                        _lastSpoolLength = new FileInfo(_resolvedSpoolPath).Length;
+                }
+                catch { }
+            }
+        }
+
+        private void PollSpoolFileGrowth()
+        {
+            if (string.IsNullOrEmpty(_resolvedSpoolPath))
+            {
+                _resolvedSpoolPath = ResolveSpoolFilePath();
+                if (string.IsNullOrEmpty(_resolvedSpoolPath))
+                    return;
+            }
+
+            try
+            {
+                var fi = new FileInfo(_resolvedSpoolPath);
+                if (!fi.Exists)
+                {
+                    _lastSpoolLength = -1;
+                    return;
+                }
+
+                long len = fi.Length;
+                if (_lastSpoolLength < 0)
+                {
+                    _lastSpoolLength = len;
+                    return;
+                }
+
+                if (len < _lastSpoolLength)
+                {
+                    // File was truncated/rotated by Hercules or user
+                    _lastSpoolLength = len;
+                    return;
+                }
+
+                long deltaBytes = len - _lastSpoolLength;
+                if (deltaBytes <= 0)
+                    return;
+
+                int lines = CountAppendedLines(_resolvedSpoolPath, _lastSpoolLength, deltaBytes);
+                _lastSpoolLength = len;
+
+                float lps = GetAuthenticLinesPerSecond();
+                float estimatedSeconds = Mathf.Clamp(lines / lps, 1.2f, MaxQueuedPrintSeconds);
+                _printActivityTimer = Mathf.Min(MaxQueuedPrintSeconds, _printActivityTimer + estimatedSeconds);
+
+                if (!IsClusterPrinter3287)
+                    ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
+            }
+            catch { }
+        }
+
+        private static int CountAppendedLines(string path, long offset, long deltaBytes)
+        {
+            // For huge dumps (>256 KB), estimate lines (~85 bytes/line) without reading megabytes on main thread
+            if (deltaBytes > 262144)
+                return Mathf.Max(1, (int)(deltaBytes / 85));
+
+            try
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    fs.Seek(offset, SeekOrigin.Begin);
+                    int toRead = (int)deltaBytes;
+                    var buf = new byte[Mathf.Min(toRead, 16384)];
+                    int remaining = toRead;
+                    int newlines = 0;
+                    while (remaining > 0)
+                    {
+                        int n = fs.Read(buf, 0, Mathf.Min(buf.Length, remaining));
+                        if (n <= 0) break;
+                        for (int i = 0; i < n; i++)
+                        {
+                            if (buf[i] == (byte)'\n')
+                                newlines++;
+                        }
+                        remaining -= n;
+                    }
+                    return Mathf.Max(1, newlines > 0 ? newlines : (int)(deltaBytes / 85) + 1);
+                }
+            }
+            catch
+            {
+                return Mathf.Max(1, (int)(deltaBytes / 85));
             }
         }
 
@@ -103,8 +265,15 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
+            _spoolPollTimer += Time.unscaledDeltaTime;
+            if (_spoolPollTimer >= 0.6f)
+            {
+                _spoolPollTimer = 0f;
+                PollSpoolFileGrowth();
+            }
+
             if (_printActivityTimer > 0f)
-                _printActivityTimer -= Time.deltaTime;
+                _printActivityTimer = Mathf.Max(0f, _printActivityTimer - Time.deltaTime);
 
             if (_printSource != null)
             {
@@ -124,6 +293,19 @@ namespace ComputerRoom.Devices
                 else
                 {
                     _greenbarStack.localPosition = _greenbarBasePos;
+                }
+            }
+
+            if (_dotMatrixHead != null)
+            {
+                if (_printActivityTimer > 0f)
+                {
+                    float sweep = Mathf.PingPong(Time.time * 0.55f, 0.34f) - 0.17f;
+                    _dotMatrixHead.localPosition = _dotMatrixHeadBasePos + new Vector3(sweep, 0f, 0f);
+                }
+                else
+                {
+                    _dotMatrixHead.localPosition = Vector3.MoveTowards(_dotMatrixHead.localPosition, _dotMatrixHeadBasePos, Time.deltaTime * 0.4f);
                 }
             }
 
