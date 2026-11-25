@@ -73,6 +73,7 @@ namespace ComputerRoom.Editor
             SaveProceduralPng($"{TexturesDir}/proc_badge_3525.png", ProceduralDeviceArt.GetModelBadgeTexture("3525"));
             SaveProceduralPng($"{TexturesDir}/proc_badge_3287.png", ProceduralDeviceArt.GetModelBadgeTexture("3287"));
             SaveProceduralPng($"{TexturesDir}/proc_blinkenlichten_sign.png", ProceduralDeviceArt.GetBlinkenlichtenSignTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_sysprog_sign.png", ProceduralDeviceArt.GetSysprogSignTexture());
             SaveProceduralPng($"{TexturesDir}/proc_greenbar_pinup.png", ProceduralDeviceArt.GetGreenbarPinupPosterTexture());
             SaveProceduralPng($"{TexturesDir}/proc_029_switches.png", ProceduralDeviceArt.Get029SwitchPanelTexture());
             SaveProceduralPng($"{TexturesDir}/proc_punchcard_manila.png", ProceduralDeviceArt.GetPunchCardTexture(false));
@@ -130,6 +131,7 @@ namespace ComputerRoom.Editor
             var matBadge3525 = CreateLitMaterial($"{MaterialsDir}/Badge3525.mat", Color.white, $"{TexturesDir}/proc_badge_3525.png", Vector2.one, 0.65f, 0.68f);
             var matBadge3287 = CreateLitMaterial($"{MaterialsDir}/Badge3287.mat", Color.white, $"{TexturesDir}/proc_badge_3287.png", Vector2.one, 0.65f, 0.68f);
             var matBlinkenlichten = CreateLitMaterial($"{MaterialsDir}/BlinkenlichtenSign.mat", Color.white, $"{TexturesDir}/proc_blinkenlichten_sign.png", Vector2.one, 0.04f, 0.24f);
+            var matSysprogSign = CreateLitMaterial($"{MaterialsDir}/SysprogSign.mat", Color.white, $"{TexturesDir}/proc_sysprog_sign.png", Vector2.one, 0.02f, 0.16f);
             var matGreenbarPinup = CreateLitMaterial($"{MaterialsDir}/GreenbarPinupPoster.mat", Color.white, $"{TexturesDir}/proc_greenbar_pinup.png", Vector2.one, 0.02f, 0.14f);
             var matBadge029 = CreateLitMaterial($"{MaterialsDir}/Badge029.mat", Color.white, $"{TexturesDir}/proc_badge_029.png", Vector2.one, 0.65f, 0.68f);
             var matSwitch029 = CreateLitMaterial($"{MaterialsDir}/Ibm029SwitchPanel.mat", Color.white, $"{TexturesDir}/proc_029_switches.png", Vector2.one, 0.55f, 0.62f);
@@ -173,6 +175,7 @@ namespace ComputerRoom.Editor
                 Badge3287 = matBadge3287,
                 Badge029 = matBadge029,
                 BlinkenlichtenSign = matBlinkenlichten,
+                SysprogSign = matSysprogSign,
                 GreenbarPinupPoster = matGreenbarPinup,
                 Switch029 = matSwitch029,
                 PunchCardFaceManila = matCardFaceManila,

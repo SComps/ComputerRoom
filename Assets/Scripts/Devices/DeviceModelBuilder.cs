@@ -38,6 +38,7 @@ namespace ComputerRoom.Devices
         public Material Badge3287;
         public Material Badge029;
         public Material BlinkenlichtenSign;
+        public Material SysprogSign;
         public Material GreenbarPinupPoster;
         public Material Switch029;
         public Material PunchCardFaceManila;
@@ -88,6 +89,7 @@ namespace ComputerRoom.Devices
                 Badge3287 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3287"), 0.65f, 0.68f),
                 Badge029 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("029"), 0.65f, 0.68f),
                 BlinkenlichtenSign = MakeLit(Color.white, ProceduralDeviceArt.GetBlinkenlichtenSignTexture(), 0.04f, 0.24f),
+                SysprogSign = MakeLit(Color.white, ProceduralDeviceArt.GetSysprogSignTexture(), 0.02f, 0.16f),
                 GreenbarPinupPoster = MakeLit(Color.white, ProceduralDeviceArt.GetGreenbarPinupPosterTexture(), 0.02f, 0.14f),
                 Switch029 = MakeLit(Color.white, ProceduralDeviceArt.Get029SwitchPanelTexture(), 0.55f, 0.62f),
                 PunchCardFaceManila = MakeLit(Color.white, ProceduralDeviceArt.GetPunchCardTexture(false), 0.02f, 0.20f),
@@ -153,7 +155,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v7";
+        public const string VersionMarkerName = "SculptedModel_v8";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -205,16 +207,12 @@ namespace ComputerRoom.Devices
             CreateBox("CenterConsoleHousing", vis, new Vector3(0f, 1.32f, 0.01f), new Vector3(1.36f, 1.08f, 1.02f), matBlk, keepCollider: true);
             CreateBox("TopTrim", vis, new Vector3(0f, 1.89f, 0f), new Vector3(3.64f, 0.055f, 1.04f), p.Aluminum);
 
-            // Handwritten 1970s paper note taped slightly crooked onto the blank IBM Blue bay: "Sysprog's do it byte by byte!"
+            // Handwritten 1970s paper note taped at a jaunty angle onto the blank IBM Blue bay: "Sysprog's do it byte by byte!"
             var notePivot = new GameObject("SysprogHandwrittenSign").transform;
             notePivot.SetParent(vis, false);
             notePivot.localPosition = new Vector3(1.24f, 1.38f, 0.504f);
             notePivot.localRotation = Quaternion.Euler(0f, 0f, -7.5f);
-            var noteMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            noteMat.SetColor("_BaseColor", Color.white);
-            noteMat.SetFloat("_Metallic", 0.02f);
-            noteMat.SetFloat("_Smoothness", 0.16f);
-            noteMat.SetTexture("_BaseMap", ProceduralDeviceArt.GetSysprogSignTexture());
+            Material noteMat = p.SysprogSign != null ? p.SysprogSign : p.OffWhite;
             CreateBox("SysprogNotePaper", notePivot, Vector3.zero, new Vector3(0.56f, 0.37f, 0.003f), p.OffWhite);
             CreateQuad("SysprogNoteFace", notePivot, new Vector3(0f, 0f, 0.0025f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.365f, 1f), noteMat);
             Material tapeMat = p.ManilaCard != null ? p.ManilaCard : p.OffWhite;
