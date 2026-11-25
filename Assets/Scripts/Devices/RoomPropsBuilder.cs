@@ -26,6 +26,14 @@ namespace ComputerRoom.Devices
                 var existing = roomRoot.Find(PropsRootName);
                 if (existing != null)
                     return existing.gameObject;
+
+                // Clean up any older versioned WorkingRoomProps_v* saved in the scene to prevent duplicates
+                for (int i = roomRoot.childCount - 1; i >= 0; i--)
+                {
+                    var child = roomRoot.GetChild(i);
+                    if (child.name.StartsWith("WorkingRoomProps_v") && child.name != PropsRootName)
+                        SafeDestroy(child.gameObject);
+                }
             }
 
             var root = new GameObject(PropsRootName).transform;
