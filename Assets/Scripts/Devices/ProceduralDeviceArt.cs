@@ -720,6 +720,136 @@ namespace ComputerRoom.Devices
             return Store(key, CreateTex(key, w, h, px));
         }
 
+        /// <summary>
+        /// Procedural brushed-aluminum 3-section toggle switch faceplate for the IBM 029 keyboard unit.
+        /// </summary>
+        public static Texture2D Get029SwitchPanelTexture()
+        {
+            const string key = "proc_029_switches";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 512, h = 160;
+            var px = new Color32[w * h];
+            Color32 brushed = new Color32(204, 208, 212, 255);
+            Color32 seam = new Color32(82, 86, 92, 255);
+            Color32 ink = new Color32(26, 28, 32, 255);
+
+            for (int y = 0; y < h; y++)
+            {
+                int grain = ((y * 19) & 7) - 3;
+                int ro = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    px[ro + x] = new Color32(
+                        (byte)Mathf.Clamp(brushed.r + grain, 0, 255),
+                        (byte)Mathf.Clamp(brushed.g + grain, 0, 255),
+                        (byte)Mathf.Clamp(brushed.b + grain, 0, 255), 255);
+                }
+            }
+
+            // 3 vertical section divider seams matching IBM 029 switch panel
+            FillRect(px, w, h, 118, 0, 3, h, seam);
+            FillRect(px, w, h, 388, 0, 3, h, seam);
+            DrawBevelBorder(px, w, h, 0, 0, w, h, 3, new Color32(235, 238, 240, 255), seam);
+
+            // Switch legends (ON above, function labels below)
+            DrawText(px, w, h, "ON", 52, 118, 7f, 11f, ink);
+            DrawText(px, w, h, "AUTO", 38, 34, 6.5f, 10f, ink);
+            DrawText(px, w, h, "SKIP", 38, 18, 6.5f, 10f, ink);
+
+            string[] midLbls = { "PROG", "FEED", "PRNT", "LZ" };
+            for (int i = 0; i < 4; i++)
+            {
+                int sx = 152 + i * 58;
+                DrawText(px, w, h, "ON", sx + 4, 118, 6.5f, 10f, ink);
+                DrawText(px, w, h, midLbls[i], sx - 4, 24, 6.5f, 10f, ink);
+            }
+
+            DrawText(px, w, h, "ON", 442, 118, 7f, 11f, ink);
+            DrawText(px, w, h, "CLEAR", 422, 24, 6.5f, 10f, ink);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
+        /// Authentic 80-column punched card face (manila buff or pale-blue JCL header variant)
+        /// with printed column/row micro-grid and realistic rectangular Hollerith punch holes.
+        /// </summary>
+        public static Texture2D GetPunchCardTexture(bool blueHeader = false)
+        {
+            string key = blueHeader ? "proc_punchcard_blue" : "proc_punchcard_manila";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 512, h = 224;
+            var px = new Color32[w * h];
+            Color32 cardBg = blueHeader ? new Color32(174, 204, 224, 255) : new Color32(228, 214, 178, 255);
+            Color32 stripe = blueHeader ? new Color32(102, 152, 192, 255) : new Color32(204, 188, 148, 255);
+            Color32 ink = new Color32(72, 68, 60, 255);
+            Color32 hole = new Color32(36, 34, 32, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, cardBg);
+            FillRect(px, w, h, 0, h - 22, w, 16, stripe);
+
+            // Clipped top-left corner triangle hint (darker corner edge)
+            for (int y = 0; y < 22; y++)
+                for (int x = 0; x < 22 - y; x++)
+                    px[(h - 1 - y) * w + x] = new Color32(142, 138, 128, 255);
+
+            // Top printed interpreted JCL line
+            DrawText(px, w, h, blueHeader ? "//JOBCARD  JOB  (ACCT),CLASS=A" : "//STEP01   EXEC PGM=IEFBR14", 30, h - 20, 7f, 10f, ink);
+
+            // Printed 10-row x 40-column micro-grid + realistic rectangular Hollerith punch holes
+            for (int r = 0; r < 10; r++)
+            {
+                int ry = 22 + r * 16;
+                for (int c = 0; c < 44; c++)
+                {
+                    int cx = 24 + c * 10;
+                    // Tiny printed digit dot
+                    FillRect(px, w, h, cx + 2, ry + 3, 2, 3, ink);
+
+                    // Deterministic Hollerith punch holes across columns 1..38
+                    int hash = ((c * 37 + r * 17 + (blueHeader ? 5 : 11)) ^ (c * r)) & 31;
+                    if (c < 38 && (hash == 0 || hash == 7 || (r == 9 && c % 4 == 0)))
+                        FillRect(px, w, h, cx, ry, 5, 11, hole);
+                }
+            }
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
+        /// Typed 1970s data-center operations memo sheet sticking out of the vintage Selectric typewriter.
+        /// </summary>
+        public static Texture2D GetSelectricMemoTexture()
+        {
+            const string key = "proc_selectric_memo";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 256, h = 320;
+            var px = new Color32[w * h];
+            Color32 paper = new Color32(246, 243, 234, 255);
+            Color32 ink = new Color32(42, 44, 48, 255);
+            Color32 headerBlue = new Color32(46, 98, 148, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, paper);
+            FillRect(px, w, h, 20, 276, w - 40, 3, headerBlue);
+            DrawText(px, w, h, "OPERATIONS LOG", 26, 286, 8f, 12f, headerBlue);
+            DrawText(px, w, h, "SHIFT 2  S-370", 26, 252, 7f, 10f, ink);
+
+            for (int r = 0; r < 9; r++)
+            {
+                int ry = 220 - r * 20;
+                int len = 120 + ((r * 43) % 80);
+                FillRect(px, w, h, 26, ry, len, 3, ink);
+            }
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
         private static float EvaluateRetroPinupDensity(float u, float v)
         {
             // Subtle vintage oval studio vignette border

@@ -36,8 +36,16 @@ namespace ComputerRoom.Devices
         public Material Badge3505;
         public Material Badge3525;
         public Material Badge3287;
+        public Material Badge029;
         public Material BlinkenlichtenSign;
         public Material GreenbarPinupPoster;
+        public Material Switch029;
+        public Material PunchCardFaceManila;
+        public Material PunchCardFaceBlue;
+        public Material SelectricMemo;
+        public Material Terracotta;
+        public Material PlantLeafDark;
+        public Material PlantLeafLight;
 
         public static DeviceMaterialPalette CreateRuntimeFallback(
             Material existingScreen = null,
@@ -78,8 +86,16 @@ namespace ComputerRoom.Devices
                 Badge3505 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3505"), 0.65f, 0.68f),
                 Badge3525 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3525"), 0.65f, 0.68f),
                 Badge3287 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("3287"), 0.65f, 0.68f),
+                Badge029 = MakeLit(Color.white, ProceduralDeviceArt.GetModelBadgeTexture("029"), 0.65f, 0.68f),
                 BlinkenlichtenSign = MakeLit(Color.white, ProceduralDeviceArt.GetBlinkenlichtenSignTexture(), 0.04f, 0.24f),
-                GreenbarPinupPoster = MakeLit(Color.white, ProceduralDeviceArt.GetGreenbarPinupPosterTexture(), 0.02f, 0.14f)
+                GreenbarPinupPoster = MakeLit(Color.white, ProceduralDeviceArt.GetGreenbarPinupPosterTexture(), 0.02f, 0.14f),
+                Switch029 = MakeLit(Color.white, ProceduralDeviceArt.Get029SwitchPanelTexture(), 0.55f, 0.62f),
+                PunchCardFaceManila = MakeLit(Color.white, ProceduralDeviceArt.GetPunchCardTexture(false), 0.02f, 0.20f),
+                PunchCardFaceBlue = MakeLit(Color.white, ProceduralDeviceArt.GetPunchCardTexture(true), 0.02f, 0.20f),
+                SelectricMemo = MakeLit(Color.white, ProceduralDeviceArt.GetSelectricMemoTexture(), 0.02f, 0.16f),
+                Terracotta = MakeLit(new Color(0.68f, 0.34f, 0.22f), null, 0.04f, 0.28f),
+                PlantLeafDark = MakeLit(new Color(0.14f, 0.36f, 0.18f), null, 0.02f, 0.34f),
+                PlantLeafLight = MakeLit(new Color(0.28f, 0.52f, 0.26f), null, 0.02f, 0.36f)
             };
             return p;
         }
@@ -821,6 +837,267 @@ namespace ComputerRoom.Devices
             var br = CreateBox("TapeBR", root.transform, new Vector3( 0.30f, -0.46f, 0.006f), new Vector3(0.11f, 0.026f, 0.002f), tapeMat);
             br.transform.localRotation = Quaternion.Euler(0f, 0f, 40f);
 
+            return root;
+        }
+
+        /// <summary>
+        /// Builds a high-detail non-functional IBM 029 Card Punch (Keypunch) prop:
+        /// steel tubular desk frame, under-desk dark electronics/chip-box cabinet with red power
+        /// switch and floor cord, sloped pebble-grey punch/read/program-drum/hopper mechanism,
+        /// movable cream/aluminum/black keyboard with 6 physical toggle switches and 3D sky-blue
+        /// & grey keycaps, plus stacked & fanned 80-column punch cards on the left desk surface.
+        /// Front faces +Z.
+        /// </summary>
+        public static GameObject BuildIbm029KeypunchProp(Transform parent, Vector3 worldPos, float yawDegrees, in DeviceMaterialPalette p)
+        {
+            var root = new GameObject("IBM_029_Keypunch_Prop");
+            if (parent != null)
+                root.transform.SetParent(parent, false);
+            root.transform.position = worldPos;
+            root.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
+
+            Material matBlk = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
+            Material matSky = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
+            Material matRed = p.ButtonRed != null ? p.ButtonRed : p.Led;
+            Material matKeyGrey = p.ButtonGrey != null ? p.ButtonGrey : p.OffWhite;
+            Material matCardManila = p.PunchCardFaceManila != null ? p.PunchCardFaceManila : p.ManilaCard;
+            Material matCardBlue = p.PunchCardFaceBlue != null ? p.PunchCardFaceBlue : matSky;
+
+            // 1. Brushed-Steel Tubular Desk Frame & Side H-Bars (y = 0..0.72m)
+            float[] lx = { -0.56f, 0.56f };
+            float[] lz = { -0.34f, 0.34f };
+            foreach (float x in lx)
+            {
+                foreach (float z in lz)
+                    CreateBox($"Leg_{x:F2}_{z:F2}", root.transform, new Vector3(x, 0.36f, z), new Vector3(0.034f, 0.72f, 0.034f), p.Aluminum, keepCollider: true);
+                CreateBox($"SideBar_{x:F2}", root.transform, new Vector3(x, 0.18f, 0f), new Vector3(0.028f, 0.028f, 0.68f), p.Aluminum);
+            }
+
+            // 2. Under-Desk Dark Slate/Charcoal Electronics & Chip-Box Cabinet + Red Breaker Switch
+            CreateBox("UnderDeskCabinet", root.transform, new Vector3(0f, 0.45f, -0.02f), new Vector3(1.06f, 0.50f, 0.62f), matBlk, keepCollider: true);
+            CreateBox("ChipBoxDoor", root.transform, new Vector3(0.10f, 0.40f, 0.294f), new Vector3(0.32f, 0.22f, 0.012f), p.Charcoal);
+            CreateBox("ChipBoxHandle", root.transform, new Vector3(0.10f, 0.47f, 0.302f), new Vector3(0.11f, 0.020f, 0.010f), matBlk);
+            CreateBox("MainPowerSwitchPlate", root.transform, new Vector3(0.42f, 0.55f, 0.295f), new Vector3(0.044f, 0.054f, 0.012f), matRed);
+            CreateBox("MainPowerToggle", root.transform, new Vector3(0.42f, 0.555f, 0.306f), new Vector3(0.022f, 0.024f, 0.018f), p.OffWhite);
+
+            // Coiled grey power cord resting on floor underneath
+            for (int c = 0; c < 8; c++)
+            {
+                float ang = c * 45f * Mathf.Deg2Rad;
+                CreateCylinder($"PowerCordCoil_{c}", root.transform,
+                    new Vector3(0.12f + Mathf.Cos(ang) * 0.14f, 0.012f, 0.08f + Mathf.Sin(ang) * 0.10f),
+                    new Vector3(0f, -c * 45f, 90f), new Vector3(0.015f, 0.055f, 0.015f), p.PebbleGrey);
+            }
+
+            // 3. Wide Off-White / Light-Grey Laminate Tabletop (y = 0.725m)
+            CreateBox("DeskTop029", root.transform, new Vector3(0f, 0.725f, 0f), new Vector3(1.26f, 0.038f, 0.80f), p.OffWhite, keepCollider: true);
+            CreateBox("DeskEdgeTrim", root.transform, new Vector3(0f, 0.725f, 0.402f), new Vector3(1.26f, 0.036f, 0.008f), p.PebbleGrey);
+
+            // 4. Sloped Pebble-Grey Upper Punch/Read/Program-Drum/Hopper Mechanism (z = -0.36..+0.05)
+            var mech = new GameObject("Mechanism029").transform;
+            mech.SetParent(root.transform, false);
+            mech.localPosition = new Vector3(0f, 0.744f, -0.15f);
+
+            // Main base pan + sloped side cheeks + full-width front stainless-steel card transport sill
+            CreateBox("MechBasePlinth", mech, new Vector3(0f, 0.028f, 0f), new Vector3(1.06f, 0.056f, 0.40f), p.PebbleGrey);
+            CreateBox("MechRearWall", mech, new Vector3(0f, 0.165f, -0.165f), new Vector3(1.06f, 0.31f, 0.08f), p.PebbleGrey);
+            CreateBox("MechLeftCheek", mech, new Vector3(-0.50f, 0.155f, -0.02f), new Vector3(0.07f, 0.29f, 0.35f), p.PebbleGrey);
+            CreateBox("MechRightCheek", mech, new Vector3(0.50f, 0.155f, -0.02f), new Vector3(0.07f, 0.29f, 0.35f), p.PebbleGrey);
+            CreateBox("FrontStainlessSill", mech, new Vector3(0f, 0.052f, 0.175f), new Vector3(0.94f, 0.022f, 0.055f), p.Aluminum);
+            CreateBox("BackSpaceTab", mech, new Vector3(-0.08f, 0.066f, 0.185f), new Vector3(0.034f, 0.012f, 0.024f), p.OffWhite);
+
+            // Left Third: Angled Brushed-Aluminum Output Card Stacker (x = -0.46..-0.14)
+            var stackerBed = CreateBox("OutputStackerBed", mech, new Vector3(-0.30f, 0.185f, -0.02f), new Vector3(0.28f, 0.018f, 0.26f), p.Aluminum);
+            stackerBed.transform.localRotation = Quaternion.Euler(52f, 0f, 0f);
+            CreateBox("StackerScaleStrip", stackerBed.transform, new Vector3(0.02f, 0.65f, 0f), new Vector3(0.16f, 0.35f, 0.88f), p.OffWhite);
+            CreateBox("OutputStackerApron", mech, new Vector3(-0.30f, 0.088f, 0.085f), new Vector3(0.28f, 0.035f, 0.14f), p.Aluminum);
+            CreateBox("OutputStackerDeck", mech, new Vector3(-0.30f, 0.125f, 0.055f), new Vector3(0.22f, 0.048f, 0.10f), p.ManilaCard);
+
+            // Middle Third: Program Drum Hood + Vertical Program Drum Window + Read Station (x = -0.14..+0.12)
+            CreateBox("ProgramDrumHood", mech, new Vector3(-0.01f, 0.235f, -0.03f), new Vector3(0.24f, 0.165f, 0.28f), p.PebbleGrey);
+            CreateBox("ProgramDrumWindowRecess", mech, new Vector3(0.02f, 0.235f, 0.112f), new Vector3(0.058f, 0.135f, 0.016f), matBlk);
+            CreateCylinder("ProgramDrumCyl", mech, new Vector3(0.02f, 0.235f, 0.095f), Vector3.zero, new Vector3(0.046f, 0.060f, 0.046f), p.ManilaCard);
+            CreateBox("ColumnIndicatorRed", mech, new Vector3(0.02f, 0.195f, 0.118f), new Vector3(0.016f, 0.008f, 0.010f), matRed);
+            CreateBox("ReadStationTrack", mech, new Vector3(-0.01f, 0.092f, 0.06f), new Vector3(0.26f, 0.078f, 0.18f), matBlk);
+            CreateCylinder("ReadGuideRod", mech, new Vector3(0.10f, 0.105f, 0.11f), new Vector3(14f, 0f, 0f), new Vector3(0.016f, 0.062f, 0.016f), p.Aluminum);
+
+            // Right Third: Card Input Hopper with Twin Grey Pusher Ears + Punch Station (x = +0.12..+0.46)
+            CreateBox("PunchStationBlock", mech, new Vector3(0.14f, 0.215f, 0.04f), new Vector3(0.11f, 0.145f, 0.22f), p.PebbleGrey);
+            CreateBox("InputHopperHood", mech, new Vector3(0.32f, 0.245f, 0.04f), new Vector3(0.28f, 0.120f, 0.20f), p.PebbleGrey);
+            CreateBox("HopperWell", mech, new Vector3(0.32f, 0.295f, -0.05f), new Vector3(0.22f, 0.060f, 0.14f), matBlk);
+            CreateBox("HopperCardDeck", mech, new Vector3(0.32f, 0.315f, -0.05f), new Vector3(0.19f, 0.075f, 0.09f), p.ManilaCard);
+            // Iconic twin grey card-pusher ears rising above the input hopper!
+            CreateBox("HopperEarL", mech, new Vector3(0.265f, 0.345f, -0.02f), new Vector3(0.048f, 0.055f, 0.040f), p.PebbleGrey);
+            CreateBox("HopperEarR", mech, new Vector3(0.375f, 0.345f, -0.02f), new Vector3(0.048f, 0.055f, 0.040f), p.PebbleGrey);
+            CreateQuad("ModelBadge029", mech, new Vector3(0.34f, 0.255f, 0.142f), new Vector3(0f, 180f, 0f), new Vector3(0.13f, 0.026f, 1f), p.Badge029 != null ? p.Badge029 : p.Aluminum);
+
+            // Open Punch Station Bed + card in punch track
+            CreateBox("PunchStationBed", mech, new Vector3(0.30f, 0.088f, 0.07f), new Vector3(0.26f, 0.045f, 0.16f), p.Aluminum);
+            CreateBox("CardInPunchTrack", mech, new Vector3(0.29f, 0.116f, 0.08f), new Vector3(0.185f, 0.004f, 0.082f), p.ManilaCard);
+
+            // 5. Movable Off-White 029 Keypunch Keyboard Unit on Right Side of Desk
+            var kbd = new GameObject("KeypunchKeyboard029").transform;
+            kbd.SetParent(root.transform, false);
+            kbd.localPosition = new Vector3(0.20f, 0.744f, 0.18f);
+            kbd.localRotation = Quaternion.Euler(0f, -4f, 0f);
+
+            // Cream/off-white wedge shell + angled upper brushed-aluminum switch bezel
+            CreateBox("Kbd029Base", kbd, new Vector3(0f, 0.026f, 0.02f), new Vector3(0.40f, 0.052f, 0.25f), p.OffWhite);
+            CreateBox("Kbd029UpperHood", kbd, new Vector3(0f, 0.088f, -0.065f), new Vector3(0.40f, 0.082f, 0.115f), p.OffWhite);
+            var swBezel = CreateQuad("SwitchPanel029", kbd, new Vector3(0f, 0.090f, -0.004f), new Vector3(-16f, 180f, 0f), new Vector3(0.365f, 0.082f, 1f), p.Switch029 != null ? p.Switch029 : p.Aluminum);
+
+            // 6 physical 3D toggle switches across the brushed-aluminum bezel
+            float[] swX = { -0.135f, -0.058f, -0.022f, 0.014f, 0.050f, 0.138f };
+            for (int s = 0; s < swX.Length; s++)
+            {
+                CreateCylinder($"ToggleNut_{s}", kbd, new Vector3(swX[s], 0.092f, -0.002f), new Vector3(74f, 0f, 0f), new Vector3(0.012f, 0.008f, 0.012f), p.Aluminum);
+                CreateCylinder($"ToggleBat_{s}", kbd, new Vector3(swX[s], 0.096f, 0.008f), new Vector3(54f, 0f, 0f), new Vector3(0.006f, 0.014f, 0.006f), matBlk);
+            }
+
+            // Matte-black sloped keywell + 3D sculpted IBM 029 sky-blue & light-grey keycaps!
+            var keyWell = CreateBox("Kbd029Keywell", kbd, new Vector3(0f, 0.044f, 0.055f), new Vector3(0.375f, 0.016f, 0.165f), matBlk);
+            keyWell.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+
+            // 4 rows of 11 sculpted 3D keycaps (outer & special function keys in IBM Sky-Blue, alphas in light grey)
+            for (int r = 0; r < 4; r++)
+            {
+                float kz = -0.054f + r * 0.028f;
+                for (int c = 0; c < 11; c++)
+                {
+                    float kx = -0.145f + c * 0.029f;
+                    bool isBlue = (c == 0) || (c >= 9) || (r == 0 && (c == 5 || c == 6)) || (r == 3 && c >= 8);
+                    CreateBox($"Key029_{r}_{c}", keyWell.transform, new Vector3(kx, 0.015f, kz), new Vector3(0.022f, 0.015f, 0.020f), isBlue ? matSky : matKeyGrey);
+                }
+            }
+            // Iconic long IBM sky-blue spacebar along the bottom front
+            CreateBox("Key029_Spacebar", keyWell.transform, new Vector3(-0.015f, 0.014f, 0.058f), new Vector3(0.22f, 0.014f, 0.022f), matSky);
+
+            // 6. 80-Column Punch Cards on the Left Side of the Desk (neat JCL deck + fanned cards!)
+            // Neat ~100-card deck stack with classic diagonal black marker stripe along the side
+            CreateBox("DeskCardDeckStack", root.transform, new Vector3(-0.44f, 0.785f, 0.18f), new Vector3(0.090f, 0.082f, 0.195f), p.ManilaCard);
+            CreateQuad("DeskCardDeckTop", root.transform, new Vector3(-0.44f, 0.827f, 0.18f), new Vector3(90f, 90f, 0f), new Vector3(0.195f, 0.090f, 1f), matCardManila);
+            var stripe = CreateBox("DeckMarkerStripe", root.transform, new Vector3(-0.394f, 0.785f, 0.18f), new Vector3(0.003f, 0.095f, 0.014f), matBlk);
+            stripe.transform.localRotation = Quaternion.Euler(28f, 0f, 0f);
+
+            // 4 fanned-out 80-column punch cards on the white tabletop (including 1 pale-blue JCL header card!)
+            CreateDeskPunchCard("FannedCard_Blue",    root.transform, new Vector3(-0.22f, 0.746f, 0.21f),  8f, matCardBlue);
+            CreateDeskPunchCard("FannedCard_Manila1", root.transform, new Vector3(-0.20f, 0.748f, 0.18f), -5f, matCardManila);
+            CreateDeskPunchCard("FannedCard_Manila2", root.transform, new Vector3(-0.24f, 0.750f, 0.15f), 24f, matCardManila);
+            CreateDeskPunchCard("FannedCard_Manila3", root.transform, new Vector3(-0.18f, 0.752f, 0.14f), -19f, matCardManila);
+
+            // 7. Operator Swivel Chair tucked in front of the 029 keypunch
+            BuildOperatorChair(root.transform, new Vector3(0.12f, 0f, 0.64f), p.Charcoal, p.Aluminum);
+
+            if (swBezel == null) return root;
+            return root;
+        }
+
+        private static void CreateDeskPunchCard(string name, Transform parent, Vector3 localPos, float yawDeg, Material faceMat)
+        {
+            var card = CreateQuad(name, parent, localPos, new Vector3(90f, yawDeg, 0f), new Vector3(0.187f, 0.083f, 1f), faceMat);
+            card.transform.localPosition = localPos;
+        }
+
+        /// <summary>
+        /// Builds the fallback operator desk used in place of the 0010 MVS Master Console
+        /// whenever 0010 is not defined in Hercules: matching workstation desk + swivel chair
+        /// topped with a vintage IBM Selectric typewriter (golf-ball element & typed memo)
+        /// and a 1970s terracotta potted snake plant.
+        /// </summary>
+        public static GameObject BuildSelectricFallbackDesk(Transform parent, Vector3 worldPos, Quaternion worldRot, in DeviceMaterialPalette p)
+        {
+            var root = new GameObject("MvsConsole_SelectricFallbackDesk");
+            if (parent != null)
+                root.transform.SetParent(parent, false);
+            root.transform.position = worldPos;
+            root.transform.rotation = worldRot;
+
+            Material matBlk = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
+            Material matTerra = p.Terracotta != null ? p.Terracotta : p.Desk;
+            Material matLeafD = p.PlantLeafDark != null ? p.PlantLeafDark : p.ButtonGreen;
+            Material matLeafL = p.PlantLeafLight != null ? p.PlantLeafLight : p.ButtonGreen;
+
+            // Matching Operator Desk & Swivel Chair
+            CreateBox("DeskTop", root.transform, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
+            CreateBox("LegLeft", root.transform, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+            CreateBox("LegRight", root.transform, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+            CreateBox("ModestyPanel", root.transform, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            BuildOperatorChair(root.transform, new Vector3(0f, 0f, 0.66f), p.Charcoal, p.OffWhite);
+
+            // 1. Vintage 1970s IBM Selectric Typewriter (left-center of desk)
+            var tw = new GameObject("VintageSelectricTypewriter").transform;
+            tw.SetParent(root.transform, false);
+            tw.localPosition = new Vector3(-0.14f, 0.764f, 0.06f);
+            tw.localRotation = Quaternion.Euler(0f, 6f, 0f);
+
+            // Sculpted IBM Classic Blue wedge Selectric chassis
+            CreateBox("SelectricPlinth", tw, new Vector3(0f, 0.012f, 0f), new Vector3(0.45f, 0.024f, 0.34f), matBlk);
+            CreateBox("SelectricRearBody", tw, new Vector3(0f, 0.082f, -0.055f), new Vector3(0.46f, 0.120f, 0.22f), p.IbmBlue);
+            CreateBox("SelectricSideL", tw, new Vector3(-0.215f, 0.060f, 0.05f), new Vector3(0.036f, 0.075f, 0.24f), p.IbmBlue);
+            CreateBox("SelectricSideR", tw, new Vector3( 0.215f, 0.060f, 0.05f), new Vector3(0.036f, 0.075f, 0.24f), p.IbmBlue);
+            CreateBox("SelectricFrontTrim", tw, new Vector3(0f, 0.038f, 0.168f), new Vector3(0.45f, 0.014f, 0.012f), p.Aluminum);
+
+            // Black rubber platen roller + chrome end knobs + silver paper bail rod
+            CreateCylinder("PlatenRoller", tw, new Vector3(0f, 0.145f, -0.075f), new Vector3(0f, 0f, 90f), new Vector3(0.044f, 0.185f, 0.044f), matBlk);
+            CreateCylinder("PlatenKnobL", tw, new Vector3(-0.255f, 0.145f, -0.075f), new Vector3(0f, 0f, 90f), new Vector3(0.036f, 0.018f, 0.036f), p.Aluminum);
+            CreateCylinder("PlatenKnobR", tw, new Vector3( 0.255f, 0.145f, -0.075f), new Vector3(0f, 0f, 90f), new Vector3(0.036f, 0.018f, 0.036f), p.Aluminum);
+            CreateCylinder("PaperBailRod", tw, new Vector3(0f, 0.168f, -0.052f), new Vector3(0f, 0f, 90f), new Vector3(0.008f, 0.18f, 0.008f), p.Aluminum);
+
+            // Typed operations memo sheet sticking up out of the platen
+            var memo = CreateQuad("SelectricMemoSheet", tw, new Vector3(0f, 0.255f, -0.095f), new Vector3(-16f, 180f, 0f), new Vector3(0.21f, 0.24f, 1f), p.SelectricMemo != null ? p.SelectricMemo : p.OffWhite);
+            var memoBack = CreateBox("SelectricMemoBack", memo.transform, new Vector3(0f, 0f, 0.002f), new Vector3(1f, 1f, 0.003f), p.OffWhite);
+
+            // Recessed dark print well + iconic spherical silver Selectric "golf-ball" type element!
+            CreateBox("SelectricPrintWell", tw, new Vector3(0f, 0.125f, -0.015f), new Vector3(0.36f, 0.032f, 0.09f), matBlk);
+            var golfBall = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            golfBall.name = "SelectricGolfBall";
+            golfBall.transform.SetParent(tw, false);
+            golfBall.transform.localPosition = new Vector3(-0.02f, 0.142f, -0.030f);
+            golfBall.transform.localScale = new Vector3(0.036f, 0.036f, 0.036f);
+            golfBall.GetComponent<Renderer>().sharedMaterial = p.Aluminum;
+            SafeDestroy(golfBall.GetComponent<Collider>());
+
+            // Stepped rows of dark sculpted Selectric keycaps + spacebar & chrome return key
+            var twKeys = CreateBox("SelectricKeywell", tw, new Vector3(0f, 0.052f, 0.085f), new Vector3(0.38f, 0.016f, 0.15f), matBlk);
+            twKeys.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            for (int r = 0; r < 4; r++)
+            {
+                float kz = -0.048f + r * 0.026f;
+                for (int c = 0; c < 11; c++)
+                {
+                    float kx = -0.145f + c * 0.028f;
+                    bool isRet = (r == 2 && c == 10);
+                    CreateBox($"TwKey_{r}_{c}", twKeys.transform, new Vector3(kx, 0.014f, kz), new Vector3(isRet ? 0.034f : 0.020f, 0.014f, 0.018f), isRet ? p.Aluminum : p.Charcoal);
+                }
+            }
+            CreateBox("TwSpacebar", twKeys.transform, new Vector3(0f, 0.013f, 0.056f), new Vector3(0.20f, 0.013f, 0.020f), p.Charcoal);
+
+            // 2. 1970s Terracotta Potted Snake Plant (right-rear corner of desk)
+            var plant = new GameObject("PottedOfficePlant").transform;
+            plant.SetParent(root.transform, false);
+            plant.localPosition = new Vector3(0.38f, 0.764f, -0.10f);
+
+            CreateCylinder("PotSaucer", plant, new Vector3(0f, 0.010f, 0f), Vector3.zero, new Vector3(0.21f, 0.010f, 0.21f), matTerra);
+            CreateCylinder("PotBody", plant, new Vector3(0f, 0.095f, 0f), Vector3.zero, new Vector3(0.18f, 0.085f, 0.18f), matTerra);
+            CreateCylinder("PotRim", plant, new Vector3(0f, 0.172f, 0f), Vector3.zero, new Vector3(0.20f, 0.018f, 0.20f), matTerra);
+            CreateCylinder("PotSoil", plant, new Vector3(0f, 0.168f, 0f), Vector3.zero, new Vector3(0.165f, 0.010f, 0.165f), matBlk);
+
+            // 9 architectural upright variegated snake-plant leaves fanning organically
+            float[] leafH = { 0.34f, 0.30f, 0.28f, 0.32f, 0.26f, 0.29f, 0.24f, 0.27f, 0.22f };
+            float[] leafTilt = { 6f, 12f, 15f, 9f, 18f, 14f, 20f, 11f, 17f };
+            for (int i = 0; i < leafH.Length; i++)
+            {
+                float ang = i * (360f / leafH.Length) + 15f;
+                float rad = ang * Mathf.Deg2Rad;
+                float dist = (i % 2 == 0) ? 0.028f : 0.048f;
+                var leaf = CreateBox($"SnakeLeaf_{i}", plant,
+                    new Vector3(Mathf.Cos(rad) * dist, 0.17f + leafH[i] * 0.45f, Mathf.Sin(rad) * dist),
+                    new Vector3(0.034f, leafH[i], 0.008f),
+                    (i % 2 == 0) ? matLeafD : matLeafL);
+                leaf.transform.localRotation = Quaternion.Euler(Mathf.Sin(rad) * leafTilt[i], -ang, -Mathf.Cos(rad) * leafTilt[i]);
+            }
+
+            if (memoBack == null) return root;
             return root;
         }
 

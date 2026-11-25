@@ -74,6 +74,11 @@ namespace ComputerRoom.Editor
             SaveProceduralPng($"{TexturesDir}/proc_badge_3287.png", ProceduralDeviceArt.GetModelBadgeTexture("3287"));
             SaveProceduralPng($"{TexturesDir}/proc_blinkenlichten_sign.png", ProceduralDeviceArt.GetBlinkenlichtenSignTexture());
             SaveProceduralPng($"{TexturesDir}/proc_greenbar_pinup.png", ProceduralDeviceArt.GetGreenbarPinupPosterTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_029_switches.png", ProceduralDeviceArt.Get029SwitchPanelTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_punchcard_manila.png", ProceduralDeviceArt.GetPunchCardTexture(false));
+            SaveProceduralPng($"{TexturesDir}/proc_punchcard_blue.png", ProceduralDeviceArt.GetPunchCardTexture(true));
+            SaveProceduralPng($"{TexturesDir}/proc_badge_029.png", ProceduralDeviceArt.GetModelBadgeTexture("029"));
+            SaveProceduralPng($"{TexturesDir}/proc_selectric_memo.png", ProceduralDeviceArt.GetSelectricMemoTexture());
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             ConfigureNormalMap("Assets/Art/Textures/raised_floor_normal.png");
@@ -126,6 +131,14 @@ namespace ComputerRoom.Editor
             var matBadge3287 = CreateLitMaterial($"{MaterialsDir}/Badge3287.mat", Color.white, $"{TexturesDir}/proc_badge_3287.png", Vector2.one, 0.65f, 0.68f);
             var matBlinkenlichten = CreateLitMaterial($"{MaterialsDir}/BlinkenlichtenSign.mat", Color.white, $"{TexturesDir}/proc_blinkenlichten_sign.png", Vector2.one, 0.04f, 0.24f);
             var matGreenbarPinup = CreateLitMaterial($"{MaterialsDir}/GreenbarPinupPoster.mat", Color.white, $"{TexturesDir}/proc_greenbar_pinup.png", Vector2.one, 0.02f, 0.14f);
+            var matBadge029 = CreateLitMaterial($"{MaterialsDir}/Badge029.mat", Color.white, $"{TexturesDir}/proc_badge_029.png", Vector2.one, 0.65f, 0.68f);
+            var matSwitch029 = CreateLitMaterial($"{MaterialsDir}/Ibm029SwitchPanel.mat", Color.white, $"{TexturesDir}/proc_029_switches.png", Vector2.one, 0.55f, 0.62f);
+            var matCardFaceManila = CreateLitMaterial($"{MaterialsDir}/PunchCardFaceManila.mat", Color.white, $"{TexturesDir}/proc_punchcard_manila.png", Vector2.one, 0.02f, 0.20f);
+            var matCardFaceBlue = CreateLitMaterial($"{MaterialsDir}/PunchCardFaceBlue.mat", Color.white, $"{TexturesDir}/proc_punchcard_blue.png", Vector2.one, 0.02f, 0.20f);
+            var matSelectricMemo = CreateLitMaterial($"{MaterialsDir}/SelectricMemo.mat", Color.white, $"{TexturesDir}/proc_selectric_memo.png", Vector2.one, 0.02f, 0.16f);
+            var matTerracotta = CreateLitMaterial($"{MaterialsDir}/TerracottaPot.mat", new Color(0.68f, 0.34f, 0.22f), null, Vector2.one, 0.04f, 0.28f);
+            var matPlantDark = CreateLitMaterial($"{MaterialsDir}/PlantLeafDark.mat", new Color(0.14f, 0.36f, 0.18f), null, Vector2.one, 0.02f, 0.34f);
+            var matPlantLight = CreateLitMaterial($"{MaterialsDir}/PlantLeafLight.mat", new Color(0.28f, 0.52f, 0.26f), null, Vector2.one, 0.02f, 0.36f);
 
             var palette = new DeviceMaterialPalette
             {
@@ -158,8 +171,16 @@ namespace ComputerRoom.Editor
                 Badge3505 = matBadge3505,
                 Badge3525 = matBadge3525,
                 Badge3287 = matBadge3287,
+                Badge029 = matBadge029,
                 BlinkenlichtenSign = matBlinkenlichten,
-                GreenbarPinupPoster = matGreenbarPinup
+                GreenbarPinupPoster = matGreenbarPinup,
+                Switch029 = matSwitch029,
+                PunchCardFaceManila = matCardFaceManila,
+                PunchCardFaceBlue = matCardFaceBlue,
+                SelectricMemo = matSelectricMemo,
+                Terracotta = matTerracotta,
+                PlantLeafDark = matPlantDark,
+                PlantLeafLight = matPlantLight
             };
 
             // 3. Build Modular Device Prefabs
@@ -190,6 +211,9 @@ namespace ComputerRoom.Editor
 
             // Tape classic 1403 greenbar ASCII overstrike pin-up printout to the West wall behind the 3279 user terminals
             DeviceModelBuilder.BuildGreenbarPinupPoster(roomScaler.transform, new Vector3(-8.985f, 1.72f, 1.15f), 90f, palette);
+
+            // Place detailed non-functional IBM 029 Keypunch prop against the South wall near the 3505/3525 card units
+            DeviceModelBuilder.BuildIbm029KeypunchProp(roomScaler.transform, new Vector3(2.55f, 0f, -7.25f), 0f, palette);
 
             // Managers root
             var managersGo = new GameObject("ComputerRoomManagers");
@@ -229,6 +253,15 @@ namespace ComputerRoom.Editor
             mvsConUnit.LuName = "CONSOLE";
             mvsConUnit.IsMvsConsole = true;
             deviceMgr.MvsConsoleTerminal = mvsConUnit;
+
+            // Pre-build the fallback desk (vintage IBM Selectric + potted plant) shown when 0010 is not defined in Hercules
+            var fallbackDesk = DeviceModelBuilder.BuildSelectricFallbackDesk(
+                null,
+                mvsConGo.transform.position,
+                mvsConGo.transform.rotation,
+                palette);
+            fallbackDesk.SetActive(false);
+            deviceMgr.MvsConsoleFallbackDesk = fallbackDesk;
 
             // Place 8x IBM 3420 Tape Drives along East wall (0100-0103 & 0310-0313)
             var tapeParent = new GameObject("IBM_3420_TapeBank");

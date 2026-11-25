@@ -19,6 +19,7 @@ namespace ComputerRoom.Devices
         public MainframeUnit Mainframe;
         public OperatorConsoleUnit OperatorConsole;
         public Terminal3279Unit MvsConsoleTerminal;
+        public GameObject MvsConsoleFallbackDesk;
         public CardReaderPunchUnit CardUnit;
         public CardReaderPunchUnit CardPunchUnit;
         public Printer1403Unit Printer1403;
@@ -87,6 +88,7 @@ namespace ComputerRoom.Devices
                 Printer3287 == null ||
                 GameObject.Find("BlinkenlichtenEasel") == null ||
                 GameObject.Find("GreenbarPinupPoster") == null ||
+                GameObject.Find("IBM_029_Keypunch_Prop") == null ||
                 (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
 
             if (!needsUpgrade && Terminals != null)
@@ -233,6 +235,15 @@ namespace ComputerRoom.Devices
                     RoomScaler != null ? RoomScaler.transform : null,
                     new Vector3(-8.985f, 1.72f, 1.15f),
                     90f,
+                    palette);
+            }
+
+            if (GameObject.Find("IBM_029_Keypunch_Prop") == null)
+            {
+                DeviceModelBuilder.BuildIbm029KeypunchProp(
+                    RoomScaler != null ? RoomScaler.transform : null,
+                    new Vector3(2.55f, 0f, -7.25f),
+                    0f,
                     palette);
             }
         }
@@ -518,7 +529,44 @@ namespace ComputerRoom.Devices
                     }
                 }
                 if (mvsCon != null)
+                {
+                    MvsConsoleTerminal.gameObject.SetActive(true);
                     MvsConsoleTerminal.BindHerculesDevice(mvsCon);
+                    if (MvsConsoleFallbackDesk != null)
+                        MvsConsoleFallbackDesk.SetActive(false);
+                }
+                else
+                {
+                    // 0010 Master Console is not defined in Hercules: leave the operator desk
+                    // in place with a vintage IBM Selectric typewriter and potted plant.
+                    MvsConsoleTerminal.DisconnectBuiltInJ3270();
+                    MvsConsoleTerminal.gameObject.SetActive(false);
+
+                    if (MvsConsoleFallbackDesk == null)
+                    {
+                        var existingFallback = GameObject.Find("MvsConsole_SelectricFallbackDesk");
+                        if (existingFallback != null)
+                        {
+                            MvsConsoleFallbackDesk = existingFallback;
+                        }
+                        else
+                        {
+                            Material deskMat = null;
+                            if (MvsConsoleTerminal.VisualRoot != null)
+                            {
+                                var d = MvsConsoleTerminal.VisualRoot.Find("DeskTop");
+                                if (d != null) deskMat = d.GetComponent<Renderer>()?.sharedMaterial;
+                            }
+                            var pal = DeviceMaterialPalette.CreateRuntimeFallback(null, null, deskMat);
+                            MvsConsoleFallbackDesk = DeviceModelBuilder.BuildSelectricFallbackDesk(
+                                MvsConsoleTerminal.transform.parent,
+                                MvsConsoleTerminal.transform.position,
+                                MvsConsoleTerminal.transform.rotation,
+                                pal);
+                        }
+                    }
+                    MvsConsoleFallbackDesk.SetActive(true);
+                }
             }
 
             bool showUnboundShowcase = snapshot.IsSimulated && Config.KeepShowcaseLayoutWhenSynced;
