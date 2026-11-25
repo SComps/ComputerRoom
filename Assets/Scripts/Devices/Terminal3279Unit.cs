@@ -91,6 +91,21 @@ namespace ComputerRoom.Devices
                 TerminalGroup = "CONSOLE";
             }
             EnsureScreenRenderer();
+            EnsurePhosphorGlowLight();
+        }
+
+        private void EnsurePhosphorGlowLight()
+        {
+            if (transform.Find("CrtPhosphorGlow") != null) return;
+            var glowGo = new GameObject("CrtPhosphorGlow");
+            glowGo.transform.SetParent(transform, false);
+            glowGo.transform.localPosition = new Vector3(0f, 1.08f, 0.36f);
+            var l = glowGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(0.45f, 0.95f, 0.68f);
+            l.intensity = 0.42f;
+            l.range = 1.45f;
+            l.shadows = LightShadows.None;
         }
 
         public override void BindHerculesDevice(HerculesDeviceInfo info)

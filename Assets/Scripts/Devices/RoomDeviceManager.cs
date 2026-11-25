@@ -80,6 +80,9 @@ namespace ComputerRoom.Devices
         /// </summary>
         private void UpgradeLegacySceneVisualsIfNeeded()
         {
+            if (RoomScaler != null)
+                RoomScaler.EnsureMinimumSize(22f, 19f);
+
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
                 (Printer1403 != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot)) ||
@@ -89,6 +92,7 @@ namespace ComputerRoom.Devices
                 GameObject.Find("BlinkenlichtenEasel") == null ||
                 GameObject.Find("GreenbarPinupPoster") == null ||
                 GameObject.Find("IBM_029_Keypunch_Prop") == null ||
+                GameObject.Find(RoomPropsBuilder.PropsRootName) == null ||
                 (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
 
             if (!needsUpgrade && Terminals != null)
@@ -229,23 +233,62 @@ namespace ComputerRoom.Devices
                     palette);
             }
 
-            if (GameObject.Find("GreenbarPinupPoster") == null)
+            float curW = RoomScaler != null ? RoomScaler.CurrentWidth : 22f;
+            float curD = RoomScaler != null ? RoomScaler.CurrentDepth : 19f;
+
+            var existingPoster = GameObject.Find("GreenbarPinupPoster");
+            if (existingPoster == null)
             {
                 DeviceModelBuilder.BuildGreenbarPinupPoster(
                     RoomScaler != null ? RoomScaler.transform : null,
-                    new Vector3(-8.985f, 1.72f, 1.15f),
+                    new Vector3(-curW * 0.5f + 0.015f, 1.72f, 1.15f),
                     90f,
                     palette);
             }
+            else
+            {
+                existingPoster.transform.position = new Vector3(-curW * 0.5f + 0.015f, 1.72f, 1.15f);
+            }
 
-            if (GameObject.Find("IBM_029_Keypunch_Prop") == null)
+            var existing029 = GameObject.Find("IBM_029_Keypunch_Prop");
+            if (existing029 == null)
             {
                 DeviceModelBuilder.BuildIbm029KeypunchProp(
                     RoomScaler != null ? RoomScaler.transform : null,
-                    new Vector3(2.55f, 0f, -7.25f),
+                    new Vector3(2.65f, 0f, -curD * 0.5f + 0.95f),
                     0f,
                     palette);
             }
+            else
+            {
+                existing029.transform.position = new Vector3(2.65f, 0f, -curD * 0.5f + 0.95f);
+            }
+
+            // Reposition CRAC & Tape Rack cleanly against the enlarged East wall and add CRAC chilled-air hum
+            var cracGo = GameObject.Find("CRAC_AirConditioner");
+            if (cracGo != null)
+            {
+                cracGo.transform.position = new Vector3(curW * 0.5f - 1.6f, 0f, 6.2f);
+                if (cracGo.GetComponent<AudioSource>() == null)
+                {
+                    var cracAudio = MainframeAudioSynth.CreateSpatialLoop(cracGo, MainframeAudioSynth.CracBlower, 0.10f, 14f);
+                    cracAudio.volume = 0.08f;
+                    cracAudio.Play();
+                }
+            }
+            var rackGo = GameObject.Find("MagneticTapeStorageRack");
+            if (rackGo != null)
+                rackGo.transform.position = new Vector3(curW * 0.5f - 1.1f, 0f, -5.6f);
+
+            // Build all 1970s working computer-room props (live wall clock, Halon, No Smoking, schedule board,
+            // temp/humidity recorder, tile puller, binder rack, printout cart & cartons, tape truck, tab file cabinet,
+            // under-floor cable glimpse, and interactive 0009 Green Card runbook + logbook + coffee mug)
+            RoomPropsBuilder.BuildAllWorkingRoomProps(
+                RoomScaler != null ? RoomScaler.transform : null,
+                OperatorConsole != null ? OperatorConsole.transform : null,
+                curW,
+                curD,
+                palette);
         }
 
         private async void Start()

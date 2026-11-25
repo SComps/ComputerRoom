@@ -10,8 +10,8 @@ namespace ComputerRoom.Devices
     public class RoomArchitectureScaler : MonoBehaviour
     {
         [Header("Current Dimensions (meters)")]
-        public float CurrentWidth = 18f;
-        public float CurrentDepth = 16f;
+        public float CurrentWidth = 22f;
+        public float CurrentDepth = 19f;
         public float RoomHeight = 3.4f;
 
         [Header("Architecture Transforms")]
@@ -95,7 +95,7 @@ namespace ComputerRoom.Devices
             if (SouthWallRoot != null)
             {
                 SouthWallRoot.position = new Vector3(0f, 0f, -halfD);
-                SouthWallRoot.localScale = new Vector3(width / 18f, 1f, 1f);
+                SouthWallRoot.localScale = new Vector3(width / 22f, 1f, 1f);
             }
 
             if (RoomProbe != null)

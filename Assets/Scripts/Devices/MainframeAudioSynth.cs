@@ -17,12 +17,14 @@ namespace ComputerRoom.Devices
         private static AudioClip _printer1403;
         private static AudioClip _tapeWhisper;
         private static AudioClip _cardFeed;
+        private static AudioClip _cracBlower;
 
         public static AudioClip MainframeHum => _mainframeHum ??= BuildMainframeHum();
         public static AudioClip DasdRattle => _dasdRattle ??= BuildDasdRattle();
         public static AudioClip Printer1403 => _printer1403 ??= BuildPrinter1403();
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
         public static AudioClip CardFeed => _cardFeed ??= BuildCardFeed();
+        public static AudioClip CracBlower => _cracBlower ??= BuildCracBlower();
 
         public static AudioSource CreateSpatialLoop(GameObject host, AudioClip clip, float maxVolume, float maxDistance = 9f)
         {
@@ -177,6 +179,35 @@ namespace ComputerRoom.Devices
             System.Array.Copy(raw, finalData, loopLen);
 
             var clip = AudioClip.Create("TapeWhisper", loopLen, 1, SampleRate, false);
+            clip.SetData(finalData, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildCracBlower()
+        {
+            // Soft chilled-air CRAC plenum blower rush (low-passed pink-ish airflow + subtle 60Hz fan motor)
+            int loopLen = SampleRate * 4;
+            int totalLen = loopLen + CrossfadeSamples;
+            var raw = new float[totalLen];
+            var rng = new System.Random(1974);
+            float lp1 = 0f, lp2 = 0f;
+
+            for (int i = 0; i < totalLen; i++)
+            {
+                float t = (float)i / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp1 = lp1 * 0.94f + white * 0.06f;
+                lp2 = lp2 * 0.97f + lp1 * 0.03f;
+                float fan = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.08f
+                          + Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.04f;
+                raw[i] = (lp2 * 2.2f + lp1 * 0.35f + fan) * 0.45f;
+            }
+
+            ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
+            var finalData = new float[loopLen];
+            System.Array.Copy(raw, finalData, loopLen);
+
+            var clip = AudioClip.Create("CracBlower", loopLen, 1, SampleRate, false);
             clip.SetData(finalData, 0);
             return clip;
         }

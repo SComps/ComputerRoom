@@ -18,10 +18,45 @@ namespace ComputerRoom.Devices
         private int _lastIoCount = -1;
         private float _activityTimer;
         private AudioSource _whisperSource;
+        private Renderer _vacuumColumnGlow;
 
         private void Awake()
         {
             _whisperSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.TapeWhisper, 0.09f, 6f);
+            EnsureVacuumColumnGlow();
+        }
+
+        private void EnsureVacuumColumnGlow()
+        {
+            if (_vacuumColumnGlow != null || VisualRoot == null) return;
+            var existing = VisualRoot.Find("VacuumColumnGlowStrip");
+            if (existing != null)
+            {
+                _vacuumColumnGlow = existing.GetComponent<Renderer>();
+                return;
+            }
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = "VacuumColumnGlowStrip";
+            go.transform.SetParent(VisualRoot, false);
+            go.transform.localPosition = new Vector3(0f, 0.72f, 0.396f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            go.transform.localScale = new Vector3(0.56f, 0.52f, 1f);
+            Destroy(go.GetComponent<Collider>());
+
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(shader);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.renderQueue = 3000;
+            mat.SetColor("_BaseColor", new Color(0.20f, 0.55f, 0.85f, 0.0f));
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", Color.black);
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _vacuumColumnGlow = r;
         }
 
         protected override Vector3 DymoLabelLocalPosition => new Vector3(0.18f, 1.79f, 0.402f);
@@ -123,6 +158,15 @@ namespace ComputerRoom.Devices
             var mat = ReadyLedRenderer.material;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
             if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
+
+            if (_vacuumColumnGlow != null)
+            {
+                var vmat = _vacuumColumnGlow.material;
+                float alpha = _activityTimer > 0f ? 0.22f : (HasTapeMounted ? 0.10f : 0.0f);
+                Color glow = _activityTimer > 0f ? new Color(0.25f, 0.85f, 1.0f) : new Color(0.18f, 0.55f, 0.85f);
+                if (vmat.HasProperty("_BaseColor")) vmat.SetColor("_BaseColor", new Color(glow.r, glow.g, glow.b, alpha));
+                if (vmat.HasProperty("_EmissionColor")) vmat.SetColor("_EmissionColor", glow * (alpha * 2.4f));
+            }
         }
     }
 }

@@ -210,10 +210,10 @@ namespace ComputerRoom.Editor
             DeviceModelBuilder.BuildBlinkenlichtenEasel(roomScaler.transform, new Vector3(-1.05f, 0f, -3.25f), 152f, palette);
 
             // Tape classic 1403 greenbar ASCII overstrike pin-up printout to the West wall behind the 3279 user terminals
-            DeviceModelBuilder.BuildGreenbarPinupPoster(roomScaler.transform, new Vector3(-8.985f, 1.72f, 1.15f), 90f, palette);
+            DeviceModelBuilder.BuildGreenbarPinupPoster(roomScaler.transform, new Vector3(-10.985f, 1.72f, 1.15f), 90f, palette);
 
             // Place detailed non-functional IBM 029 Keypunch prop against the South wall near the 3505/3525 card units
-            DeviceModelBuilder.BuildIbm029KeypunchProp(roomScaler.transform, new Vector3(2.55f, 0f, -7.25f), 0f, palette);
+            DeviceModelBuilder.BuildIbm029KeypunchProp(roomScaler.transform, new Vector3(2.65f, 0f, -8.55f), 0f, palette);
 
             // Managers root
             var managersGo = new GameObject("ComputerRoomManagers");
@@ -238,6 +238,9 @@ namespace ComputerRoom.Editor
             conUnit.UnitDisplayName = "Hercules Operator Console";
             conUnit.CuuAddress = "0009";
             deviceMgr.OperatorConsole = conUnit;
+
+            // Populate all 1970s working computer-room props (live clock, Halon, binder rack, carts, Green Card runbook, etc.)
+            RoomPropsBuilder.BuildAllWorkingRoomProps(roomScaler.transform, conGo.transform, roomScaler.CurrentWidth, roomScaler.CurrentDepth, palette);
 
             // Place Dedicated MVS Master Console 3279 (in front-right of Mainframe — Device 0010, LU=CONSOLE)
             var mvsConGo = (GameObject)PrefabUtility.InstantiatePrefab(termPrefab, scene);
@@ -415,8 +418,8 @@ namespace ComputerRoom.Editor
         {
             var root = new GameObject("RaisedFloorComputerCenter");
             var scaler = root.AddComponent<RoomArchitectureScaler>();
-            float width = 18f;
-            float depth = 16f;
+            float width = 22f;
+            float depth = 19f;
             float height = 3.4f;
             scaler.CurrentWidth = width;
             scaler.CurrentDepth = depth;
@@ -979,7 +982,7 @@ namespace ComputerRoom.Editor
             // 1. CRAC (Computer Room Air Conditioning) Unit in North-East corner
             var crac = new GameObject("CRAC_AirConditioner").transform;
             crac.SetParent(props, false);
-            crac.position = new Vector3(7.4f, 0f, 6.2f);
+            crac.position = new Vector3(9.4f, 0f, 6.2f);
             crac.rotation = Quaternion.Euler(0f, -90f, 0f);
             CreateBox("CracPlinth", crac, new Vector3(0f, 0.08f, 0f), new Vector3(1.8f, 0.16f, 0.95f), matCharcoal);
             CreateBox("CracBody", crac, new Vector3(0f, 1.15f, 0f), new Vector3(1.85f, 2.0f, 0.96f), matOffWhite);
@@ -990,7 +993,7 @@ namespace ComputerRoom.Editor
             // 2. Magnetic Tape Reel Storage Rack (South-East wall beside the 3420 tape bank)
             var rack = new GameObject("MagneticTapeStorageRack").transform;
             rack.SetParent(props, false);
-            rack.position = new Vector3(7.9f, 0f, -5.6f);
+            rack.position = new Vector3(9.9f, 0f, -5.6f);
             rack.rotation = Quaternion.Euler(0f, -90f, 0f);
             CreateBox("RackPostL", rack, new Vector3(-0.95f, 0.95f, 0f), new Vector3(0.06f, 1.9f, 0.38f), matCharcoal);
             CreateBox("RackPostR", rack, new Vector3( 0.95f, 0.95f, 0f), new Vector3(0.06f, 1.9f, 0.38f), matCharcoal);

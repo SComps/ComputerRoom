@@ -437,6 +437,8 @@ namespace ComputerRoom.UI
                 DrawDasdBody(dasd);
             else if (unit is ExitDoorUnit)
                 DrawExitDoorBody();
+            else if (unit is OperatorRunbookUnit)
+                DrawOperatorRunbookBody();
             else if (unit is Terminal3279Unit term)
                 DrawTerminal3279Body(term);
 
@@ -900,6 +902,47 @@ namespace ComputerRoom.UI
             if (GUILayout.Button("Stay in Computer Room", GUILayout.Width(200), GUILayout.Height(40)))
                 CloseAllPanels();
             GUILayout.EndHorizontal();
+        }
+
+        private Vector2 _runbookScroll;
+
+        private void DrawOperatorRunbookBody()
+        {
+            GUILayout.Label("IBM System/370 Operator Quick-Reference (GX20-1850 / MVS 3.8j TK5)", _headerStyle);
+            GUILayout.Space(4);
+            _runbookScroll = GUILayout.BeginScrollView(_runbookScroll, GUILayout.ExpandHeight(true));
+
+            const string refText =
+@"=== HERCULES CONSOLE (0009 SYSCONS) ===
+  devlist                  List all attached I/O devices & CUU addresses
+  archmode                 Show active architecture (S/370, ESA/390, z/Arch)
+  ipl 0390                 IPL MVS 3.8j TK5 from residence volume 0390
+  devinit 0100 tape.aws    Mount tape image on 3420 drive 0100
+  devinit 0100 *           Unload / dismount tape from 3420 drive 0100
+  script scripts/shutdown  Graceful MVS 3.8j TK5 shutdown
+
+=== MVS / JES2 OPERATOR COMMANDS (prefix with '/' on 0009, direct on 0010) ===
+  /d a,l                   Display active jobs, TSO users & started tasks
+  /d r,l                   Display outstanding WTOR operator replies
+  /d t                     Display system date & time
+  /d u,dasd,online         Display online DASD volumes
+  /d u,tape                Display 3420 magnetic tape drive status
+  /v 010,console,auth=all  Activate 0010 as MVS Master Console
+  /$da                     JES2: Display active jobs
+  /$du                     JES2: Display unit record devices (printers/readers)
+  /$s prt1                 JES2: Start line printer PRT1 (1403)
+  /$p prt1                 JES2: Drain / stop line printer PRT1
+
+=== 3279 USER TERMINAL & IND$FILE QUICK TIPS ===
+  Enter / Right Ctrl       Send 3270 ENTER AID
+  Tab / Shift+Tab          Next / previous unprotected input field
+  F1..F12 / Shift+F1..F12  PF1..PF12 / PF13..PF24
+  Esc                      Close terminal window (session stays live)
+  IND$FILE Drawer          Click 'IND$FILE' in any user 3279 header to GET/PUT
+                           datasets in ASCII+CRLF or Binary (CUT & DFT modes).";
+
+            GUILayout.TextArea(refText, _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.EndScrollView();
         }
 
         private void DrawTerminal3279Body(Terminal3279Unit term)

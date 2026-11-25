@@ -850,6 +850,209 @@ namespace ComputerRoom.Devices
             return Store(key, CreateTex(key, w, h, px));
         }
 
+        public static Texture2D GetHalonWarningSignTexture()
+        {
+            const string key = "proc_halon_sign";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 512, h = 320;
+            var px = new Color32[w * h];
+            Color32 white = new Color32(244, 242, 236, 255);
+            Color32 red = new Color32(196, 34, 28, 255);
+            Color32 dark = new Color32(24, 26, 30, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, white);
+            DrawBevelBorder(px, w, h, 8, 8, w - 16, h - 16, 6, red, red);
+            FillRect(px, w, h, 20, 214, w - 40, 82, red);
+            DrawCenteredText(px, w, h, "CAUTION", 232, 34f, 46f, white);
+            DrawCenteredText(px, w, h, "HALON 1301 SYSTEM", 162, 18f, 26f, red);
+            DrawCenteredText(px, w, h, "EVACUATE ROOM IMMEDIATELY", 104, 13f, 20f, dark);
+            DrawCenteredText(px, w, h, "WHEN ALARM SOUNDS", 62, 13f, 20f, dark);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        public static Texture2D GetNoSmokingSignTexture()
+        {
+            const string key = "proc_nosmoking_sign";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 512, h = 320;
+            var px = new Color32[w * h];
+            Color32 white = new Color32(244, 242, 236, 255);
+            Color32 blue = new Color32(24, 88, 152, 255);
+            Color32 red = new Color32(196, 38, 32, 255);
+            Color32 dark = new Color32(26, 28, 32, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, white);
+            DrawBevelBorder(px, w, h, 8, 8, w - 16, h - 16, 6, blue, blue);
+            FillRect(px, w, h, 20, 224, w - 40, 72, blue);
+            DrawCenteredText(px, w, h, "NOTICE", 240, 28f, 38f, white);
+            DrawCenteredText(px, w, h, "NO SMOKING", 160, 22f, 30f, red);
+            DrawCenteredText(px, w, h, "NO FOOD OR DRINK", 108, 18f, 24f, dark);
+            DrawCenteredText(px, w, h, "IN COMPUTER CENTER", 60, 15f, 20f, dark);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        public static Texture2D GetShiftScheduleBoardTexture()
+        {
+            const string key = "proc_shift_board";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 768, h = 512;
+            var px = new Color32[w * h];
+            Color32 board = new Color32(236, 238, 234, 255);
+            Color32 grid = new Color32(178, 186, 192, 255);
+            Color32 headerBg = new Color32(26, 82, 138, 255);
+            Color32 white = new Color32(246, 248, 250, 255);
+            Color32 markerBlk = new Color32(34, 38, 46, 255);
+            Color32 markerRed = new Color32(182, 42, 36, 255);
+            Color32 markerBlu = new Color32(34, 96, 168, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, board);
+            FillRect(px, w, h, 0, 434, w, 78, headerBg);
+            DrawCenteredText(px, w, h, "S-370 SHIFT 2 BATCH SCHEDULE", 458, 16f, 26f, white);
+
+            for (int r = 0; r < 6; r++)
+                FillRect(px, w, h, 24, 54 + r * 62, w - 48, 2, grid);
+            FillRect(px, w, h, 170, 54, 2, 368, grid);
+            FillRect(px, w, h, 460, 54, 2, 368, grid);
+
+            DrawText(px, w, h, "TIME", 54, 384, 11f, 16f, markerBlu);
+            DrawText(px, w, h, "JOB / STEP", 210, 384, 11f, 16f, markerBlu);
+            DrawText(px, w, h, "TAPE / CLASS", 495, 384, 11f, 16f, markerBlu);
+
+            string[,] rows =
+            {
+                { "0100", "SYSBKUP",  "TAPE 0100" },
+                { "0230", "PAYROLL",  "CLASS A"   },
+                { "0400", "SMFDUMP",  "TAPE 0101" },
+                { "0530", "SORTWK1",  "DASD 0220" },
+                { "0700", "RPT1403",  "PRT 000E"  }
+            };
+            for (int r = 0; r < 5; r++)
+            {
+                int ry = 322 - r * 62;
+                Color32 ink = (r == 1) ? markerRed : markerBlk;
+                DrawText(px, w, h, rows[r, 0], 54, ry, 12f, 18f, ink);
+                DrawText(px, w, h, rows[r, 1], 210, ry, 12f, 18f, ink);
+                DrawText(px, w, h, rows[r, 2], 495, ry, 12f, 18f, markerBlu);
+            }
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        public static Texture2D GetHumidityChartTexture()
+        {
+            const string key = "proc_humidity_chart";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 256, h = 256;
+            var px = new Color32[w * h];
+            Color32 paper = new Color32(244, 240, 224, 255);
+            Color32 grid = new Color32(182, 188, 178, 255);
+            Color32 redPen = new Color32(198, 44, 38, 255);
+            Color32 bluePen = new Color32(36, 98, 182, 255);
+            Color32 dark = new Color32(34, 36, 40, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, new Color32(42, 46, 52, 255));
+            FillCircle(px, w, h, 128, 128, 114f, paper);
+
+            // Concentric chart rings & radial hour lines
+            for (int a = 0; a < 360; a += 3)
+            {
+                float rad = a * Mathf.Deg2Rad;
+                foreach (float radRing in new[] { 34f, 58f, 82f, 104f })
+                    FillCircle(px, w, h, 128 + Mathf.Cos(rad) * radRing, 128 + Mathf.Sin(rad) * radRing, 1.0f, grid);
+                // Simulated red temp trace (~68F steady) & blue humidity trace (~45% RH)
+                float rTemp = 78f + Mathf.Sin(rad * 3f) * 3.5f;
+                float rHum = 54f + Mathf.Cos(rad * 4f) * 4.5f;
+                FillCircle(px, w, h, 128 + Mathf.Cos(rad) * rTemp, 128 + Mathf.Sin(rad) * rTemp, 1.8f, redPen);
+                FillCircle(px, w, h, 128 + Mathf.Cos(rad) * rHum, 128 + Mathf.Sin(rad) * rHum, 1.8f, bluePen);
+            }
+            FillCircle(px, w, h, 128, 128, 12f, dark);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        public static Texture2D GetClockFaceTexture()
+        {
+            const string key = "proc_clock_face";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 256, h = 256;
+            var px = new Color32[w * h];
+            Color32 face = new Color32(246, 244, 236, 255);
+            Color32 ink = new Color32(22, 24, 28, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, new Color32(42, 44, 48, 255));
+            FillCircle(px, w, h, 128, 128, 118f, face);
+
+            for (int m = 0; m < 60; m++)
+            {
+                float ang = (90f - m * 6f) * Mathf.Deg2Rad;
+                bool isHour = (m % 5 == 0);
+                float r0 = isHour ? 92f : 104f;
+                float r1 = 112f;
+                DrawSegment(px, w, h,
+                    128 + Mathf.Cos(ang) * r0, 128 + Mathf.Sin(ang) * r0,
+                    128 + Mathf.Cos(ang) * r1, 128 + Mathf.Sin(ang) * r1,
+                    isHour ? 3.2f : 1.2f, ink);
+            }
+
+            DrawText(px, w, h, "12", 112, 198, 10f, 16f, ink);
+            DrawText(px, w, h, "3",  198, 120, 10f, 16f, ink);
+            DrawText(px, w, h, "6",  122, 42,  10f, 16f, ink);
+            DrawText(px, w, h, "9",  44,  120, 10f, 16f, ink);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        public static Texture2D GetGreenbarCartonTexture()
+        {
+            const string key = "proc_greenbar_carton";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 256, h = 192;
+            var px = new Color32[w * h];
+            Color32 kraft = new Color32(186, 152, 108, 255);
+            Color32 dark = new Color32(44, 34, 24, 255);
+            Color32 green = new Color32(36, 102, 58, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, kraft);
+            DrawBevelBorder(px, w, h, 10, 10, w - 20, h - 20, 3, dark, dark);
+            FillRect(px, w, h, 18, 134, w - 36, 32, green);
+            DrawCenteredText(px, w, h, "GREENBAR FORMS", 142, 9f, 14f, new Color32(240, 244, 236, 255));
+            DrawCenteredText(px, w, h, "14-7-8 X 11", 86, 11f, 16f, dark);
+            DrawCenteredText(px, w, h, "2700 SHEETS", 44, 10f, 14f, dark);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        public static Texture2D GetGreenCardCoverTexture()
+        {
+            const string key = "proc_green_card";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            const int w = 256, h = 384;
+            var px = new Color32[w * h];
+            Color32 cardGreen = new Color32(162, 212, 164, 255);
+            Color32 dark = new Color32(20, 36, 24, 255);
+
+            FillRect(px, w, h, 0, 0, w, h, cardGreen);
+            DrawBevelBorder(px, w, h, 10, 10, w - 20, h - 20, 4, dark, dark);
+            DrawCenteredText(px, w, h, "S-370", 312, 18f, 28f, dark);
+            DrawCenteredText(px, w, h, "REFERENCE", 252, 13f, 20f, dark);
+            DrawCenteredText(px, w, h, "SUMMARY", 214, 13f, 20f, dark);
+            FillRect(px, w, h, 30, 188, w - 60, 4, dark);
+            DrawCenteredText(px, w, h, "GX20-1850", 136, 12f, 18f, dark);
+            DrawCenteredText(px, w, h, "OPERATOR", 72, 11f, 16f, dark);
+            DrawCenteredText(px, w, h, "GREEN CARD", 40, 11f, 16f, dark);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
         private static float EvaluateRetroPinupDensity(float u, float v)
         {
             // Subtle vintage oval studio vignette border
