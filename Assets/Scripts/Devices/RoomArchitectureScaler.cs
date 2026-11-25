@@ -100,6 +100,54 @@ namespace ComputerRoom.Devices
 
             if (RoomProbe != null)
                 RoomProbe.size = new Vector3(width, RoomHeight, depth);
+
+            RepositionWallFixtures(width, depth, halfW, halfD);
+        }
+
+        private void RepositionWallFixtures(float width, float depth, float halfW, float halfD)
+        {
+            // Keep baseboards flush with scaled walls so none remain stranded on the floor
+            var bbN = transform.Find("Baseboard_North");
+            if (bbN != null)
+            {
+                bbN.position = new Vector3(0f, 0.07f, halfD - 0.01f);
+                bbN.localScale = new Vector3(width, 0.14f, 0.03f);
+            }
+            var bbE = transform.Find("Baseboard_East");
+            if (bbE != null)
+            {
+                bbE.position = new Vector3(halfW - 0.01f, 0.07f, 0f);
+                bbE.localScale = new Vector3(0.03f, 0.14f, depth);
+            }
+            var bbW = transform.Find("Baseboard_West");
+            if (bbW != null)
+            {
+                bbW.position = new Vector3(-halfW + 0.01f, 0.07f, 0f);
+                bbW.localScale = new Vector3(0.03f, 0.14f, depth);
+            }
+
+            // Keep perimeter wall-mounted props flush against walls whenever room expands dynamically
+            MoveIfFound("AnalogWallClock", new Vector3(0f, 2.60f, halfD - 0.04f));
+            MoveIfFound("Halon1301_WarningStation", new Vector3(1.38f, 1.72f, -halfD + 0.05f));
+            MoveIfFound("NoSmokingSign", new Vector3(-2.10f, 1.62f, -halfD + 0.05f));
+            MoveIfFound("IBM_029_Keypunch_Prop", new Vector3(2.65f, 0f, -halfD + 0.95f));
+            MoveIfFound("TabCardFileCabinet", new Vector3(4.05f, 0f, -halfD + 0.72f));
+            MoveIfFound("PrintoutBurstingCartAndPaper", new Vector3(-4.35f, 0f, -halfD + 1.55f));
+            MoveIfFound("GreenbarPinupPoster", new Vector3(-halfW + 0.015f, 1.72f, 1.15f));
+            MoveIfFound("ShiftScheduleBoard", new Vector3(-halfW + 0.04f, 1.68f, 4.45f));
+            MoveIfFound("IBM_ReferenceManualRack", new Vector3(-halfW + 0.42f, 0f, -2.55f));
+            MoveIfFound("MainframeShopDartboard", new Vector3(-halfW + 0.03f, 1.66f, -4.35f));
+            MoveIfFound("TempHumidityRecorder", new Vector3(halfW - 0.05f, 1.58f, 4.35f));
+            MoveIfFound("RaisedFloorTilePuller", new Vector3(halfW - 0.07f, 1.12f, 3.25f));
+            MoveIfFound("CRAC_AirConditioner", new Vector3(halfW - 1.6f, 0f, 6.2f));
+            MoveIfFound("MagneticTapeStorageRack", new Vector3(halfW - 1.1f, 0f, -5.6f));
+        }
+
+        private static void MoveIfFound(string objName, Vector3 worldPos)
+        {
+            var go = GameObject.Find(objName);
+            if (go != null)
+                go.transform.position = worldPos;
         }
     }
 }

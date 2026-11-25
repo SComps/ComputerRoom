@@ -817,8 +817,9 @@ namespace ComputerRoom.Devices
             if (RoomScaler != null && neededCabinets > 0)
             {
                 int rows = Mathf.CeilToInt(neededCabinets / 6f);
-                float reqDepth = Mathf.Max(16f, 14f + rows * 2.4f);
-                float reqWidth = Mathf.Max(18f, 18f);
+                float maxDasdZ = 6.4f + (rows - 1) * 2.1f;
+                float reqDepth = Mathf.Max(19f, (maxDasdZ + 1.65f) * 2f);
+                float reqWidth = Mathf.Max(22f, 22f);
                 RoomScaler.EnsureMinimumSize(reqWidth, reqDepth);
             }
 
