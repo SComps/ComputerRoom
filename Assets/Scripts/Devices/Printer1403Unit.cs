@@ -25,7 +25,7 @@ namespace ComputerRoom.Devices
         private string _resolvedSpoolPath;
         private long _lastSpoolLength = -1;
         private float _spoolPollTimer;
-        private const float MaxQueuedPrintSeconds = 45f;
+        private const float MaxQueuedPrintSeconds = 15f;
 
         protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
             ? new Vector3(0.22f, 0.885f, 0.214f)
@@ -199,8 +199,14 @@ namespace ComputerRoom.Devices
                 int lines = CountAppendedLines(_resolvedSpoolPath, _lastSpoolLength, deltaBytes);
                 _lastSpoolLength = len;
 
+                // Estimate a satisfying, realistic print duration without ever running "stupidly long":
+                // ~2s for tiny snippets, ~6-9s for normal JCL jobs, smoothly tapering to a 15s max cap for huge dumps.
                 float lps = GetAuthenticLinesPerSecond();
-                float estimatedSeconds = Mathf.Clamp(lines / lps, 1.2f, MaxQueuedPrintSeconds);
+                float rawSeconds = lines / lps;
+                float estimatedSeconds = rawSeconds <= 6f
+                    ? Mathf.Max(1.6f, rawSeconds)
+                    : 6f + Mathf.Log(1f + (rawSeconds - 6f)) * 2.6f;
+                estimatedSeconds = Mathf.Clamp(estimatedSeconds, 1.6f, MaxQueuedPrintSeconds);
                 _printActivityTimer = Mathf.Min(MaxQueuedPrintSeconds, _printActivityTimer + estimatedSeconds);
 
                 if (!IsClusterPrinter3287)
