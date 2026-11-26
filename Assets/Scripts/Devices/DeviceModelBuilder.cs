@@ -155,7 +155,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v8";
+        public const string VersionMarkerName = "SculptedModel_v9";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -718,15 +718,9 @@ namespace ComputerRoom.Devices
             CreateBox("KbdPalmRest", kbRoot.transform, new Vector3(0f, 0.048f, 0.106f), new Vector3(0.58f, 0.016f, 0.068f), p.OffWhite);
 
             // Recessed dark keywell + 3-cluster dark-charcoal/slate-grey beam-spring keycap deck
+            // (Keep KbdKeycapDeck cleanly above KbdKeywell with no overlapping charcoal bars across the keys)
             CreateBox("KbdKeywell", kbRoot.transform, new Vector3(0f, 0.053f, -0.012f), new Vector3(0.490f, 0.008f, 0.168f), p.Charcoal);
-            CreateQuad("KbdKeycapDeck", kbRoot.transform, new Vector3(0f, 0.0585f, -0.012f), new Vector3(90f, 180f, 0f), new Vector3(0.484f, 0.162f, 1f), p.KeyboardTop);
-
-            // Subtle 3D stepped keycap rows giving physical depth across the 3 beam-spring clusters
-            for (int r = 0; r < 5; r++)
-            {
-                float rz = -0.072f + r * 0.030f;
-                CreateBox($"KeyRowDepth_{r}", kbRoot.transform, new Vector3(-0.025f, 0.056f + (4 - r) * 0.0012f, rz), new Vector3(0.320f, 0.004f, 0.018f), p.Charcoal);
-            }
+            CreateQuad("KbdKeycapDeck", kbRoot.transform, new Vector3(0f, 0.059f, -0.012f), new Vector3(90f, 180f, 0f), new Vector3(0.484f, 0.162f, 1f), p.KeyboardTop);
 
             // Curved beige keyboard cord looping smoothly out the LEFT side back to the CRT pedestal
             Vector3[] cablePts =

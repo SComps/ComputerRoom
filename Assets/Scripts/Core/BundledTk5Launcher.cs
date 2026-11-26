@@ -314,6 +314,22 @@ namespace ComputerRoom.Core
                         };
                     }
 #else
+                    // Ensure TK5 unattended/mode is Unix LF "CONSOLE" (no trailing CR) so mvs_ipl never falls back to -d daemon mode
+                    if (!string.IsNullOrEmpty(fullDir))
+                    {
+                        string modeFile = Path.Combine(fullDir, "unattended", "mode");
+                        if (File.Exists(modeFile))
+                        {
+                            try
+                            {
+                                string modeText = File.ReadAllText(modeFile).Trim();
+                                if (!string.Equals(modeText, "CONSOLE", StringComparison.Ordinal) || File.ReadAllText(modeFile).Contains("\r"))
+                                    File.WriteAllText(modeFile, "CONSOLE\n");
+                            }
+                            catch { }
+                        }
+                    }
+
                     psi = new ProcessStartInfo
                     {
                         FileName = "/bin/bash",

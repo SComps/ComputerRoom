@@ -197,6 +197,20 @@ if ($buildFullTk5 -and (Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5D
     }
 }
 
+# Ensure TK5 unattended/mode is Unix LF "CONSOLE" (no CR) and mvs scripts use LF so Linux never falls back to hercules -d
+if ($buildFullTk5 -and (Test-Path $Tk5Dst)) {
+    $modePath = Join-Path $Tk5Dst "unattended\mode"
+    if (Test-Path (Split-Path $modePath -Parent)) {
+        Write-UnixLfFile $modePath "CONSOLE`n"
+    }
+    foreach ($shName in @("mvs", "mvs_ipl")) {
+        $shPath = Join-Path $Tk5Dst $shName
+        if (Test-Path $shPath) {
+            Write-UnixLfFile $shPath ([System.IO.File]::ReadAllText($shPath))
+        }
+    }
+}
+
 # 3. Package .tar.gz archive(s) via built-in tar.exe
 $tarExe = (Get-Command tar -ErrorAction SilentlyContinue).Source
 if (-not $tarExe) {
