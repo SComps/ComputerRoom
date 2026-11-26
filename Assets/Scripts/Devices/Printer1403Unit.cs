@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using ComputerRoom.Core;
+using j3270;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
@@ -28,6 +30,14 @@ namespace ComputerRoom.Devices
         private float _startupQuietUntil;
         private const float MaxQueuedPrintSeconds = 15f;
 
+        // Built-in TN3270 / TN3270E IBM-3287-1 receiver for cluster printers
+        private Pr3287Session _pr3287Session;
+        private bool _isConnecting3287;
+        private readonly object _pending3287Lock = new object();
+        private int _pending3287Lines;
+
+        public bool Is3287Connected => _pr3287Session != null && _pr3287Session.IsConnected;
+
         protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
             ? new Vector3(0.22f, 0.885f, 0.214f)
             : new Vector3(-0.55f, 0.985f, 0.398f);
@@ -46,6 +56,11 @@ namespace ComputerRoom.Devices
             {
                 if (BoundDeviceInfo != null)
                 {
+                    if (IsClusterPrinter3287)
+                    {
+                        string state = IsPrinting ? "PRINTING" : (Is3287Connected ? "3287 LIVE" : "Online");
+                        return $"{state} • IBM {DeviceModel} ({CuuAddress}) • Click to inspect output";
+                    }
                     string target = !string.IsNullOrWhiteSpace(BoundDeviceInfo.AttachedResource) && BoundDeviceInfo.AttachedResource != "*"
                         ? System.IO.Path.GetFileName(BoundDeviceInfo.AttachedResource)
                         : "Spool / Cluster";
@@ -283,8 +298,102 @@ namespace ComputerRoom.Devices
                 ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
         }
 
+        public async Task<bool> ConnectBuiltIn3287Async()
+        {
+            if (!IsClusterPrinter3287 || _isConnecting3287 || Is3287Connected)
+                return Is3287Connected;
+
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.Config == null || mgr.Client == null || mgr.Client.IsSimulated)
+                return false;
+
+            _isConnecting3287 = true;
+            try
+            {
+                string host = mgr.Config.GetHerculesHost();
+                int port = (mgr.LatestSnapshot != null && mgr.LatestSnapshot.Tn3270Port > 0)
+                    ? mgr.LatestSnapshot.Tn3270Port
+                    : (mgr.Config.Tn3270Port > 0 ? mgr.Config.Tn3270Port : 3270);
+                string lu = BoundDeviceInfo != null ? (BoundDeviceInfo.TerminalGroup ?? "") : "";
+
+                if (_pr3287Session == null)
+                {
+                    _pr3287Session = new Pr3287Session();
+                    _pr3287Session.PrintDataReceived += Handle3287PrintData;
+                }
+
+                return await _pr3287Session.ConnectAsync(host, port, lu);
+            }
+            finally
+            {
+                _isConnecting3287 = false;
+            }
+        }
+
+        public void DisconnectBuiltIn3287()
+        {
+            _pr3287Session?.Disconnect();
+        }
+
+        private void Handle3287PrintData(string text, int lineCount)
+        {
+            try
+            {
+                string outDir = RoomDeviceManager.Instance?.Config?.PrinterOutputDirectory;
+                if (!string.IsNullOrWhiteSpace(outDir))
+                {
+                    if (!Directory.Exists(outDir))
+                        Directory.CreateDirectory(outDir);
+                    string cuu = string.IsNullOrWhiteSpace(CuuAddress) ? "00C7" : CuuAddress.ToUpperInvariant();
+                    string path = Path.Combine(outDir, $"prt_{cuu}.txt");
+                    using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    using (var sw = new StreamWriter(fs))
+                    {
+                        sw.Write(text);
+                    }
+                    _resolvedSpoolPath = path;
+                    _lastSpoolLength = new FileInfo(path).Length;
+                }
+            }
+            catch { }
+
+            lock (_pending3287Lock)
+                _pending3287Lines += Math.Max(1, lineCount);
+        }
+
+        private void OnApplicationQuit() => DisconnectBuiltIn3287();
+
+        private void OnDestroy()
+        {
+            if (_pr3287Session != null)
+            {
+                _pr3287Session.PrintDataReceived -= Handle3287PrintData;
+                _pr3287Session.Dispose();
+                _pr3287Session = null;
+            }
+        }
+
         private void Update()
         {
+            int new3287Lines = 0;
+            lock (_pending3287Lock)
+            {
+                if (_pending3287Lines > 0)
+                {
+                    new3287Lines = _pending3287Lines;
+                    _pending3287Lines = 0;
+                }
+            }
+            if (new3287Lines > 0)
+            {
+                float lps = GetAuthenticLinesPerSecond();
+                float rawSeconds = new3287Lines / lps;
+                float est = rawSeconds <= 6f
+                    ? Mathf.Max(1.6f, rawSeconds)
+                    : 6f + Mathf.Log(1f + (rawSeconds - 6f)) * 2.6f;
+                _printActivityTimer = Mathf.Min(MaxQueuedPrintSeconds, _printActivityTimer + Mathf.Clamp(est, 1.6f, MaxQueuedPrintSeconds));
+            }
+
             _spoolPollTimer += Time.unscaledDeltaTime;
             if (_spoolPollTimer >= 0.6f)
             {

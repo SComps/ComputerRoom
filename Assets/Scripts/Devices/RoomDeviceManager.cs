@@ -1060,6 +1060,19 @@ namespace ComputerRoom.Devices
                 await unit.ConnectBuiltInJ3270Async();
                 await Task.Delay(200);
             }
+
+            if (ClusterPrinters != null)
+            {
+                for (int i = 0; i < ClusterPrinters.Count; i++)
+                {
+                    var cp = ClusterPrinters[i];
+                    if (cp == null || !cp.gameObject.activeInHierarchy || !cp.IsClusterPrinter3287 || cp.Is3287Connected)
+                        continue;
+
+                    await cp.ConnectBuiltIn3287Async();
+                    await Task.Delay(150);
+                }
+            }
         }
 
         private async Task VaryMasterConsoleAfterIplAsync()
@@ -1089,7 +1102,9 @@ namespace ComputerRoom.Devices
 
             string shortCuu = cuu.TrimStart('0');
             if (shortCuu.Length < 3) shortCuu = shortCuu.PadLeft(3, '0');
-            await Client.SendCommandAsync($"/v {shortCuu},console,auth=all");
+            await Client.SendCommandAsync($"/v {shortCuu},console");
+            await Task.Delay(350);
+            await Client.SendCommandAsync($"/v {shortCuu},mstcons");
             await Task.Delay(500);
             if (MvsConsoleTerminal != null && MvsConsoleTerminal.IsBuiltInConnected)
             {
