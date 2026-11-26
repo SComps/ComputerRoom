@@ -206,5 +206,32 @@ namespace ComputerRoom.Editor
 
             Debug.Log($"[ComputerRoomBuildCli] Build succeeded ({report.summary.totalSize / (1024f * 1024f):F1} MB) -> {exePath}");
         }
+
+        public static void BuildLinux64()
+        {
+            string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? ".";
+            string outputDir = Path.Combine(projectRoot, "Builds", "Linux");
+            Directory.CreateDirectory(outputDir);
+            string binPath = Path.Combine(outputDir, "ComputerRoom.x86_64");
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/ComputerRoom.unity" },
+                locationPathName = binPath,
+                target = BuildTarget.StandaloneLinux64,
+                options = BuildOptions.None
+            };
+
+            Debug.Log($"[ComputerRoomBuildCli] Starting StandaloneLinux64 build -> {binPath}");
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+            {
+                Debug.LogError($"[ComputerRoomBuildCli] Linux build failed: {report.summary.result} ({report.summary.totalErrors} error(s))");
+                EditorApplication.Exit(1);
+                return;
+            }
+
+            Debug.Log($"[ComputerRoomBuildCli] Linux build succeeded ({report.summary.totalSize / (1024f * 1024f):F1} MB) -> {binPath}");
+        }
     }
 }

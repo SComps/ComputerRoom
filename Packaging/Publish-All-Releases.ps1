@@ -1,34 +1,45 @@
 ﻿<#
 .SYNOPSIS
     One-command release publisher for IBM System/370 Computer Room.
-    Builds and verifies all 4 Windows x64 release artifacts + SHA256SUMS:
-      1. ComputerRoom-Windows-Portable-ViewerOnly-<Version>.zip   (No mvs-tk5 — safe for updates & VM/370)
-      2. ComputerRoom-Setup-ViewerOnly-<Version>.exe              (No mvs-tk5 installer)
-      3. ComputerRoom-Windows-Portable-<Version>.zip              (Full bundle with mvs-tk5)
-      4. ComputerRoom-Setup-<Version>.exe                         (Full bundle installer with mvs-tk5)
+    Builds and verifies Windows x64 and/or Linux x64 release artifacts + SHA256SUMS:
+      Windows (4 files):
+        1. ComputerRoom-Windows-Portable-ViewerOnly-<Version>.zip   (No mvs-tk5 — safe for updates & VM/370)
+        2. ComputerRoom-Setup-ViewerOnly-<Version>.exe              (No mvs-tk5 installer)
+        3. ComputerRoom-Windows-Portable-<Version>.zip              (Full bundle with mvs-tk5)
+        4. ComputerRoom-Setup-<Version>.exe                         (Full bundle installer with mvs-tk5)
+      Linux x64 (2 files, each portable + includes install.sh/run-computer-room.sh):
+        5. ComputerRoom-Linux-x64-ViewerOnly-<Version>.tar.gz       (No mvs-tk5 — safe for updates & VM/370)
+        6. ComputerRoom-Linux-x64-<Version>.tar.gz                  (Full bundle with mvs-tk5)
+
+.PARAMETER Platform
+    Which platform(s) to build: Windows, Linux, or All (default: All).
+
+.PARAMETER Variant
+    Which package variant(s) to build: ViewerOnly, FullWithTk5, or Both (default: Both).
 
 .PARAMETER Version
     Optional version string. When omitted, derived automatically from ProjectSettings bundleVersion + git commit count.
 
 .PARAMETER SkipUnityBuild
-    Package the existing Unity Windows build (Builds\Windows or Build) without invoking Unity batchmode.
-    Use this when Unity Editor is currently open and you just built from File -> Build Profiles -> Windows.
-
-.PARAMETER BuildDir
-    Optional explicit Unity Windows build output directory.
+    Package existing Unity builds (Builds\Windows and/or Builds\Linux) without invoking Unity batchmode.
 
 .PARAMETER UnityExe
     Optional path to Unity.exe (defaults to Unity 6000.6.10f1).
 
 .EXAMPLE
     .\Packaging\Publish-All-Releases.ps1
+    .\Packaging\Publish-All-Releases.ps1 -Platform Windows
+    .\Packaging\Publish-All-Releases.ps1 -Platform Linux
+    .\Packaging\Publish-All-Releases.ps1 -Platform All -Variant ViewerOnly
     .\Packaging\Publish-All-Releases.ps1 -SkipUnityBuild
-    .\Packaging\Publish-All-Releases.ps1 -SkipUnityBuild -Version 0.2.0
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet("Windows", "Linux", "All")]
+    [string]$Platform = "All",
+    [ValidateSet("ViewerOnly", "FullWithTk5", "Both")]
+    [string]$Variant = "Both",
     [string]$Version = "",
-    [string]$BuildDir = "",
     [switch]$SkipUnityBuild,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
 )
@@ -37,14 +48,11 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $ReleaseDir  = Join-Path $ProjectRoot "Releases"
-$PackScript  = Join-Path $PSScriptRoot "Build-And-Package-Windows.ps1"
+$WinScript   = Join-Path $PSScriptRoot "Build-And-Package-Windows.ps1"
+$LinuxScript = Join-Path $PSScriptRoot "Build-And-Package-Linux.ps1"
 $LockFile    = Join-Path $ProjectRoot "Temp\UnityLockfile"
 
-if (-not (Test-Path $PackScript)) {
-    throw "Packaging script not found: $PackScript"
-}
-
-# Derive exact version once so filenames and SHA256SUMS match 100%
+# Derive exact version once so all filenames and SHA256SUMS match 100%
 if ([string]::IsNullOrWhiteSpace($Version)) {
     $baseVer = "0.1.0"
     $projSettings = Join-Path $ProjectRoot "ProjectSettings\ProjectSettings.asset"
@@ -71,34 +79,58 @@ if (-not $SkipUnityBuild -and (Test-Path $LockFile)) {
     Write-Warning "Unity Editor appears to have this project open (Temp\UnityLockfile exists)."
     Write-Host "Unity cannot run a batchmode build while the Editor is open." -ForegroundColor Yellow
     Write-Host "Either close Unity Editor and re-run, OR build in Unity and run:" -ForegroundColor Cyan
-    Write-Host "    .\Packaging\Publish-All-Releases.ps1 -SkipUnityBuild -Version $Version" -ForegroundColor White
+    Write-Host "    .\Packaging\Publish-All-Releases.ps1 -Platform $Platform -Variant $Variant -SkipUnityBuild -Version $Version" -ForegroundColor White
     exit 1
 }
 
+$doWin        = ($Platform -eq "Windows" -or $Platform -eq "All")
+$doLinux      = ($Platform -eq "Linux"   -or $Platform -eq "All")
+$doViewerOnly = ($Variant -eq "ViewerOnly"  -or $Variant -eq "Both")
+$doFullTk5    = ($Variant -eq "FullWithTk5" -or $Variant -eq "Both")
+
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host " IBM System/370 Computer Room — Publish All 4 Release Variants"   -ForegroundColor Cyan
-Write-Host " Version: $Version"                                               -ForegroundColor Cyan
+Write-Host " IBM System/370 Computer Room — Publish Release Artifacts"        -ForegroundColor Cyan
+Write-Host " Version: $Version  |  Platform: $Platform  |  Variant: $Variant" -ForegroundColor Cyan
 Write-Host "================================================================" -ForegroundColor Cyan
 
-$packArgs = @{
+$commonArgs = @{
     Version  = $Version
-    Variant  = "Both"
+    Variant  = $Variant
     UnityExe = $UnityExe
 }
-if (-not [string]::IsNullOrWhiteSpace($BuildDir)) { $packArgs.BuildDir = $BuildDir }
-if ($SkipUnityBuild) { $packArgs.SkipUnityBuild = $true }
+if ($SkipUnityBuild) { $commonArgs.SkipUnityBuild = $true }
 
-& $PackScript @packArgs
-if ($LASTEXITCODE -ne 0) {
-    throw "Build-And-Package-Windows.ps1 exited with code $LASTEXITCODE"
+if ($doWin) {
+    if (-not (Test-Path $WinScript)) { throw "Missing $WinScript" }
+    & $WinScript @commonArgs
+    if ($LASTEXITCODE -ne 0) { throw "Windows packaging failed (exit $LASTEXITCODE)" }
 }
 
-$expectedFiles = @(
-    "ComputerRoom-Windows-Portable-ViewerOnly-$Version.zip",
-    "ComputerRoom-Setup-ViewerOnly-$Version.exe",
-    "ComputerRoom-Windows-Portable-$Version.zip",
-    "ComputerRoom-Setup-$Version.exe"
-)
+if ($doLinux) {
+    if (-not (Test-Path $LinuxScript)) { throw "Missing $LinuxScript" }
+    & $LinuxScript @commonArgs
+    if ($LASTEXITCODE -ne 0) { throw "Linux packaging failed (exit $LASTEXITCODE)" }
+}
+
+$expectedFiles = New-Object System.Collections.Generic.List[string]
+if ($doWin) {
+    if ($doViewerOnly) {
+        $expectedFiles.Add("ComputerRoom-Windows-Portable-ViewerOnly-$Version.zip")
+        $expectedFiles.Add("ComputerRoom-Setup-ViewerOnly-$Version.exe")
+    }
+    if ($doFullTk5) {
+        $expectedFiles.Add("ComputerRoom-Windows-Portable-$Version.zip")
+        $expectedFiles.Add("ComputerRoom-Setup-$Version.exe")
+    }
+}
+if ($doLinux) {
+    if ($doViewerOnly) {
+        $expectedFiles.Add("ComputerRoom-Linux-x64-ViewerOnly-$Version.tar.gz")
+    }
+    if ($doFullTk5) {
+        $expectedFiles.Add("ComputerRoom-Linux-x64-$Version.tar.gz")
+    }
+}
 
 Write-Host ""
 Write-Host "================================================================" -ForegroundColor Green
@@ -130,9 +162,9 @@ if ($checksumLines.Count -gt 0) {
 }
 
 if ($missing.Count -gt 0) {
-    Write-Warning "Some expected release files were not created (e.g., if Inno Setup 6 ISCC.exe is not installed)."
+    Write-Warning "Some expected release files were not created."
     exit 1
 }
 
 Write-Host ""
-Write-Host "ALL 4 PUBLISH ARTIFACTS READY!" -ForegroundColor Green
+Write-Host "ALL $($expectedFiles.Count) PUBLISH ARTIFACTS READY!" -ForegroundColor Green
