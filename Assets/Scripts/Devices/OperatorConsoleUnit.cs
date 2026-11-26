@@ -93,13 +93,22 @@ namespace ComputerRoom.Devices
                 : "Hercules";
             _crtRenderer.RenderPlainText(syslogText, $" HERCULES {CuuAddress} SYSCONS  |  {endpoint}  (LIVE)");
 
+            // Anti-glare matte CRT surface so overhead fluorescent lights never wash out the 0009 screen
+            if (_screenMaterialInstance.HasProperty("_Smoothness"))
+                _screenMaterialInstance.SetFloat("_Smoothness", 0.05f);
+            if (_screenMaterialInstance.HasProperty("_Metallic"))
+                _screenMaterialInstance.SetFloat("_Metallic", 0f);
+            if (_screenMaterialInstance.HasProperty("_SpecularHighlights"))
+                _screenMaterialInstance.SetFloat("_SpecularHighlights", 0f);
+            _screenMaterialInstance.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+
             if (_screenMaterialInstance.HasProperty("_BaseMap"))
                 _screenMaterialInstance.SetTexture("_BaseMap", _crtRenderer.Texture);
             if (_screenMaterialInstance.HasProperty("_EmissionMap"))
             {
                 _screenMaterialInstance.EnableKeyword("_EMISSION");
                 _screenMaterialInstance.SetTexture("_EmissionMap", _crtRenderer.Texture);
-                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.9f);
+                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.95f);
             }
         }
 

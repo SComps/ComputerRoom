@@ -67,7 +67,7 @@ namespace ComputerRoom.Devices
                 Greenbar = MakeLit(Color.white, ProceduralDeviceArt.GetGreenbarFormTexture(), 0.0f, 0.16f),
                 ManilaCard = MakeLit(new Color(0.88f, 0.82f, 0.66f), null, 0.02f, 0.20f),
                 Led = MakeEmissive(new Color(0.95f, 0.65f, 0.10f), new Color(1.8f, 1.2f, 0.2f)),
-                Screen3279 = existingScreen != null ? existingScreen : MakeLit(new Color(0.05f, 0.08f, 0.06f), null, 0.05f, 0.68f),
+                Screen3279 = existingScreen != null ? existingScreen : MakeLit(new Color(0.05f, 0.08f, 0.06f), null, 0.0f, 0.05f),
                 KeyboardTop = MakeLit(Color.white, ProceduralDeviceArt.Get3278BeamSpringKeycapTexture(), 0.05f, 0.34f),
 
                 Ctrl1403 = MakeLit(Color.white, ProceduralDeviceArt.Get1403ControlPanelTexture(), 0.12f, 0.46f, true, 0.15f),

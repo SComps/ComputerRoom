@@ -220,14 +220,16 @@ namespace ComputerRoom.UI
                 normal = { textColor = new Color(0.85f, 0.92f, 0.98f) }
             };
 
-            _monoFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "Consolas", "Cascadia Mono", "Lucida Console", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Courier New" },
-                12);
+            // Always prefer our bundled IBM 3270 TTF font so console & printout popups render reliably on Linux and Windows
+            // (Font.CreateDynamicFontFromOSFont can return an empty glyph atlas on minimal Linux/Wayland installs)
+            _monoFont = Resources.Load<Font>("Fonts/3270-Regular");
+            if (_monoFont == null)
+                _monoFont = GUI.skin.font;
 
             _monoStyle = new GUIStyle(GUI.skin.textArea)
             {
                 font = _monoFont,
-                fontSize = 12,
+                fontSize = 13,
                 wordWrap = false,
                 normal = { textColor = new Color(0.45f, 1f, 0.55f) }
             };

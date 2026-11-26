@@ -103,9 +103,10 @@ namespace ComputerRoom.Devices
             glowGo.transform.localPosition = new Vector3(0f, 1.08f, 0.36f);
             var l = glowGo.AddComponent<Light>();
             l.type = LightType.Point;
-            l.color = new Color(0.45f, 0.95f, 0.68f);
-            l.intensity = 0.42f;
-            l.range = 1.45f;
+            // IBM 3279 Color Display Stations cast a soft, balanced neutral-cool RGB CRT radiance (not monochrome green)
+            l.color = new Color(0.78f, 0.86f, 0.94f);
+            l.intensity = 0.22f;
+            l.range = 1.25f;
             l.shadows = LightShadows.None;
         }
 
@@ -451,13 +452,22 @@ namespace ComputerRoom.Devices
             if (_screenMaterialInstance == null)
                 return;
 
+            // Anti-glare matte CRT surface so overhead fluorescent troffers never wash out the display
+            if (_screenMaterialInstance.HasProperty("_Smoothness"))
+                _screenMaterialInstance.SetFloat("_Smoothness", 0.05f);
+            if (_screenMaterialInstance.HasProperty("_Metallic"))
+                _screenMaterialInstance.SetFloat("_Metallic", 0f);
+            if (_screenMaterialInstance.HasProperty("_SpecularHighlights"))
+                _screenMaterialInstance.SetFloat("_SpecularHighlights", 0f);
+            _screenMaterialInstance.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+
             if (_screenMaterialInstance.HasProperty("_BaseMap"))
                 _screenMaterialInstance.SetTexture("_BaseMap", tex);
             if (_screenMaterialInstance.HasProperty("_EmissionMap"))
             {
                 _screenMaterialInstance.EnableKeyword("_EMISSION");
                 _screenMaterialInstance.SetTexture("_EmissionMap", tex);
-                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.9f);
+                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.95f);
             }
         }
 
