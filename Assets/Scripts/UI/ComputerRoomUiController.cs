@@ -220,9 +220,10 @@ namespace ComputerRoom.UI
                 normal = { textColor = new Color(0.85f, 0.92f, 0.98f) }
             };
 
-            // Always prefer our bundled IBM 3270 TTF font so console & printout popups render reliably on Linux and Windows
-            // (Font.CreateDynamicFontFromOSFont can return an empty glyph atlas on minimal Linux/Wayland installs)
-            _monoFont = Resources.Load<Font>("Fonts/3270-Regular");
+            // Always prefer our bundled IBM 3270 TTF font so console & printout popups render crisp monospace on Linux and Windows
+            _monoFont = Resources.Load<Font>("Fonts/3270-Medium");
+            if (_monoFont == null)
+                _monoFont = Resources.Load<Font>("Fonts/3270-Regular");
             if (_monoFont == null)
                 _monoFont = GUI.skin.font;
 
