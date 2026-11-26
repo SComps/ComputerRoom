@@ -111,8 +111,28 @@ namespace ComputerRoom.Core
         public static string ConfigFilePath =>
             Path.Combine(Application.persistentDataPath, ConfigFileName);
 
+        public static bool HasFirstRunCommandLineFlag()
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                if (args == null) return false;
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string a = (args[i] ?? "").Trim();
+                    if (string.Equals(a, "-FirstRun", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "--firstrun", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "/FirstRun", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static RoomConfig Load()
         {
+            bool forceFirstRun = HasFirstRunCommandLineFlag();
             try
             {
                 if (File.Exists(ConfigFilePath))
@@ -122,6 +142,8 @@ namespace ComputerRoom.Core
                     if (loaded != null)
                     {
                         loaded.EnsurePlatformDefaults();
+                        if (forceFirstRun)
+                            loaded.FirstRunCompleted = false;
                         return loaded;
                     }
                 }

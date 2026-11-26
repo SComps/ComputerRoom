@@ -84,8 +84,8 @@ Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
 #endif
 
 [Files]
-; Core Unity Windows x64 build (strictly excludes mvs-tk5 and Unity's DoNotShip debug folders)
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Core Unity Windows x64 build (strictly excludes mvs-tk5, test configs, logs, and Unity's DoNotShip debug folders)
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,computer_room_config.json,*.log,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 #if Str(IncludeTk5) != "0"
 ; Bundled MVS 3.8j TK5 distribution (skipped if user chooses to keep an existing mvs-tk5 installation)
@@ -94,6 +94,7 @@ Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Chec
 
 [Icons]
 Name: "{group}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM System 370 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
 Name: "{group}\Uninstall IBM System 370 Computer Room"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon

@@ -136,6 +136,8 @@ if (-not $SkipPortableZip) {
         Write-Host "[3/4] Creating Viewer-Only portable ZIP (no mvs-tk5) -> $viewerZip ..." -ForegroundColor Yellow
         $viewerItems = Get-ChildItem -Path $BuildDir | Where-Object {
             $_.Name -ne "mvs-tk5" -and
+            $_.Name -ne "computer_room_config.json" -and
+            $_.Name -notlike "*.log" -and
             $_.Name -notlike "*_ButDontShipItWithYourGame" -and
             $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
         } | Select-Object -ExpandProperty FullName
@@ -148,6 +150,8 @@ if (-not $SkipPortableZip) {
         if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
         Write-Host "[3/4] Creating Full portable ZIP (with mvs-tk5) -> $zipPath ..." -ForegroundColor Yellow
         $zipItems = Get-ChildItem -Path $BuildDir | Where-Object {
+            $_.Name -ne "computer_room_config.json" -and
+            $_.Name -notlike "*.log" -and
             $_.Name -notlike "*_ButDontShipItWithYourGame" -and
             $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
         } | Select-Object -ExpandProperty FullName

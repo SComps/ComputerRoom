@@ -244,6 +244,8 @@ if ($buildViewerOnly) {
     Write-Host "[3/3] Creating Linux Viewer-Only archive (no mvs-tk5) -> $viewerTar ..." -ForegroundColor Yellow
     & $tarExe -czf $viewerTar `
         --exclude="mvs-tk5" `
+        --exclude="computer_room_config.json" `
+        --exclude="*.log" `
         --exclude="*_ButDontShipItWithYourGame" `
         --exclude="*_BurstDebugInformation_DoNotShip" `
         -C $BuildDir .
@@ -258,6 +260,8 @@ if ($buildFullTk5) {
     if (Test-Path $fullTar) { Remove-Item $fullTar -Force }
     Write-Host "[3/3] Creating Linux Full archive (with mvs-tk5) -> $fullTar ..." -ForegroundColor Yellow
     & $tarExe -czf $fullTar `
+        --exclude="computer_room_config.json" `
+        --exclude="*.log" `
         --exclude="*_ButDontShipItWithYourGame" `
         --exclude="*_BurstDebugInformation_DoNotShip" `
         -C $BuildDir .
