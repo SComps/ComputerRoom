@@ -577,6 +577,7 @@ namespace ComputerRoom.Editor
         private static GameObject BuildConsolePrefab(in DeviceMaterialPalette palette)
         {
             var root = new GameObject("IBM_OperatorConsole");
+            root.AddComponent<BoxCollider>();
             var unit = root.AddComponent<OperatorConsoleUnit>();
             unit.UnitId = "CONSOLE-0009";
             unit.UnitDisplayName = "System Operator Console";
@@ -587,17 +588,7 @@ namespace ComputerRoom.Editor
             vis.transform.SetParent(root.transform, false);
             unit.VisualRoot = vis.transform;
 
-            CreateBox("DeskTop", vis.transform, new Vector3(0f, 0.74f, 0f), new Vector3(1.35f, 0.06f, 0.80f), palette.Desk);
-            CreateBox("LegLeft", vis.transform, new Vector3(-0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), palette.Charcoal);
-            CreateBox("LegRight", vis.transform, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), palette.Charcoal);
-            CreateBox("ConsoleHousing", vis.transform, new Vector3(0f, 1.02f, -0.10f), new Vector3(0.66f, 0.48f, 0.46f), palette.IbmBlue);
-            CreateBox("ConsoleScreen", vis.transform, new Vector3(0f, 1.04f, 0.135f), new Vector3(0.54f, 0.36f, 0.015f), palette.Screen3279, false);
-            DeviceModelBuilder.BuildBeamSpringKeyboard(vis.transform, new Vector3(0f, 0.775f, 0.23f), palette);
-            unit.HighlightIndicator = CreateBox("StatusLed", vis.transform, new Vector3(0.26f, 1.22f, 0.135f), new Vector3(0.06f, 0.025f, 0.015f), palette.Led, false).GetComponent<Renderer>();
-
-            var col = root.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 0.65f, 0f);
-            col.size = new Vector3(1.4f, 1.3f, 0.85f);
+            DeviceModelBuilder.PopulateOperatorConsoleVisuals(unit, vis.transform, palette);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/IBM_OperatorConsole.prefab");
             Object.DestroyImmediate(root);

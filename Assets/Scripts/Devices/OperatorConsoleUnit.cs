@@ -18,8 +18,15 @@ namespace ComputerRoom.Devices
         private float _pollTimer = 2.5f;
         private bool _isPolling;
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(-0.08f, 1.235f, 0.142f);
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.326f, 0.172f);
         protected override string DymoLabelText => $"{CuuAddress}  SYSCONS";
+
+        public void RebindVisualReferences()
+        {
+            _screenMaterialInstance = null;
+            ScreenRenderer = null;
+            EnsureScreenRenderer();
+        }
 
         public override string StatusSummary =>
             BoundDeviceInfo != null

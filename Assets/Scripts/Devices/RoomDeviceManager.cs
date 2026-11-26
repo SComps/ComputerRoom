@@ -155,6 +155,13 @@ namespace ComputerRoom.Devices
                 Mainframe.RefreshDymoLabel();
             }
 
+            if (OperatorConsole != null && OperatorConsole.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(OperatorConsole.VisualRoot))
+            {
+                DeviceModelBuilder.PopulateOperatorConsoleVisuals(OperatorConsole, OperatorConsole.VisualRoot, palette);
+                OperatorConsole.RebindVisualReferences();
+                OperatorConsole.RefreshDymoLabel();
+            }
+
             if (Printer1403 != null && Printer1403.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot))
             {
                 Printer1403.IsClusterPrinter3287 = false;
