@@ -155,7 +155,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class DeviceModelBuilder
     {
-        public const string VersionMarkerName = "SculptedModel_v9";
+        public const string VersionMarkerName = "SculptedModel_v10";
 
         public static bool IsAlreadySculpted(Transform visualRoot)
         {
@@ -214,15 +214,15 @@ namespace ComputerRoom.Devices
             notePivot.localRotation = Quaternion.Euler(0f, 0f, -7.5f);
             Material noteMat = p.SysprogSign != null ? p.SysprogSign : p.OffWhite;
             CreateBox("SysprogNotePaper", notePivot, Vector3.zero, new Vector3(0.56f, 0.37f, 0.003f), p.OffWhite);
-            CreateQuad("SysprogNoteFace", notePivot, new Vector3(0f, 0f, 0.0025f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.365f, 1f), noteMat);
+            CreateQuad("SysprogNoteFace", notePivot, new Vector3(0f, 0f, 0.0040f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.365f, 1f), noteMat);
             Material tapeMat = p.ManilaCard != null ? p.ManilaCard : p.OffWhite;
-            var t1 = CreateBox("NoteTapeTL", notePivot, new Vector3(-0.26f,  0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            var t1 = CreateBox("NoteTapeTL", notePivot, new Vector3(-0.26f,  0.17f, 0.006f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
             t1.transform.localRotation = Quaternion.Euler(0f, 0f, 36f);
-            var t2 = CreateBox("NoteTapeTR", notePivot, new Vector3( 0.26f,  0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            var t2 = CreateBox("NoteTapeTR", notePivot, new Vector3( 0.26f,  0.17f, 0.006f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
             t2.transform.localRotation = Quaternion.Euler(0f, 0f, -34f);
-            var t3 = CreateBox("NoteTapeBL", notePivot, new Vector3(-0.26f, -0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            var t3 = CreateBox("NoteTapeBL", notePivot, new Vector3(-0.26f, -0.17f, 0.006f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
             t3.transform.localRotation = Quaternion.Euler(0f, 0f, -38f);
-            var t4 = CreateBox("NoteTapeBR", notePivot, new Vector3( 0.26f, -0.17f, 0.004f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
+            var t4 = CreateBox("NoteTapeBR", notePivot, new Vector3( 0.26f, -0.17f, 0.006f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
             t4.transform.localRotation = Quaternion.Euler(0f, 0f, 35f);
 
             // Matte-black S/370 procedural faceplate with System Status / Register strips / meter legends
@@ -661,11 +661,14 @@ namespace ComputerRoom.Devices
             for (int s = 0; s < 7; s++)
                 CreateBox($"VentSlot_{s}", vis, new Vector3(-0.332f, 0.855f, 0.04f + s * 0.022f), new Vector3(0.008f, 0.055f, 0.008f), p.PebbleGrey);
 
-            // Protruding Angled Dark-Charcoal Front-Left Control Pod (overhanging front-left corner!)
-            var pod = CreateBox("ControlPod3287", vis, new Vector3(-0.24f, 0.812f, 0.222f), new Vector3(0.135f, 0.085f, 0.055f), p.Charcoal);
-            pod.transform.localRotation = Quaternion.Euler(-32f, 0f, 0f);
-            CreateQuad("ControlPodFace", pod.transform, new Vector3(0f, 0f, 0.029f), new Vector3(0f, 180f, 0f), new Vector3(0.122f, 0.075f, 1f), p.Pod3287);
-            var readyLed = CreateBox("ReadyLed", pod.transform, new Vector3(-0.032f, 0.024f, 0.030f), new Vector3(0.018f, 0.010f, 0.006f), p.Led);
+            // Protruding Angled Dark-Charcoal Front-Left Control Pod (unit-scale pivot so face & LED aren't squished!)
+            var podPivot = new GameObject("ControlPod3287Pivot").transform;
+            podPivot.SetParent(vis, false);
+            podPivot.localPosition = new Vector3(-0.24f, 0.812f, 0.222f);
+            podPivot.localRotation = Quaternion.Euler(-32f, 0f, 0f);
+            CreateBox("ControlPod3287", podPivot, Vector3.zero, new Vector3(0.135f, 0.085f, 0.055f), p.Charcoal);
+            CreateQuad("ControlPodFace", podPivot, new Vector3(0f, 0f, 0.030f), new Vector3(0f, 180f, 0f), new Vector3(0.122f, 0.075f, 1f), p.Pod3287);
+            var readyLed = CreateBox("ReadyLed", podPivot, new Vector3(-0.032f, 0.024f, 0.032f), new Vector3(0.018f, 0.010f, 0.006f), p.Led);
             if (unit != null) unit.ReadyLedRenderer = readyLed.GetComponent<Renderer>();
 
             // Dark-Charcoal Lower-Front Sheet/Envelope Feed Apron across bottom right

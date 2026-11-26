@@ -172,6 +172,8 @@ namespace ComputerRoom.Core
             return string.IsNullOrWhiteSpace(chosen) ? null : Path.GetFullPath(chosen);
 #elif UNITY_STANDALONE_WIN
             return ShowWinFileOpenDialog(title ?? "Select Folder", initialDirectory, pickFolder: true);
+#elif UNITY_STANDALONE_LINUX
+            return ShowLinuxFileDialog(title ?? "Select Folder", initialDirectory, pickFolder: true);
 #else
             return null;
 #endif
@@ -185,6 +187,8 @@ namespace ComputerRoom.Core
             return string.IsNullOrWhiteSpace(chosen) ? null : Path.GetFullPath(chosen);
 #elif UNITY_STANDALONE_WIN
             return ShowWinFileOpenDialog(title ?? "Select File", ResolveInitialDirectory(initialDirectory), pickFolder: false);
+#elif UNITY_STANDALONE_LINUX
+            return ShowLinuxFileDialog(title ?? "Select File", ResolveInitialDirectory(initialDirectory), pickFolder: false);
 #else
             return null;
 #endif
@@ -321,6 +325,63 @@ namespace ComputerRoom.Core
             {
                 if (dialog != null)
                     System.Runtime.InteropServices.Marshal.ReleaseComObject(dialog);
+            }
+        }
+#elif UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+        private static string ShowLinuxFileDialog(string title, string initialDirectory, bool pickFolder)
+        {
+            string safeTitle = (title ?? (pickFolder ? "Select Folder" : "Select File")).Replace("\"", "\\\"");
+            string startDir = ResolveInitialDirectory(initialDirectory);
+            string safeStart = !string.IsNullOrEmpty(startDir) ? startDir.TrimEnd('/') + "/" : "";
+
+            // Try zenity (GNOME/GTK — Ubuntu, Fedora, Mint, Debian, Pop!_OS) first
+            string zenityArgs = pickFolder
+                ? $"--file-selection --directory --title=\"{safeTitle}\""
+                : $"--file-selection --title=\"{safeTitle}\"";
+            if (!string.IsNullOrEmpty(safeStart))
+                zenityArgs += $" --filename=\"{safeStart.Replace("\"", "\\\"")}\"";
+
+            if (TryRunLinuxDialog("zenity", zenityArgs, out string zenityResult))
+                return zenityResult;
+
+            // Fallback to kdialog (KDE Plasma)
+            string kdialogArgs = pickFolder
+                ? $"--getexistingdirectory \"{(string.IsNullOrEmpty(safeStart) ? "." : safeStart.Replace("\"", "\\\""))}\" --title \"{safeTitle}\""
+                : $"--getopenfilename \"{(string.IsNullOrEmpty(safeStart) ? "." : safeStart.Replace("\"", "\\\""))}\" --title \"{safeTitle}\"";
+
+            if (TryRunLinuxDialog("kdialog", kdialogArgs, out string kdialogResult))
+                return kdialogResult;
+
+            return null;
+        }
+
+        private static bool TryRunLinuxDialog(string binary, string args, out string selectedPath)
+        {
+            selectedPath = null;
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = binary,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    if (proc == null) return false;
+                    string output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit();
+                    if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(output))
+                        selectedPath = output.Trim();
+                    return true; // Dialog ran (either selected or user cancelled)
+                }
+            }
+            catch
+            {
+                return false; // Binary not installed
             }
         }
 #endif

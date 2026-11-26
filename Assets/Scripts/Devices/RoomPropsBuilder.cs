@@ -12,7 +12,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class RoomPropsBuilder
     {
-        public const string PropsRootName = "WorkingRoomProps_v4";
+        public const string PropsRootName = "WorkingRoomProps_v5";
 
         public static GameObject BuildAllWorkingRoomProps(
             Transform roomRoot,
@@ -365,14 +365,17 @@ namespace ComputerRoom.Devices
             CreateCylinder("MugCoffee", mug, new Vector3(0f, 0.042f, 0f), Vector3.zero, new Vector3(0.068f, 0.008f, 0.068f), matCoffee);
             CreateBox("MugHandle", mug, new Vector3(0.046f, 0f, 0f), new Vector3(0.024f, 0.052f, 0.014f), matCream);
 
-            // 2b. Small angled "NO SMOKING / NO FOOD OR DRINK" desk tent placard right behind the coffee mug!
+            // 2b. Small angled "NO SMOKING / NO FOOD OR DRINK" desk tent placard right behind the coffee mug (unit-scale pivot!)
             var tent = new GameObject("NoFoodDrinkDeskSign").transform;
             tent.SetParent(grp, false);
             tent.localPosition = new Vector3(0.50f, 0.822f, -0.24f);
             tent.localRotation = Quaternion.Euler(0f, -18f, 0f);
-            var tentFront = CreateBox("TentFrontBacking", tent, new Vector3(0f, 0f, 0.014f), new Vector3(0.18f, 0.115f, 0.006f), matDark);
-            tentFront.transform.localRotation = Quaternion.Euler(-16f, 0f, 0f);
-            CreateQuad("TentFrontFace", tentFront.transform, new Vector3(0f, 0f, 0.004f), new Vector3(0f, 180f, 0f), new Vector3(0.172f, 0.108f, 1f), matNoSmoke);
+            var tentFrontPivot = new GameObject("TentFrontPivot").transform;
+            tentFrontPivot.SetParent(tent, false);
+            tentFrontPivot.localPosition = new Vector3(0f, 0f, 0.014f);
+            tentFrontPivot.localRotation = Quaternion.Euler(-16f, 0f, 0f);
+            CreateBox("TentFrontBacking", tentFrontPivot, Vector3.zero, new Vector3(0.18f, 0.115f, 0.006f), matDark);
+            CreateQuad("TentFrontFace", tentFrontPivot, new Vector3(0f, 0f, 0.0055f), new Vector3(0f, 180f, 0f), new Vector3(0.172f, 0.108f, 1f), matNoSmoke);
             var tentBack = CreateBox("TentBackLeg", tent, new Vector3(0f, 0f, -0.014f), new Vector3(0.18f, 0.115f, 0.006f), matDark);
             tentBack.transform.localRotation = Quaternion.Euler(16f, 0f, 0f);
 
@@ -390,7 +393,7 @@ namespace ComputerRoom.Devices
             runbook.VisualRoot = cardGo.transform;
 
             var cardMesh = CreateBox("GreenCardBody", cardGo.transform, Vector3.zero, new Vector3(0.14f, 0.008f, 0.21f), matGreenCard);
-            CreateQuad("GreenCardCover", cardGo.transform, new Vector3(0f, 0.0046f, 0f), new Vector3(90f, 180f, 0f), new Vector3(0.138f, 0.208f, 1f), matGreenCard);
+            CreateQuad("GreenCardCover", cardGo.transform, new Vector3(0f, 0.0068f, 0f), new Vector3(90f, 180f, 0f), new Vector3(0.138f, 0.208f, 1f), matGreenCard);
             runbook.HighlightIndicator = cardMesh.GetComponent<Renderer>();
 
             var col = cardGo.AddComponent<BoxCollider>();
@@ -406,16 +409,16 @@ namespace ComputerRoom.Devices
             go.position = pos;
             go.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            // Cork/wood protective wall backboard + circular bristle dartboard
+            // Cork/wood protective wall backboard + circular bristle dartboard (32-seg disc, zero square corners)
             CreateBox("DartBackboard", go, new Vector3(0f, 0f, 0.010f), new Vector3(0.58f, 0.58f, 0.020f), matBackboard);
             CreateCylinder("DartboardDrum", go, new Vector3(0f, 0f, 0.036f), new Vector3(90f, 0f, 0f), new Vector3(0.46f, 0.022f, 0.46f), matRim);
-            CreateQuad("DartboardFace", go, new Vector3(0f, 0f, 0.060f), new Vector3(0f, 180f, 0f), new Vector3(0.45f, 0.45f, 1f), matFace);
+            CreateDisc("DartboardFace", go, new Vector3(0f, 0f, 0.062f), 0.224f, matFace);
 
             // Dart #1: Dead-center bullseye right through the taped "digital" logo!
-            BuildStuckDart("BullseyeDart", go, new Vector3(0.005f, 0.004f, 0.062f), new Vector3(-6f, 8f, 0f), matBrass, matRim, matRedFlight);
+            BuildStuckDart("BullseyeDart", go, new Vector3(0.005f, 0.004f, 0.064f), new Vector3(-6f, 8f, 0f), matBrass, matRim, matRedFlight);
 
             // Dart #2: Second dart stuck up in the triple-20 ring
-            BuildStuckDart("Triple20Dart", go, new Vector3(0.018f, 0.105f, 0.062f), new Vector3(-11f, -5f, 0f), matBrass, matRim, matBlueFlight);
+            BuildStuckDart("Triple20Dart", go, new Vector3(0.018f, 0.105f, 0.064f), new Vector3(-11f, -5f, 0f), matBrass, matRim, matBlueFlight);
         }
 
         private static void BuildStuckDart(
