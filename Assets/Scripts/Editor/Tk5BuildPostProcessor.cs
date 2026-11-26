@@ -204,7 +204,14 @@ namespace ComputerRoom.Editor
             }
 
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
-            PlayerSettings.SetIcons(NamedBuildTarget.Standalone, new[] { iconTex }, IconKind.Any);
+            int[] standaloneSizes = PlayerSettings.GetIconSizes(NamedBuildTarget.Standalone, IconKind.Any);
+            if (standaloneSizes != null && standaloneSizes.Length > 0)
+            {
+                var standaloneIcons = new Texture2D[standaloneSizes.Length];
+                for (int i = 0; i < standaloneIcons.Length; i++)
+                    standaloneIcons[i] = iconTex;
+                PlayerSettings.SetIcons(NamedBuildTarget.Standalone, standaloneIcons, IconKind.Any);
+            }
             AssetDatabase.SaveAssets();
             Debug.Log($"[ComputerRoomBuildCli] Applied 9-track tape reel icon ({IconAssetPath}) to PlayerSettings.");
         }
