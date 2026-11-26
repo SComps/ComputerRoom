@@ -49,6 +49,12 @@ namespace ComputerRoom.Devices
         public bool StartupFailed { get; private set; }
         public string StartupFailureMessage { get; private set; } = "";
 
+        public void ClearStartupFailure()
+        {
+            StartupFailed = false;
+            StartupFailureMessage = "";
+        }
+
         private float _telemetryTimer;
         private bool _isPollingTelemetry;
         private string _lastSyslogTail = "";

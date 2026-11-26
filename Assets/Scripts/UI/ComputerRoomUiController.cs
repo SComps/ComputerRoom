@@ -1367,8 +1367,8 @@ namespace ComputerRoom.UI
 
         private void DrawStartupFailedModal()
         {
-            float w = Mathf.Min(580, Screen.width - 60);
-            float h = 215f;
+            float w = Mathf.Min(650, Screen.width - 60);
+            float h = 250f;
             var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
@@ -1377,19 +1377,45 @@ namespace ComputerRoom.UI
             string err = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.StartupFailureMessage : "Timed out waiting for Hercules.";
             GUILayout.Label(err, _subHeaderStyle);
             GUILayout.Space(6);
-            GUILayout.Label("Please check the minimized Hercules console window for any startup messages.");
-            GUILayout.Space(16);
+            GUILayout.Label("Open Settings to verify your Hercules HTTP URL, System Dir, or Launch Command, or continue offline.");
+            GUILayout.Label($"Config file: {RoomConfigService.ConfigFilePath}");
+            GUILayout.Space(14);
 
             GUILayout.BeginHorizontal();
-            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
-            if (GUILayout.Button("Stop Computer Room (Exit)", GUILayout.Height(36)))
-                ExitSimulationOnly();
+            GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
+            if (GUILayout.Button("Open Settings", GUILayout.Height(36)))
+            {
+                RoomDeviceManager.Instance?.ClearStartupFailure();
+                _activeDevice = null;
+                _showSettings = true;
+                _actionFeedback = "Adjust your Hercules URL, System Dir, or Launch Command and click Save & Discover.";
+                var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
+                _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                ComputerRoomUiState.SetPanelOpen(true);
+            }
             GUI.backgroundColor = new Color(0.24f, 0.60f, 0.85f);
-            if (GUILayout.Button("Retry (30s)", GUILayout.Width(130), GUILayout.Height(36)))
+            if (GUILayout.Button("Retry (30s)", GUILayout.Width(115), GUILayout.Height(36)))
             {
                 ComputerRoomUiState.SetPanelOpen(false);
                 _ = RoomDeviceManager.Instance.RunStartupConnectionFlowAsync();
             }
+            GUI.backgroundColor = new Color(0.82f, 0.62f, 0.18f);
+            if (GUILayout.Button("Continue Offline", GUILayout.Width(135), GUILayout.Height(36)))
+            {
+                RoomDeviceManager.Instance?.ClearStartupFailure();
+                if (RoomDeviceManager.Instance != null)
+                {
+                    var offlineCfg = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
+                    offlineCfg.UseOfflineSimulation = true;
+                    RoomDeviceManager.Instance.SaveAndApplyConfig(offlineCfg);
+                    _ = SyncHerculesNowAsync();
+                }
+                ComputerRoomUiState.SetPanelOpen(false);
+            }
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Exit", GUILayout.Width(80), GUILayout.Height(36)))
+                ExitSimulationOnly();
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
 
