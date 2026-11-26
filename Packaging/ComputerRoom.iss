@@ -46,6 +46,7 @@ OutputBaseFilename=ComputerRoom-Setup-ViewerOnly-{#AppVersion}
 Compression=lzma2/fast
 SolidCompression=no
 WizardStyle=modern
+SetupIconFile=ComputerRoom.ico
 UninstallDisplayIcon={app}\ComputerRoom.exe
 
 [Languages]

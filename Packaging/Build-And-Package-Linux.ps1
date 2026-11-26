@@ -107,9 +107,13 @@ if (-not (Test-Path (Join-Path $BuildDir "ComputerRoom.x86_64"))) {
     throw "ComputerRoom.x86_64 not found in '$BuildDir'. Build for Linux x64 first or run without -SkipUnityBuild."
 }
 
-# 2. Verify USER_GUIDE.md, Linux helper scripts (Unix LF), & optional mvs-tk5
-Write-Host "[2/3] Staging USER_GUIDE.md and Linux helper scripts (LF)..." -ForegroundColor Yellow
+# 2. Verify USER_GUIDE.md, App Icon, Linux helper scripts (Unix LF), & optional mvs-tk5
+Write-Host "[2/3] Staging USER_GUIDE.md, icon, and Linux helper scripts (LF)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
+$iconSrc = Join-Path $ProjectRoot "Assets\Art\Icons\ComputerRoomIcon.png"
+if (Test-Path $iconSrc) {
+    Copy-Item -Path $iconSrc -Destination (Join-Path $BuildDir "ComputerRoomIcon.png") -Force
+}
 
 function Write-UnixLfFile([string]$Path, [string]$Content) {
     $lf = $Content.Replace("`r`n", "`n").Replace("`r", "`n")
@@ -169,6 +173,7 @@ Type=Application
 Name=IBM System/370 Computer Room
 Comment=3D IBM System/370 Mainframe Computer Center for Hercules
 Exec=$INSTALL_DIR/run-computer-room.sh
+Icon=$INSTALL_DIR/ComputerRoomIcon.png
 Path=$INSTALL_DIR
 Terminal=false
 Categories=System;Emulator;Utility;

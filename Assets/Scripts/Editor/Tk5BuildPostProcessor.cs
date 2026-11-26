@@ -180,8 +180,38 @@ namespace ComputerRoom.Editor
     /// </summary>
     public static class ComputerRoomBuildCli
     {
+        private const string IconAssetPath = "Assets/Art/Icons/ComputerRoomIcon.png";
+
+        [MenuItem("Tools/Computer Room/Apply 9-Track Tape Reel App Icon", false, 45)]
+        public static void ApplyAppIcon()
+        {
+            var importer = AssetImporter.GetAtPath(IconAssetPath) as TextureImporter;
+            if (importer != null)
+            {
+                bool changed = false;
+                if (importer.textureType != TextureImporterType.Default) { importer.textureType = TextureImporterType.Default; changed = true; }
+                if (!importer.alphaIsTransparency) { importer.alphaIsTransparency = true; changed = true; }
+                if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
+                if (importer.npotScale != TextureImporterNPOTScale.None) { importer.npotScale = TextureImporterNPOTScale.None; changed = true; }
+                if (changed) importer.SaveAndReimport();
+            }
+
+            var iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(IconAssetPath);
+            if (iconTex == null)
+            {
+                Debug.LogWarning($"[ComputerRoomBuildCli] App icon not found at '{IconAssetPath}'.");
+                return;
+            }
+
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
+            PlayerSettings.SetIcons(NamedBuildTarget.Standalone, new[] { iconTex }, IconKind.Any);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[ComputerRoomBuildCli] Applied 9-track tape reel icon ({IconAssetPath}) to PlayerSettings.");
+        }
+
         public static void BuildWindows64()
         {
+            ApplyAppIcon();
             string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? ".";
             string outputDir = Path.Combine(projectRoot, "Builds", "Windows");
             Directory.CreateDirectory(outputDir);
@@ -209,6 +239,7 @@ namespace ComputerRoom.Editor
 
         public static void BuildLinux64()
         {
+            ApplyAppIcon();
             string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? ".";
             string outputDir = Path.Combine(projectRoot, "Builds", "Linux");
             Directory.CreateDirectory(outputDir);
