@@ -194,17 +194,27 @@ namespace ComputerRoom.Devices
 
             Vector3 moveDir = SteerAroundObstacles(desiredDir);
 
-            // Smooth arc steering: rotate gracefully toward moveDir and walk along transform.forward
+            // Check whether our current facing direction is immediately blocked (e.g. approaching S/370 CPU before finishing a turn)
+            Vector3 probeOrigin = transform.position + Vector3.up * 0.28f;
+            float stepDist = speed * Time.deltaTime;
+            bool immediateBlocked = Physics.SphereCast(probeOrigin, 0.22f, transform.forward, out _, stepDist + 0.34f, ~0, QueryTriggerInteraction.Ignore);
+
+            // Smooth arc steering (turn briskly in place if facing directly into a cabinet)
             Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
             float prevYaw = transform.eulerAngles.y;
-            float turnSpeed = sprinting ? 7.5f : 2.6f;
+            float turnSpeed = immediateBlocked ? 9.0f : (sprinting ? 7.5f : 3.4f);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * turnSpeed);
             float deltaYaw = Mathf.DeltaAngle(prevYaw, transform.eulerAngles.y);
             _currentTurnYawRate = Mathf.Lerp(_currentTurnYawRate, deltaYaw / Mathf.Max(0.001f, Time.deltaTime), Time.deltaTime * 6f);
 
-            // Slow slightly while turning tightly so turns look natural rather than sliding
-            float forwardAlign = Mathf.Clamp(Vector3.Dot(transform.forward, moveDir), 0.35f, 1f);
-            transform.position += transform.forward * (speed * forwardAlign * Time.deltaTime);
+            // Never step forward into an obstacle collider (prevents walking through the S/370 CPU or cabinets)
+            if (!immediateBlocked)
+            {
+                float forwardAlign = Mathf.Clamp(Vector3.Dot(transform.forward, moveDir), 0.25f, 1f);
+                Vector3 candidatePos = transform.position + transform.forward * (speed * forwardAlign * Time.deltaTime);
+                if (!Physics.CheckSphere(candidatePos + Vector3.up * 0.28f, 0.20f, ~0, QueryTriggerInteraction.Ignore))
+                    transform.position = candidatePos;
+            }
 
             // 4-leg walking / startled sprinting cycle + swaying tail + curious head lead into turns
             _walkPhase += Time.deltaTime * (sprinting ? 22f : 9.5f * paceMod);
@@ -226,9 +236,9 @@ namespace ComputerRoom.Devices
 
         private Vector3 SteerAroundObstacles(Vector3 desiredDir)
         {
-            Vector3 origin = transform.position + Vector3.up * 0.25f;
-            const float radius = 0.20f;
-            const float lookAhead = 0.85f;
+            Vector3 origin = transform.position + Vector3.up * 0.28f;
+            const float radius = 0.22f;
+            const float lookAhead = 1.15f;
 
             if (!Physics.SphereCast(origin, radius, desiredDir, out _, lookAhead, ~0, QueryTriggerInteraction.Ignore))
                 return desiredDir;

@@ -12,7 +12,7 @@ namespace ComputerRoom.Player
     public class InteractionController : MonoBehaviour
     {
         public Transform RayOrigin;
-        public float InteractDistance = 4.2f;
+        public float InteractDistance = 5.0f;
         public LayerMask InteractLayers = ~0;
 
         public IInteractableDevice CurrentTarget { get; private set; }
@@ -36,12 +36,7 @@ namespace ComputerRoom.Player
                 return;
             }
 
-            IInteractableDevice hitDevice = null;
-            if (Physics.Raycast(RayOrigin.position, RayOrigin.forward, out var hit, InteractDistance, InteractLayers, QueryTriggerInteraction.Collide))
-            {
-                hitDevice = hit.collider.GetComponentInParent<IInteractableDevice>();
-            }
-
+            IInteractableDevice hitDevice = FindTargetedDevice();
             SetTarget(hitDevice);
 
             if (CurrentTarget != null)
@@ -58,6 +53,54 @@ namespace ComputerRoom.Player
                 if (interactPressed)
                     CurrentTarget.OnInteract();
             }
+        }
+
+        private IInteractableDevice FindTargetedDevice()
+        {
+            var hits = Physics.RaycastAll(RayOrigin.position, RayOrigin.forward, InteractDistance, InteractLayers, QueryTriggerInteraction.Collide);
+            if (hits != null && hits.Length > 0)
+            {
+                Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+                IInteractableDevice primary = null;
+                float primaryDist = float.MaxValue;
+
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var dev = hits[i].collider.GetComponentInParent<IInteractableDevice>();
+                    if (dev == null)
+                    {
+                        // Solid non-interactable geometry (wall/pillar) blocks devices behind it
+                        if (primary == null)
+                            break;
+                        continue;
+                    }
+
+                    if (primary == null)
+                    {
+                        primary = dev;
+                        primaryDist = hits[i].distance;
+                    }
+                    else if (!ReferenceEquals(dev, primary) && hits[i].distance <= primaryDist + 0.25f)
+                    {
+                        // Prefer a smaller nested interactable (e.g. Green Card sitting on 0009 desk)
+                        if (dev is Component subComp && primary is Component parentComp &&
+                            subComp.transform.IsChildOf(parentComp.transform))
+                        {
+                            return dev;
+                        }
+                    }
+                }
+
+                if (primary != null)
+                    return primary;
+            }
+
+            // Forgiving narrow sphere-cast fallback for thin bezels, keyboards, and angled controls
+            if (Physics.SphereCast(RayOrigin.position, 0.06f, RayOrigin.forward, out var sHit, InteractDistance, InteractLayers, QueryTriggerInteraction.Collide))
+                return sHit.collider.GetComponentInParent<IInteractableDevice>();
+
+            return null;
         }
 
         private void SetTarget(IInteractableDevice next)

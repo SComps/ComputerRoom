@@ -49,6 +49,74 @@ namespace ComputerRoom.Devices
         protected virtual void Start()
         {
             RefreshDymoLabel();
+            FitColliderToVisualBounds();
+        }
+
+        /// <summary>
+        /// Ensures the device's root BoxCollider encompasses its full visible silhouette
+        /// (excluding chairs and nested sub-devices like the 0009 Green Card) so the reticule
+        /// activates the device cleanly anywhere over its body.
+        /// </summary>
+        public void FitColliderToVisualBounds()
+        {
+            var box = GetComponent<BoxCollider>();
+            if (box == null)
+                return;
+
+            Transform searchRoot = VisualRoot != null ? VisualRoot : transform;
+            var renderers = searchRoot.GetComponentsInChildren<Renderer>(false);
+            if (renderers == null || renderers.Length == 0)
+                return;
+
+            bool hasBounds = false;
+            Vector3 minLocal = Vector3.zero;
+            Vector3 maxLocal = Vector3.zero;
+            Matrix4x4 worldToLocal = transform.worldToLocalMatrix;
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+
+                // Skip nested interactable sub-devices (e.g. Green Card on 0009 desk) and chairs
+                var owner = r.GetComponentInParent<BaseDeviceUnit>();
+                if (owner != null && owner != this) continue;
+                if (r.name.StartsWith("Chair") || r.name.StartsWith("Dymo") ||
+                    (r.transform.parent != null && r.transform.parent.name.Contains("Chair")))
+                    continue;
+
+                Bounds wb = r.bounds;
+                Vector3 c = wb.center;
+                Vector3 e = wb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 pt = worldToLocal.MultiplyPoint3x4(c + new Vector3(e.x * sx, e.y * sy, e.z * sz));
+                    if (!hasBounds)
+                    {
+                        minLocal = maxLocal = pt;
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        minLocal = Vector3.Min(minLocal, pt);
+                        maxLocal = Vector3.Max(maxLocal, pt);
+                    }
+                }
+            }
+
+            if (!hasBounds)
+                return;
+
+            // Union with existing collider bounds so we never shrink a deliberately padded collider (like Green Card)
+            Vector3 curMin = box.center - box.size * 0.5f;
+            Vector3 curMax = box.center + box.size * 0.5f;
+            minLocal = Vector3.Min(minLocal, curMin);
+            maxLocal = Vector3.Max(maxLocal, curMax);
+
+            box.center = (minLocal + maxLocal) * 0.5f;
+            box.size = maxLocal - minLocal;
         }
 
         public virtual void BindHerculesDevice(HerculesDeviceInfo info)
