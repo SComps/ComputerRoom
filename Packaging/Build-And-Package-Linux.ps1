@@ -137,11 +137,12 @@ $installSh = @'
 #!/usr/bin/env bash
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="${1:-$HOME/.local/share/ComputerRoom}"
-DESKTOP_DIR="$HOME/.local/share/applications"
+INSTALL_DIR="${1:-$HOME/ComputerRoom}"
+APP_MENU_DIR="$HOME/.local/share/applications"
+USER_DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null 2>&1 && xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 
 echo "Installing IBM System/370 Computer Room to: $INSTALL_DIR"
-mkdir -p "$INSTALL_DIR" "$DESKTOP_DIR"
+mkdir -p "$INSTALL_DIR" "$APP_MENU_DIR"
 
 # Copy viewer files (excluding mvs-tk5 first so we never overwrite an existing mainframe system)
 for item in "$SCRIPT_DIR"/*; do
@@ -167,8 +168,7 @@ if [ -f "$INSTALL_DIR/mvs-tk5/mvs" ]; then
     chmod +x "$INSTALL_DIR/mvs-tk5/hercules/linux/64/bin/"* 2>/dev/null || true
 fi
 
-cat > "$DESKTOP_DIR/computer-room.desktop" <<EOF
-[Desktop Entry]
+DESKTOP_CONTENT="[Desktop Entry]
 Type=Application
 Name=IBM System/370 Computer Room
 Comment=3D IBM System/370 Mainframe Computer Center for Hercules
@@ -177,18 +177,34 @@ Icon=$INSTALL_DIR/ComputerRoomIcon.png
 Path=$INSTALL_DIR
 Terminal=false
 Categories=System;Emulator;Utility;
-EOF
+"
 
-echo "Done! Launch from your application menu or run: $INSTALL_DIR/run-computer-room.sh"
+printf '%s' "$DESKTOP_CONTENT" > "$APP_MENU_DIR/computer-room.desktop"
+chmod +x "$APP_MENU_DIR/computer-room.desktop" 2>/dev/null || true
+
+if [ -d "$USER_DESKTOP_DIR" ]; then
+    DESKTOP_SHORTCUT="$USER_DESKTOP_DIR/computer-room.desktop"
+    printf '%s' "$DESKTOP_CONTENT" > "$DESKTOP_SHORTCUT"
+    chmod +x "$DESKTOP_SHORTCUT" 2>/dev/null || true
+    # Mark trusted on GNOME/Ubuntu so the icon is immediately launchable
+    if command -v gio >/dev/null 2>&1; then
+        gio set "$DESKTOP_SHORTCUT" metadata::trusted true 2>/dev/null || true
+    fi
+    echo "Desktop shortcut created: $DESKTOP_SHORTCUT"
+fi
+
+echo "Done! Launch from your Desktop icon, application menu, or run: $INSTALL_DIR/run-computer-room.sh"
 '@
 Write-UnixLfFile (Join-Path $BuildDir "install.sh") $installSh
 
 $uninstallSh = @'
 #!/usr/bin/env bash
 set -euo pipefail
-INSTALL_DIR="${1:-$HOME/.local/share/ComputerRoom}"
+INSTALL_DIR="${1:-$HOME/ComputerRoom}"
+USER_DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null 2>&1 && xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 rm -f "$HOME/.local/share/applications/computer-room.desktop"
-echo "Removed desktop launcher."
+rm -f "$USER_DESKTOP_DIR/computer-room.desktop"
+echo "Removed Desktop and application menu launchers."
 echo "NOTE: $INSTALL_DIR was left in place to protect any mvs-tk5 user data."
 echo "To remove completely, run: rm -rf \"$INSTALL_DIR\""
 '@
