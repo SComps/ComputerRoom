@@ -49,8 +49,18 @@ namespace ComputerRoom.Devices
         public bool StartupFailed { get; private set; }
         public string StartupFailureMessage { get; private set; } = "";
 
+        private System.Threading.CancellationTokenSource _startupCts;
+
         public void ClearStartupFailure()
         {
+            StartupFailed = false;
+            StartupFailureMessage = "";
+        }
+
+        public void CancelStartup()
+        {
+            try { _startupCts?.Cancel(); } catch { }
+            IsStartingUp = false;
             StartupFailed = false;
             StartupFailureMessage = "";
         }
@@ -333,6 +343,10 @@ namespace ComputerRoom.Devices
             if (!Config.UseOfflineSimulation && isLocal &&
                 BundledTk5Launcher.CanLaunchHercules(Config.BundledHerculesDirectory, Config.HerculesLaunchCommand))
             {
+                try { _startupCts?.Cancel(); _startupCts?.Dispose(); } catch { }
+                _startupCts = new System.Threading.CancellationTokenSource();
+                var ct = _startupCts.Token;
+
                 IsStartingUp = true;
                 StartupStatusMessage = "Checking if Hercules is running...";
                 StatusMessageChanged?.Invoke(StartupStatusMessage);
@@ -347,7 +361,14 @@ namespace ComputerRoom.Devices
                     maxWaitSeconds: 30,
                     launchCommand: Config.HerculesLaunchCommand,
                     httpHost: host,
-                    httpPort: port);
+                    httpPort: port,
+                    ct: ct);
+
+                if (ct.IsCancellationRequested)
+                {
+                    IsStartingUp = false;
+                    return;
+                }
 
                 if (!launch.Success)
                 {

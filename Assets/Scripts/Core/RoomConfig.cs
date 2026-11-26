@@ -63,11 +63,7 @@ namespace ComputerRoom.Core
                     PrinterOutputDirectory = Path.Combine(tk5Dir, "prt");
             }
 
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            const string defaultBase = @"E:\ComputerRoom\ExternalData";
-#else
             string defaultBase = Path.Combine(Application.persistentDataPath, "ExternalData");
-#endif
             if (string.IsNullOrWhiteSpace(TapeDirectory))
                 TapeDirectory = Path.Combine(defaultBase, "Tapes");
             if (string.IsNullOrWhiteSpace(CardReaderDirectory))

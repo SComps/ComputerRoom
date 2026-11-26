@@ -1349,8 +1349,8 @@ namespace ComputerRoom.UI
 
         private void DrawStartupProgressModal()
         {
-            float w = Mathf.Min(560, Screen.width - 60);
-            float h = 155f;
+            float w = Mathf.Min(600, Screen.width - 60);
+            float h = 195f;
             var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
@@ -1362,6 +1362,27 @@ namespace ComputerRoom.UI
             GUILayout.Label(msg, _subHeaderStyle);
             GUILayout.Space(6);
             GUILayout.Label("Waiting for Hercules web interface to respond (up to 30 seconds).");
+            GUILayout.Space(12);
+
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.24f, 0.60f, 0.85f);
+            if (GUILayout.Button("Cancel & Open Settings", GUILayout.Height(32)))
+            {
+                RoomDeviceManager.Instance?.CancelStartup();
+                _activeDevice = null;
+                _showSettings = true;
+                _actionFeedback = "Startup cancelled — update your Hercules URL, System Dir, or Launch Command below.";
+                var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
+                _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                ComputerRoomUiState.SetPanelOpen(true);
+            }
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Exit", GUILayout.Width(90), GUILayout.Height(32)))
+                ExitSimulationOnly();
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
             GUILayout.EndArea();
         }
 
@@ -1503,7 +1524,7 @@ namespace ComputerRoom.UI
                 _actionFeedback = "Reset fields to factory mvs-tk5 defaults.";
             }
 
-            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(215), GUILayout.Height(36)))
+            if (GUILayout.Button("Run Without Hercules (Offline)", GUILayout.Width(210), GUILayout.Height(36)))
             {
                 _editConfig.FirstRunCompleted = true;
                 _editConfig.UseOfflineSimulation = true;
@@ -1513,6 +1534,10 @@ namespace ComputerRoom.UI
                 ComputerRoomUiState.SetPanelOpen(false);
                 _ = SyncHerculesNowAsync();
             }
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Exit", GUILayout.Width(72), GUILayout.Height(36)))
+                ExitSimulationOnly();
+            GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
             GUI.enabled = true;
 

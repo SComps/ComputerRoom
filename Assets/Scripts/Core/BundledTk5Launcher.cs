@@ -222,7 +222,8 @@ namespace ComputerRoom.Core
             int maxWaitSeconds = 30,
             string launchCommand = null,
             string httpHost = "127.0.0.1",
-            int httpPort = DefaultTk5HttpPort)
+            int httpPort = DefaultTk5HttpPort,
+            System.Threading.CancellationToken ct = default)
         {
             string resolvedCmd = ResolveLaunchCommand(tk5Dir, launchCommand);
             if (string.IsNullOrWhiteSpace(resolvedCmd))
@@ -330,10 +331,12 @@ namespace ComputerRoom.Core
                         }
                     }
 
+                    // Detach with nohup so Hercules survives Computer Room exiting and never receives SIGHUP
+                    string escapedCmd = resolvedCmd.Replace("\"", "\\\"");
                     psi = new ProcessStartInfo
                     {
                         FileName = "/bin/bash",
-                        Arguments = $"-c \"{resolvedCmd.Replace("\"", "\\\"")}\"",
+                        Arguments = $"-c \"nohup bash -c \\\"{escapedCmd}\\\" >/dev/null 2>&1 </dev/null &\"",
                         WorkingDirectory = fullDir,
                         UseShellExecute = false,
                         CreateNoWindow = true
@@ -362,13 +365,18 @@ namespace ComputerRoom.Core
             {
                 for (int s = 1; s <= 7 && DateTime.UtcNow < deadline; s++)
                 {
+                    if (ct.IsCancellationRequested)
+                        return new Tk5LaunchResult { Success = false, Tk5Directory = fullDir, Message = "Startup cancelled by user." };
                     onProgress?.Invoke($"Starting Hercules ({resolvedCmd}) — loading configuration ({s}s / {timeoutSecs}s)...");
-                    await Task.Delay(1000);
+                    try { await Task.Delay(1000, ct); } catch (TaskCanceledException) { return new Tk5LaunchResult { Success = false, Tk5Directory = fullDir, Message = "Startup cancelled by user." }; }
                 }
             }
 
             while (DateTime.UtcNow < deadline)
             {
+                if (ct.IsCancellationRequested)
+                    return new Tk5LaunchResult { Success = false, Tk5Directory = fullDir, Message = "Startup cancelled by user." };
+
                 int secs = (int)Math.Floor((DateTime.UtcNow - startTime).TotalSeconds);
                 onProgress?.Invoke(processAlreadyRunning
                     ? $"Waiting for Hercules web interface on {host}:{port} ({secs}s / {timeoutSecs}s)..."
@@ -387,7 +395,7 @@ namespace ComputerRoom.Core
                     };
                 }
 
-                await Task.Delay(1000);
+                try { await Task.Delay(1000, ct); } catch (TaskCanceledException) { return new Tk5LaunchResult { Success = false, Tk5Directory = fullDir, Message = "Startup cancelled by user." }; }
             }
 
             return new Tk5LaunchResult
