@@ -23,12 +23,17 @@ namespace ComputerRoom.Devices
         private float _printActivityTimer;
         private AudioSource _printSource;
 
-        // Spool file growth watcher (zero Hercules HTTP overhead; drives realistic LPM print duration)
+        // Spool file growth watcher (zero Hercules HTTP overhead; drives exact 1-sound-per-line cadence)
         private string _resolvedSpoolPath;
         private long _lastSpoolLength = -1;
         private float _spoolPollTimer;
         private float _startupQuietUntil;
-        private const float MaxQueuedPrintSeconds = 15f;
+        private int _queuedLinesToPrint;
+        private float _lineStepCooldown;
+        private bool _headSweepRight = true;
+        private float _headSweepProgress = 1f;
+        private const int MaxQueuedLines1403 = 180;
+        private const int MaxQueuedLines3287 = 40;
 
         // Built-in TN3270 / TN3270E IBM-3287-1 receiver for cluster printers
         private Pr3287Session _pr3287Session;
@@ -142,6 +147,8 @@ namespace ComputerRoom.Devices
             }
             base.BindHerculesDevice(info);
             _printActivityTimer = 0f;
+            _queuedLinesToPrint = 0;
+            _lineStepCooldown = 0f;
             _startupQuietUntil = Time.unscaledTime + 5.0f;
             RefreshSpoolFileBaseline();
         }
@@ -150,7 +157,14 @@ namespace ComputerRoom.Devices
         {
             _startupQuietUntil = Time.unscaledTime + 5.0f;
             RebindVisualReferences();
-            _printSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.Printer1403, 0.34f, 11f);
+            _printSource = gameObject.AddComponent<AudioSource>();
+            _printSource.spatialBlend = 0.9f;
+            _printSource.rolloffMode = AudioRolloffMode.Logarithmic;
+            _printSource.minDistance = 1.2f;
+            _printSource.maxDistance = 11f;
+            _printSource.playOnAwake = false;
+            _printSource.loop = false;
+            _printSource.volume = 1f;
         }
 
         public void RebindVisualReferences()
@@ -171,12 +185,20 @@ namespace ComputerRoom.Devices
         {
             string model = (DeviceModel ?? "").ToUpperInvariant();
             if (IsClusterPrinter3287 || IsClusterDeviceType(model))
-                return 2.5f;   // IBM 3287 dot-matrix cluster printer (~80-120 cps)
+                return 3.8f;   // IBM 3287 / ProPrinter XL dot-matrix (~260ms per line)
             if (model.StartsWith("3211"))
-                return 33.3f;  // IBM 3211 high-speed train printer (2,000 LPM)
+                return 26.0f;  // IBM 3211 high-speed train printer (~38ms per line)
             if (model.StartsWith("3203"))
-                return 20.0f;  // IBM 3203 (1,200 LPM)
-            return 18.3f;      // IBM 1403-N1 chain printer (1,100 LPM)
+                return 20.0f;  // IBM 3203 (~50ms per line)
+            return 17.5f;      // IBM 1403-N1 chain printer (~57ms per line)
+        }
+
+        private void EnqueueLinesToPrint(int lines)
+        {
+            if (lines <= 0)
+                return;
+            int cap = IsClusterPrinter3287 ? MaxQueuedLines3287 : MaxQueuedLines1403;
+            _queuedLinesToPrint = Mathf.Min(cap, _queuedLinesToPrint + lines);
         }
 
         private string ResolveSpoolFilePath()
@@ -277,15 +299,8 @@ namespace ComputerRoom.Devices
                 int lines = CountAppendedLines(_resolvedSpoolPath, _lastSpoolLength, deltaBytes);
                 _lastSpoolLength = len;
 
-                // Estimate a satisfying, realistic print duration without ever running "stupidly long":
-                // ~2s for tiny snippets, ~6-9s for normal JCL jobs, smoothly tapering to a 15s max cap for huge dumps.
-                float lps = GetAuthenticLinesPerSecond();
-                float rawSeconds = lines / lps;
-                float estimatedSeconds = rawSeconds <= 6f
-                    ? Mathf.Max(1.6f, rawSeconds)
-                    : 6f + Mathf.Log(1f + (rawSeconds - 6f)) * 2.6f;
-                estimatedSeconds = Mathf.Clamp(estimatedSeconds, 1.6f, MaxQueuedPrintSeconds);
-                _printActivityTimer = Mathf.Min(MaxQueuedPrintSeconds, _printActivityTimer + estimatedSeconds);
+                // Queue exact line count: one crisp impact noise per line printed
+                EnqueueLinesToPrint(lines);
 
                 if (!IsClusterPrinter3287)
                     ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
@@ -335,17 +350,23 @@ namespace ComputerRoom.Devices
             int totalIo = 0;
             for (int i = 0; i < printers.Count; i++) totalIo += printers[i].IoCount;
 
-            if (_lastTotalIo >= 0 && totalIo > _lastTotalIo)
-                _printActivityTimer = 2.6f;
+            // Only use Hercules IO count fallback if we do not have direct spool-file or 3287 line tracking
+            if (_lastTotalIo >= 0 && totalIo > _lastTotalIo &&
+                !IsClusterPrinter3287 && string.IsNullOrEmpty(_resolvedSpoolPath) &&
+                Time.unscaledTime >= _startupQuietUntil)
+            {
+                EnqueueLinesToPrint(Mathf.Clamp(totalIo - _lastTotalIo, 1, 16));
+            }
             _lastTotalIo = totalIo;
         }
 
-        public void TriggerPrintActivity(float durationSeconds = 2.4f)
+        public void TriggerPrintActivity(float durationSeconds = 0.5f)
         {
             if (Time.unscaledTime < _startupQuietUntil)
                 return;
 
-            _printActivityTimer = Mathf.Max(_printActivityTimer, durationSeconds);
+            int lines = Mathf.Max(1, Mathf.RoundToInt(durationSeconds * GetAuthenticLinesPerSecond()));
+            EnqueueLinesToPrint(lines);
             if (!IsClusterPrinter3287)
                 ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
         }
@@ -435,31 +456,45 @@ namespace ComputerRoom.Devices
             }
             if (new3287Lines > 0)
             {
-                float lps = GetAuthenticLinesPerSecond();
-                float rawSeconds = new3287Lines / lps;
-                float est = rawSeconds <= 6f
-                    ? Mathf.Max(1.6f, rawSeconds)
-                    : 6f + Mathf.Log(1f + (rawSeconds - 6f)) * 2.6f;
-                _printActivityTimer = Mathf.Min(MaxQueuedPrintSeconds, _printActivityTimer + Mathf.Clamp(est, 1.6f, MaxQueuedPrintSeconds));
+                EnqueueLinesToPrint(new3287Lines);
             }
 
             _spoolPollTimer += Time.unscaledDeltaTime;
-            if (_spoolPollTimer >= 0.6f)
+            if (_spoolPollTimer >= 0.4f)
             {
                 _spoolPollTimer = 0f;
                 PollSpoolFileGrowth();
             }
 
+            // One crisp impact/pass sound per queued line printed
+            float lineInterval = 1f / GetAuthenticLinesPerSecond();
+            if (_lineStepCooldown > 0f)
+                _lineStepCooldown -= Time.deltaTime;
+
+            if (_queuedLinesToPrint > 0 && _lineStepCooldown <= 0f)
+            {
+                _queuedLinesToPrint--;
+                _lineStepCooldown = lineInterval;
+                _printActivityTimer = Mathf.Max(_printActivityTimer, lineInterval + 0.04f);
+
+                // Start a fresh bidirectional head sweep on the 3287 ProPrinter XL for each line
+                if (IsClusterPrinter3287)
+                {
+                    _headSweepRight = !_headSweepRight;
+                    _headSweepProgress = 0f;
+                }
+
+                if (_printSource != null)
+                {
+                    var clip = IsClusterPrinter3287 ? MainframeAudioSynth.Printer3287Line : MainframeAudioSynth.Printer1403Line;
+                    float vol = IsClusterPrinter3287 ? 0.30f : 0.36f;
+                    _printSource.pitch = UnityEngine.Random.Range(0.97f, 1.03f);
+                    _printSource.PlayOneShot(clip, vol);
+                }
+            }
+
             if (_printActivityTimer > 0f)
                 _printActivityTimer = Mathf.Max(0f, _printActivityTimer - Time.deltaTime);
-
-            if (_printSource != null)
-            {
-                float targetVol = _printActivityTimer > 0f ? 0.34f : 0f;
-                if (targetVol > 0f && !_printSource.isPlaying) _printSource.Play();
-                _printSource.volume = Mathf.MoveTowards(_printSource.volume, targetVol, Time.deltaTime * 2.5f);
-                if (_printSource.volume <= 0.001f && _printSource.isPlaying) _printSource.Stop();
-            }
 
             if (_greenbarStack != null)
             {
@@ -476,12 +511,15 @@ namespace ComputerRoom.Devices
 
             if (_dotMatrixHead != null)
             {
-                if (_printActivityTimer > 0f)
+                if (_headSweepProgress < 1f)
                 {
-                    float sweep = Mathf.PingPong(Time.time * 0.55f, 0.34f) - 0.17f;
-                    _dotMatrixHead.localPosition = _dotMatrixHeadBasePos + new Vector3(sweep, 0f, 0f);
+                    _headSweepProgress = Mathf.Min(1f, _headSweepProgress + Time.deltaTime / Mathf.Max(0.08f, lineInterval));
+                    float xOff = _headSweepRight
+                        ? Mathf.Lerp(-0.17f, 0.17f, _headSweepProgress)
+                        : Mathf.Lerp(0.17f, -0.17f, _headSweepProgress);
+                    _dotMatrixHead.localPosition = _dotMatrixHeadBasePos + new Vector3(xOff, 0f, 0f);
                 }
-                else
+                else if (_printActivityTimer <= 0f)
                 {
                     _dotMatrixHead.localPosition = Vector3.MoveTowards(_dotMatrixHead.localPosition, _dotMatrixHeadBasePos, Time.deltaTime * 0.4f);
                 }

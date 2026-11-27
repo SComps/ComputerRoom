@@ -15,6 +15,8 @@ namespace ComputerRoom.Devices
         private static AudioClip _mainframeHum;
         private static AudioClip _dasdRattle;
         private static AudioClip _printer1403;
+        private static AudioClip _printer1403Line;
+        private static AudioClip _printer3287Line;
         private static AudioClip _tapeWhisper;
         private static AudioClip _cardFeed;
         private static AudioClip _cracBlower;
@@ -22,6 +24,8 @@ namespace ComputerRoom.Devices
         public static AudioClip MainframeHum => _mainframeHum ??= BuildMainframeHum();
         public static AudioClip DasdRattle => _dasdRattle ??= BuildDasdRattle();
         public static AudioClip Printer1403 => _printer1403 ??= BuildPrinter1403();
+        public static AudioClip Printer1403Line => _printer1403Line ??= BuildPrinter1403Line();
+        public static AudioClip Printer3287Line => _printer3287Line ??= BuildPrinter3287Line();
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
         public static AudioClip CardFeed => _cardFeed ??= BuildCardFeed();
         public static AudioClip CracBlower => _cracBlower ??= BuildCracBlower();
@@ -149,6 +153,69 @@ namespace ComputerRoom.Devices
 
             var clip = AudioClip.Create("Printer1403", loopLen, 1, SampleRate, false);
             clip.SetData(finalData, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildPrinter1403Line()
+        {
+            // Single crisp IBM 1403 chain-printer line impact (~52ms: hammer strike + quick paper feed tick)
+            int len = Mathf.RoundToInt(SampleRate * 0.052f);
+            var data = new float[len];
+            var rng = new System.Random(14031);
+
+            for (int i = 0; i < len; i++)
+            {
+                float u = (float)i / len;
+                float t = (float)i / SampleRate;
+                // Sharp attack, quick percussive decay over first 65%, subtle tractor advance click near end
+                float env = u < 0.06f ? (u / 0.06f) : Mathf.Exp(-(u - 0.06f) * 6.5f);
+                if (u > 0.72f && u < 0.88f)
+                    env = Mathf.Max(env, 0.22f * Mathf.Sin(((u - 0.72f) / 0.16f) * Mathf.PI));
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float hammer = Mathf.Sin(2f * Mathf.PI * 440f * t) * 0.34f
+                             + Mathf.Sin(2f * Mathf.PI * 1020f * t) * 0.24f
+                             + white * 0.42f;
+                data[i] = hammer * env * 0.72f;
+            }
+
+            var clip = AudioClip.Create("Printer1403Line", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildPrinter3287Line()
+        {
+            // Single IBM 3287 / ProPrinter XL dot-matrix head pass (~230ms: 9-pin buzz sweep + brief platen step)
+            int len = Mathf.RoundToInt(SampleRate * 0.23f);
+            var data = new float[len];
+            var rng = new System.Random(32871);
+
+            for (int i = 0; i < len; i++)
+            {
+                float u = (float)i / len;
+                float t = (float)i / SampleRate;
+                float env;
+                if (u < 0.05f)
+                    env = u / 0.05f;
+                else if (u < 0.82f)
+                    env = 0.85f + 0.15f * Mathf.Sin(u * 48f); // dot-matrix character density modulation
+                else if (u < 0.90f)
+                    env = (0.90f - u) / 0.08f * 0.6f;
+                else
+                    env = 0.28f * Mathf.Sin(((u - 0.90f) / 0.10f) * Mathf.PI); // line-feed stepper tick
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                // High-pitched 9-pin solenoid buzz (~1.1kHz + ~2.3kHz + crisp needle noise)
+                float pins = Mathf.Sin(2f * Mathf.PI * 1140f * t) * 0.35f
+                           + Mathf.Sin(2f * Mathf.PI * 2280f * t) * 0.25f
+                           + Mathf.Sin(2f * Mathf.PI * 360f * t) * 0.12f
+                           + white * 0.28f;
+                data[i] = pins * env * 0.58f;
+            }
+
+            var clip = AudioClip.Create("Printer3287Line", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
             return clip;
         }
 
