@@ -2631,11 +2631,7 @@ namespace ComputerRoom.UI
                 _editConfig.SavedTerminalConnections = new List<string>();
 
             GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.BeginHorizontal();
             GUILayout.Label("Saved 3279 Terminal Connections (Administrator)", _subHeaderStyle);
-            GUILayout.FlexibleSpace();
-            GUILayout.Label("Stored locally only — never bundled in distributions");
-            GUILayout.EndHorizontal();
 
             _editConfig.LockSavedTerminalConnections = GUILayout.Toggle(
                 _editConfig.LockSavedTerminalConnections,
