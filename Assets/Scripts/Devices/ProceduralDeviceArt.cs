@@ -1256,32 +1256,74 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Paper cutout taped across the bullseye: authentic 7-box black & white lowercase "digital" logo
+            // Paper cutout taped casually at a crooked angle (-9.5 deg) across the bullseye:
+            // authentic 7-box black & white lowercase "digital" logo + masking tape strips
+            const int sw = 264, sh = 76;
+            var stamp = new Color32[sw * sh]; // alpha 0 = transparent
+
             Color32 paper = new Color32(246, 245, 240, 255);
+            Color32 paperBorder = new Color32(160, 156, 148, 255);
             Color32 decBlack = new Color32(10, 10, 12, 255);
             Color32 white = new Color32(250, 250, 250, 255);
-            Color32 tape = new Color32(218, 206, 174, 255);
+            Color32 tape = new Color32(224, 212, 178, 215);
 
-            FillRect(px, w, h, 144, 224, 224, 64, paper);
-            DrawBevelBorder(px, w, h, 144, 224, 224, 64, 2, new Color32(160, 156, 148, 255), new Color32(160, 156, 148, 255));
+            // White paper card centered in stamp
+            FillRect(stamp, sw, sh, 20, 6, 224, 64, paper);
+            DrawBevelBorder(stamp, sw, sh, 20, 6, 224, 64, 2, paperBorder, paperBorder);
 
             // 7 tall black rectangular tiles with thin white gaps and bold lowercase white sans-serif "d i g i t a l"
             const int boxW = 25;
             const int boxH = 48;
             const int gap = 4;
-            const int startX = 156;
-            const int boxY = 232;
+            const int startX = 32;
+            const int boxY = 14;
             char[] decLetters = { 'd', 'i', 'g', 'i', 't', 'a', 'l' };
             for (int i = 0; i < 7; i++)
             {
                 int bx = startX + i * (boxW + gap);
-                FillRect(px, w, h, bx, boxY, boxW, boxH, decBlack);
-                DrawDecLowercaseGlyph(px, w, h, decLetters[i], bx, boxY, boxW, boxH, white, decBlack);
+                FillRect(stamp, sw, sh, bx, boxY, boxW, boxH, decBlack);
+                DrawDecLowercaseGlyph(stamp, sw, sh, decLetters[i], bx, boxY, boxW, boxH, white, decBlack);
             }
 
             // Masking tape strips holding left & right edges of the paper cutout onto the dartboard
-            FillRect(px, w, h, 128, 246, 24, 18, tape);
-            FillRect(px, w, h, 360, 246, 24, 18, tape);
+            FillRect(stamp, sw, sh, 2, 28, 26, 20, tape);
+            FillRect(stamp, sw, sh, 236, 28, 26, 20, tape);
+
+            // Composite stamp rotated at a casual -9.5 degree tilt across the bullseye (256, 256)
+            float tiltRad = -9.5f * Mathf.Deg2Rad;
+            float cosT = Mathf.Cos(tiltRad);
+            float sinT = Mathf.Sin(tiltRad);
+            float scx = sw * 0.5f, scy = sh * 0.5f;
+
+            for (int y = 175; y < 340; y++)
+            {
+                int dstRow = y * w;
+                float dy = y - cy;
+                for (int x = 110; x < 405; x++)
+                {
+                    float dx = x - cx;
+                    float u = dx * cosT + dy * sinT + scx;
+                    float v = -dx * sinT + dy * cosT + scy;
+                    int ix = Mathf.RoundToInt(u);
+                    int iy = Mathf.RoundToInt(v);
+                    if (ix < 0 || ix >= sw || iy < 0 || iy >= sh)
+                        continue;
+
+                    Color32 src = stamp[iy * sw + ix];
+                    if (src.a == 0)
+                        continue;
+
+                    if (src.a == 255)
+                    {
+                        px[dstRow + x] = src;
+                    }
+                    else
+                    {
+                        float a = src.a / 255f;
+                        px[dstRow + x] = Color32.Lerp(px[dstRow + x], src, a);
+                    }
+                }
+            }
 
             return Store(key, CreateTex(key, w, h, px));
         }
