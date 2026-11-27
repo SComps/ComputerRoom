@@ -1,9 +1,107 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
 namespace ComputerRoom.Core
 {
+    public struct TerminalConnectionSpec
+    {
+        public string Host;
+        public int Port;
+        public string LuName;
+
+        public string FormatCanonical()
+        {
+            string h = (Host ?? "").Trim();
+            int p = Port > 0 ? Port : 3270;
+            string lu = (LuName ?? "").Trim();
+            return string.IsNullOrEmpty(lu) ? $"{h}:{p}" : $"{lu}@{h}:{p}";
+        }
+
+        /// <summary>
+        /// Parses "[lu@]hostname[:port]" into host, port (default 3270), and optional LU name.
+        /// </summary>
+        public static bool TryParse(string input, out TerminalConnectionSpec spec, out string error, int defaultPort = 3270)
+        {
+            spec = default;
+            error = null;
+
+            string raw = (input ?? "").Trim();
+            if (string.IsNullOrEmpty(raw))
+            {
+                error = "Host name is required.";
+                return false;
+            }
+
+            string lu = "";
+            string hostPort = raw;
+            int atIdx = raw.IndexOf('@');
+            if (atIdx >= 0)
+            {
+                lu = raw.Substring(0, atIdx).Trim();
+                hostPort = raw.Substring(atIdx + 1).Trim();
+            }
+
+            if (string.IsNullOrEmpty(hostPort))
+            {
+                error = "Host name is required after '@'.";
+                return false;
+            }
+
+            string host = hostPort;
+            int port = defaultPort > 0 ? defaultPort : 3270;
+
+            if (hostPort.StartsWith("[", StringComparison.Ordinal))
+            {
+                int closeBracket = hostPort.IndexOf(']');
+                if (closeBracket < 0)
+                {
+                    error = "Invalid IPv6 host format (missing ']').";
+                    return false;
+                }
+                host = hostPort.Substring(0, closeBracket + 1).Trim();
+                if (closeBracket + 1 < hostPort.Length && hostPort[closeBracket + 1] == ':')
+                {
+                    string portStr = hostPort.Substring(closeBracket + 2).Trim();
+                    if (!int.TryParse(portStr, out port) || port < 1 || port > 65535)
+                    {
+                        error = $"Invalid port '{portStr}' (must be 1-65535).";
+                        return false;
+                    }
+                }
+            }
+            else
+            {
+                int colonIdx = hostPort.LastIndexOf(':');
+                if (colonIdx > 0)
+                {
+                    string portStr = hostPort.Substring(colonIdx + 1).Trim();
+                    host = hostPort.Substring(0, colonIdx).Trim();
+                    if (!int.TryParse(portStr, out port) || port < 1 || port > 65535)
+                    {
+                        error = $"Invalid port '{portStr}' (must be 1-65535).";
+                        return false;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(host))
+            {
+                error = "Host name is required.";
+                return false;
+            }
+
+            spec = new TerminalConnectionSpec
+            {
+                Host = host,
+                Port = port,
+                LuName = lu
+            };
+            return true;
+        }
+    }
+
     [Serializable]
     public class RoomConfig
     {
@@ -27,6 +125,7 @@ namespace ComputerRoom.Core
         public string ExternalTerminalArgs = "{host}:{port}";
         public int Tn3270Port = 3270;
         public int HttpTimeoutSeconds = 5;
+        public List<string> SavedTerminalConnections = new List<string>();
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -77,6 +176,52 @@ namespace ComputerRoom.Core
             TryEnsureDir(CardReaderDirectory);
             TryEnsureDir(CardPunchDirectory);
             TryEnsureDir(PrinterOutputDirectory);
+
+            if (SavedTerminalConnections == null)
+                SavedTerminalConnections = new List<string>();
+            if (SavedTerminalConnections.Count == 0)
+            {
+                int p = Tn3270Port > 0 ? Tn3270Port : 3270;
+                SavedTerminalConnections.Add($"{GetHerculesHost()}:{p}");
+            }
+        }
+
+        public bool AddOrUpdateSavedConnection(string canonicalSpec)
+        {
+            if (string.IsNullOrWhiteSpace(canonicalSpec))
+                return false;
+
+            if (SavedTerminalConnections == null)
+                SavedTerminalConnections = new List<string>();
+
+            string trimmed = canonicalSpec.Trim();
+            for (int i = 0; i < SavedTerminalConnections.Count; i++)
+            {
+                if (string.Equals(SavedTerminalConnections[i], trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    SavedTerminalConnections[i] = trimmed;
+                    return false;
+                }
+            }
+            SavedTerminalConnections.Add(trimmed);
+            return true;
+        }
+
+        public bool RemoveSavedConnection(string canonicalSpec)
+        {
+            if (SavedTerminalConnections == null || string.IsNullOrWhiteSpace(canonicalSpec))
+                return false;
+
+            string trimmed = canonicalSpec.Trim();
+            for (int i = 0; i < SavedTerminalConnections.Count; i++)
+            {
+                if (string.Equals(SavedTerminalConnections[i], trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    SavedTerminalConnections.RemoveAt(i);
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static void TryEnsureDir(string dir)

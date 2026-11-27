@@ -81,6 +81,14 @@ namespace ComputerRoom.UI
         private string _ftLocalPath = "";
         private string _ftExtraOptions = "RECFM(F) LRECL(80) BLKSIZE(3120) SPACE(5,5) TRACKS";
 
+        // Unconnected user 3279 terminal connection selector state
+        private string _termHostInput = "";
+        private string _termPortInput = "3270";
+        private string _termLuInput = "";
+        private bool _termConnDropdownOpen;
+        private Vector2 _termConnDropdownScroll;
+        private bool _termAutoSaveConnection = true;
+
         // Styles
         private bool _stylesReady;
         private GUIStyle _boxStyle;
@@ -174,7 +182,12 @@ namespace ComputerRoom.UI
             else if (unit is MainframeUnit mf)
                 _iplAddressInput = mf.DefaultIplAddress;
             else if (unit is Terminal3279Unit term && !term.IsBuiltInConnected)
-                _ = ConnectJ3270Async(term);
+            {
+                if (term.IsMvsConsole)
+                    _ = ConnectJ3270Async(term);
+                else
+                    PopulateTerminalConnectionInputs(term);
+            }
         }
 
         private void ToggleSettings()
@@ -1065,10 +1078,17 @@ namespace ComputerRoom.UI
             GUILayout.BeginHorizontal();
             if (!term.IsBuiltInConnected)
             {
-                GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-                if (GUILayout.Button($"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(270), GUILayout.Height(26)))
-                    _ = ConnectJ3270Async(term);
-                GUI.backgroundColor = Color.white;
+                if (term.IsMvsConsole)
+                {
+                    GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                    if (GUILayout.Button($"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(270), GUILayout.Height(26)))
+                        _ = ConnectJ3270Async(term);
+                    GUI.backgroundColor = Color.white;
+                }
+                else
+                {
+                    GUILayout.Label($"Unconnected User Terminal [{term.CuuAddress}] — Select or enter a TN3270 host below", _subHeaderStyle);
+                }
             }
             else
             {
@@ -1076,6 +1096,8 @@ namespace ComputerRoom.UI
                 if (GUILayout.Button("Disconnect", GUILayout.Width(95), GUILayout.Height(26)))
                 {
                     term.DisconnectBuiltInJ3270();
+                    if (isUserTerm)
+                        PopulateTerminalConnectionInputs(term);
                     _actionFeedback = "Disconnected j3270 session.";
                 }
                 GUI.backgroundColor = Color.white;
@@ -1191,6 +1213,10 @@ namespace ComputerRoom.UI
                     : "";
                 GUILayout.Label($"IBM 3279 / 3179G (GDDM PSS + GOCA Vector + IND$FILE) — Click screen to place cursor, F1-F12 (Shift=PF13-24), Right Ctrl/Enter.{ftBanner}");
             }
+            else if (isUserTerm)
+            {
+                DrawUnconnectedUserTerminalSetup(term, cfg, session);
+            }
             else
             {
                 GUILayout.TextArea(
@@ -1203,6 +1229,221 @@ namespace ComputerRoom.UI
                     "  Waiting for j3270 TN3270 connection to Hercules...",
                     _monoStyle, GUILayout.Height(310));
             }
+        }
+
+        private void PopulateTerminalConnectionInputs(Terminal3279Unit term)
+        {
+            if (term == null) return;
+            _termHostInput = term.ActiveTargetHost ?? "";
+            _termPortInput = (term.ActiveTargetPort > 0 ? term.ActiveTargetPort : 3270).ToString();
+            _termLuInput = term.ActiveTargetLu ?? "";
+            _termConnDropdownOpen = false;
+        }
+
+        private bool TryBuildConnectionSpecFromInputs(out TerminalConnectionSpec spec, out string error)
+        {
+            spec = default;
+            error = null;
+
+            string hostField = (_termHostInput ?? "").Trim();
+            string portField = (_termPortInput ?? "").Trim();
+            string luField = (_termLuInput ?? "").Trim();
+
+            int fallbackPort = 3270;
+            if (!string.IsNullOrEmpty(portField))
+            {
+                if (!int.TryParse(portField, out fallbackPort) || fallbackPort < 1 || fallbackPort > 65535)
+                {
+                    error = $"Invalid port '{portField}' (must be 1-65535).";
+                    return false;
+                }
+            }
+
+            // Support typing full "[lu@]hostname[:port]" directly into the Host box
+            if (hostField.Contains("@") || hostField.Contains(":"))
+            {
+                if (!TerminalConnectionSpec.TryParse(hostField, out spec, out error, fallbackPort))
+                    return false;
+                if (string.IsNullOrWhiteSpace(spec.LuName) && !string.IsNullOrEmpty(luField))
+                    spec.LuName = luField;
+                return true;
+            }
+
+            if (string.IsNullOrEmpty(hostField))
+            {
+                error = "Host name is required.";
+                return false;
+            }
+
+            spec = new TerminalConnectionSpec
+            {
+                Host = hostField,
+                Port = fallbackPort,
+                LuName = luField
+            };
+            return true;
+        }
+
+        private void DrawUnconnectedUserTerminalSetup(Terminal3279Unit term, RoomConfig cfg, J3270Session session)
+        {
+            var savedList = cfg != null && cfg.SavedTerminalConnections != null
+                ? cfg.SavedTerminalConnections
+                : new List<string>();
+
+            bool previewValid = TryBuildConnectionSpecFromInputs(out var previewSpec, out string previewErr);
+            string canonicalPreview = previewValid ? previewSpec.FormatCanonical() : "(invalid connection target)";
+
+            GUILayout.BeginVertical(_hudBadgeStyle);
+            GUILayout.Label("TN3270 Connection Setup", _subHeaderStyle);
+            GUILayout.Space(4);
+
+            // Row 1: Saved Connections Dropdown
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Saved List:", GUILayout.Width(82));
+            string dropdownLabel = $"{(savedList.Count > 0 ? canonicalPreview : "No saved connections")}   {(_termConnDropdownOpen ? "▲" : "▼")}";
+            if (GUILayout.Button(dropdownLabel, GUILayout.Height(24), GUILayout.ExpandWidth(true)))
+                _termConnDropdownOpen = !_termConnDropdownOpen;
+
+            bool existsInSaved = previewValid && savedList.Exists(s => string.Equals(s, canonicalPreview, StringComparison.OrdinalIgnoreCase));
+            GUI.enabled = existsInSaved && cfg != null;
+            if (GUILayout.Button("Remove", GUILayout.Width(72), GUILayout.Height(24)))
+            {
+                if (cfg.RemoveSavedConnection(canonicalPreview))
+                {
+                    RoomConfigService.Save(cfg);
+                    _actionFeedback = $"Removed '{canonicalPreview}' from saved connections.";
+                }
+            }
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+
+            // Expandable Dropdown List of saved lu@hostname:port / hostname:port entries
+            if (_termConnDropdownOpen)
+            {
+                GUILayout.Space(2);
+                GUILayout.BeginVertical(GUI.skin.box);
+                if (savedList.Count == 0)
+                {
+                    GUILayout.Label("  (No saved hosts yet — enter Host, Port, and optional LU below and click Save or Connect.)");
+                }
+                else
+                {
+                    float listHeight = Mathf.Min(140f, savedList.Count * 26f + 8f);
+                    _termConnDropdownScroll = GUILayout.BeginScrollView(_termConnDropdownScroll, GUILayout.Height(listHeight));
+                    for (int i = 0; i < savedList.Count; i++)
+                    {
+                        string entry = savedList[i];
+                        bool isCurrent = previewValid && string.Equals(entry, canonicalPreview, StringComparison.OrdinalIgnoreCase);
+                        GUI.backgroundColor = isCurrent ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+                        if (GUILayout.Button(entry, GUILayout.Height(24)))
+                        {
+                            if (TerminalConnectionSpec.TryParse(entry, out var parsed, out _))
+                            {
+                                _termHostInput = parsed.Host;
+                                _termPortInput = parsed.Port.ToString();
+                                _termLuInput = parsed.LuName ?? "";
+                            }
+                            else
+                            {
+                                _termHostInput = entry;
+                                _termPortInput = "3270";
+                                _termLuInput = "";
+                            }
+                            _termConnDropdownOpen = false;
+                            _actionFeedback = $"Selected saved connection: {entry}";
+                        }
+                        GUI.backgroundColor = Color.white;
+                    }
+                    GUILayout.EndScrollView();
+                }
+                GUILayout.EndVertical();
+            }
+
+            GUILayout.Space(6);
+
+            // Row 2: Direct entry for Host (also accepts lu@host:port), Port, and optional LU
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Host:", GUILayout.Width(40));
+            _termHostInput = GUILayout.TextField(_termHostInput ?? "", GUILayout.ExpandWidth(true));
+
+            GUILayout.Space(8);
+            GUILayout.Label("Port:", GUILayout.Width(36));
+            _termPortInput = GUILayout.TextField(_termPortInput ?? "3270", GUILayout.Width(64));
+
+            GUILayout.Space(8);
+            GUILayout.Label("LU (optional):", GUILayout.Width(86));
+            _termLuInput = GUILayout.TextField(_termLuInput ?? "", GUILayout.Width(130));
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
+
+            // Row 3: Canonical format preview + Save / Connect actions
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Target: {canonicalPreview}", GUILayout.ExpandWidth(true));
+            _termAutoSaveConnection = GUILayout.Toggle(_termAutoSaveConnection, " Save on Connect", GUILayout.Width(130));
+
+            if (GUILayout.Button("Save to List", GUILayout.Width(96), GUILayout.Height(28)))
+            {
+                if (!TryBuildConnectionSpecFromInputs(out var spec, out string err))
+                {
+                    _actionFeedback = err;
+                }
+                else if (cfg != null)
+                {
+                    string canonical = spec.FormatCanonical();
+                    _termHostInput = spec.Host;
+                    _termPortInput = spec.Port.ToString();
+                    _termLuInput = spec.LuName ?? "";
+                    cfg.AddOrUpdateSavedConnection(canonical);
+                    RoomConfigService.Save(cfg);
+                    _actionFeedback = $"Saved connection: {canonical}";
+                }
+            }
+
+            GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+            if (GUILayout.Button("Connect", GUILayout.Width(100), GUILayout.Height(28)))
+            {
+                if (!TryBuildConnectionSpecFromInputs(out var spec, out string err))
+                {
+                    _actionFeedback = err;
+                }
+                else
+                {
+                    string canonical = spec.FormatCanonical();
+                    _termHostInput = spec.Host;
+                    _termPortInput = spec.Port.ToString();
+                    _termLuInput = spec.LuName ?? "";
+                    _termConnDropdownOpen = false;
+
+                    if (_termAutoSaveConnection && cfg != null)
+                    {
+                        cfg.AddOrUpdateSavedConnection(canonical);
+                        RoomConfigService.Save(cfg);
+                    }
+
+                    term.SetCustomConnectionTarget(spec.Host, spec.Port, spec.LuName);
+                    _ = ConnectJ3270Async(term);
+                }
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label("Tip: You may enter Host / Port / optional LU separately, or paste lu@hostname:port (or hostname:port) into Host.");
+            GUILayout.EndVertical();
+
+            GUILayout.Space(6);
+            string statusLine = session != null && !string.IsNullOrWhiteSpace(session.StatusMessage)
+                ? session.StatusMessage
+                : "Unconnected";
+            GUILayout.TextArea(
+                "  j3270 — IBM 3279 / 3179G COLOR GRAPHICS DISPLAY STATION (UNCONNECTED)\n" +
+                "  =====================================================================\n" +
+                $"  Device CUU     : {term.CuuAddress}\n" +
+                $"  Target         : {canonicalPreview}\n" +
+                $"  Status         : {statusLine}\n\n" +
+                "  Choose a saved host from the dropdown above or type a new Host, Port,\n" +
+                "  and optional LU name, then click Connect.",
+                _monoStyle, GUILayout.ExpandHeight(true));
         }
 
         private void DrawModelButton(Terminal3279Unit term, string label, int altRows, int altCols)
@@ -1377,7 +1618,7 @@ namespace ComputerRoom.UI
 
         private async System.Threading.Tasks.Task ConnectJ3270Async(Terminal3279Unit term)
         {
-            _actionFeedback = $"Connecting built-in j3270 to {term.ResolvedHerculesHost}:{term.ResolvedHerculesPort}...";
+            _actionFeedback = $"Connecting built-in j3270 to {term.FormatActiveConnectionSpec()}...";
             _actionFeedback = await term.ConnectBuiltInJ3270Async();
         }
 

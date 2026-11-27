@@ -58,15 +58,61 @@ namespace ComputerRoom.Devices
             }
         }
 
+        // Optional user-specified connection target override (for unconnected user terminals)
+        public string CustomHost { get; private set; } = "";
+        public int CustomPort { get; private set; } = 0;
+        public string CustomLuName { get; private set; } = "";
+        public bool HasCustomTarget => !IsMvsConsole && !string.IsNullOrWhiteSpace(CustomHost) && CustomPort > 0;
+
+        public void SetCustomConnectionTarget(string host, int port, string luName)
+        {
+            if (IsMvsConsole)
+                return;
+            CustomHost = (host ?? "").Trim();
+            CustomPort = port > 0 ? port : 3270;
+            CustomLuName = (luName ?? "").Trim();
+        }
+
+        public void ClearCustomConnectionTarget()
+        {
+            CustomHost = "";
+            CustomPort = 0;
+            CustomLuName = "";
+        }
+
+        public string ActiveTargetHost => HasCustomTarget ? CustomHost : ResolvedHerculesHost;
+        public int ActiveTargetPort => HasCustomTarget ? CustomPort : ResolvedHerculesPort;
+        public string ActiveTargetLu => HasCustomTarget
+            ? CustomLuName
+            : (!string.IsNullOrWhiteSpace(LuName)
+                ? LuName.Trim()
+                : (BoundDeviceInfo != null ? (BoundDeviceInfo.TerminalGroup ?? "").Trim() : ""));
+
+        public string FormatActiveConnectionSpec()
+        {
+            var spec = new TerminalConnectionSpec
+            {
+                Host = ActiveTargetHost,
+                Port = ActiveTargetPort,
+                LuName = ActiveTargetLu
+            };
+            return spec.FormatCanonical();
+        }
+
         public override string StatusSummary
         {
             get
             {
                 if (IsBuiltInConnected)
-                    return $"j3270 LIVE • {ResolvedHerculesHost}:{ResolvedHerculesPort} • {CuuAddress} • Click to open terminal";
+                {
+                    string hostPort = BuiltInSession != null && !string.IsNullOrEmpty(BuiltInSession.ConnectedHost)
+                        ? $"{BuiltInSession.ConnectedHost}:{BuiltInSession.ConnectedPort}"
+                        : $"{ActiveTargetHost}:{ActiveTargetPort}";
+                    return $"j3270 LIVE • {hostPort} • {CuuAddress} • Click to open terminal";
+                }
                 return BoundDeviceInfo != null
-                    ? $"j3270 3279 Display • {BoundDeviceInfo.CuuAddress} ({ResolvedHerculesHost}:{ResolvedHerculesPort}) • Click to connect"
-                    : $"j3270 3279 Display ({ResolvedHerculesHost}:{ResolvedHerculesPort}) • Click to connect";
+                    ? $"j3270 3279 Display • {BoundDeviceInfo.CuuAddress} (Unconnected) • Click to configure & connect"
+                    : $"j3270 3279 Display (Unconnected) • Click to configure & connect";
             }
         }
 
@@ -194,8 +240,8 @@ namespace ComputerRoom.Devices
                         await Task.Delay(waitMs);
                 }
 
-                string host = ResolvedHerculesHost;
-                int port = ResolvedHerculesPort;
+                string host = HasCustomTarget ? CustomHost : ResolvedHerculesHost;
+                int port = HasCustomTarget ? CustomPort : ResolvedHerculesPort;
                 string targetCuu = string.IsNullOrWhiteSpace(CuuAddress) ? "0010" : CuuAddress.ToUpperInvariant().PadLeft(4, '0');
 
                 // Strict pre-check: if 0010 is already open by another client, refuse to connect
@@ -220,9 +266,11 @@ namespace ComputerRoom.Devices
 
                 string luName = IsMvsConsole
                     ? (hasDedicatedConsolePort ? "" : (string.IsNullOrWhiteSpace(LuName) ? "CONSOLE" : LuName.Trim()))
-                    : (!string.IsNullOrWhiteSpace(LuName)
-                        ? LuName.Trim()
-                        : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : ""));
+                    : (HasCustomTarget
+                        ? CustomLuName
+                        : (!string.IsNullOrWhiteSpace(LuName)
+                            ? LuName.Trim()
+                            : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : "")));
 
                 bool ok = await BuiltInSession.ConnectAsync(host, port, luName);
                 _lastRenderedVersion = -1;
