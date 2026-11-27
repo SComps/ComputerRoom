@@ -153,7 +153,17 @@ namespace ComputerRoom.UI
                 RefreshCardLists();
             }
             else if (unit is Printer1403Unit prt)
-                RefreshPrintoutList(prt);
+            {
+                if (prt.IsClusterPrinter3287)
+                {
+                    if (!prt.Is3287Connected)
+                        _ = prt.ConnectBuiltIn3287Async();
+                }
+                else
+                {
+                    RefreshPrintoutList(prt);
+                }
+            }
             else if (unit is OperatorConsoleUnit)
             {
                 _consoleRefreshTimer = 0f;
@@ -658,6 +668,12 @@ namespace ComputerRoom.UI
 
         private void DrawPrinter1403Body(Printer1403Unit printer)
         {
+            if (printer.IsClusterPrinter3287)
+            {
+                DrawClusterPrinter3287Body(printer);
+                return;
+            }
+
             var cfg = RoomDeviceManager.Instance?.Config;
             var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
 
@@ -725,6 +741,47 @@ namespace ComputerRoom.UI
             GUILayout.TextArea(_printoutText, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
             GUILayout.EndHorizontal();
+        }
+
+        private void DrawClusterPrinter3287Body(Printer1403Unit printer)
+        {
+            string lu = printer.Resolve3287LuName();
+            string host = RoomDeviceManager.Instance?.Config?.GetHerculesHost() ?? "127.0.0.1";
+            int port = (RoomDeviceManager.Instance?.LatestSnapshot != null && RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port > 0)
+                ? RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port
+                : (RoomDeviceManager.Instance?.Config?.Tn3270Port ?? 3270);
+
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = printer.Is3287Connected ? new Color(0.22f, 0.72f, 0.35f) : new Color(0.28f, 0.55f, 0.85f);
+            if (GUILayout.Button(printer.Is3287Connected ? $"Reconnect LU {lu}" : $"Connect LU {lu}", GUILayout.Width(145)))
+            {
+                printer.DisconnectBuiltIn3287();
+                _ = printer.ConnectBuiltIn3287Async();
+                _actionFeedback = $"Connecting IBM 3287 (LU {lu}) to {host}:{port}...";
+            }
+            GUI.backgroundColor = Color.white;
+            if (printer.Is3287Connected && GUILayout.Button("Disconnect", GUILayout.Width(95)))
+            {
+                printer.DisconnectBuiltIn3287();
+                _actionFeedback = $"Disconnected IBM 3287 (LU {lu}).";
+            }
+            if (GUILayout.Button("Clear Paper", GUILayout.Width(95)))
+            {
+                printer.Clear3287Buffer();
+                _actionFeedback = "Cleared 3287 print buffer.";
+            }
+            if (GUILayout.Button("Save Output...", GUILayout.Width(110)))
+            {
+                _actionFeedback = printer.Save3287BufferToDisk();
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"TN3270E {host}:{port} • LU {lu} • {(printer.Is3287Connected ? "LIVE" : "Offline")} • {printer.Total3287LinesReceived} lines");
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandHeight(true));
+            GUILayout.TextArea(printer.Get3287LiveBufferText(), _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.EndScrollView();
         }
 
         private void LoadSelectedPrintout(PrintoutFileInfo file)

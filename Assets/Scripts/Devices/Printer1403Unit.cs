@@ -35,8 +35,59 @@ namespace ComputerRoom.Devices
         private bool _isConnecting3287;
         private readonly object _pending3287Lock = new object();
         private int _pending3287Lines;
+        private readonly System.Text.StringBuilder _live3287Buffer = new System.Text.StringBuilder(4096);
+        public int Total3287LinesReceived { get; private set; }
 
         public bool Is3287Connected => _pr3287Session != null && _pr3287Session.IsConnected;
+        public string Pr3287StatusText => _pr3287Session != null ? _pr3287Session.StatusMessage : "Disconnected";
+
+        public string Get3287LiveBufferText()
+        {
+            lock (_pending3287Lock)
+            {
+                if (_live3287Buffer.Length == 0)
+                    return $"[IBM 3287 Cluster Printer — TN3270E LU {Resolve3287LuName()}]\n" +
+                           $"Status: {(Is3287Connected ? "Connected & waiting for host print data" : Pr3287StatusText)}\n\n" +
+                           "Print output sent by MVS / VTAM to this 3287 LU will appear here live.";
+                return _live3287Buffer.ToString();
+            }
+        }
+
+        public void Clear3287Buffer()
+        {
+            lock (_pending3287Lock)
+            {
+                _live3287Buffer.Clear();
+                Total3287LinesReceived = 0;
+            }
+        }
+
+        public string Save3287BufferToDisk()
+        {
+            string text;
+            lock (_pending3287Lock)
+                text = _live3287Buffer.ToString();
+
+            if (string.IsNullOrEmpty(text))
+                return "No 3287 print data to save yet.";
+
+            try
+            {
+                string outDir = RoomDeviceManager.Instance?.Config?.PrinterOutputDirectory;
+                if (string.IsNullOrWhiteSpace(outDir))
+                    outDir = Application.persistentDataPath;
+                if (!Directory.Exists(outDir))
+                    Directory.CreateDirectory(outDir);
+                string cuu = string.IsNullOrWhiteSpace(CuuAddress) ? "00C7" : CuuAddress.ToUpperInvariant();
+                string path = Path.Combine(outDir, $"prt_{cuu}.txt");
+                File.WriteAllText(path, text);
+                return $"Saved to {path}";
+            }
+            catch (Exception ex)
+            {
+                return $"Save failed: {ex.Message}";
+            }
+        }
 
         protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
             ? new Vector3(0.22f, 0.885f, 0.214f)
@@ -349,28 +400,14 @@ namespace ComputerRoom.Devices
 
         private void Handle3287PrintData(string text, int lineCount)
         {
-            try
-            {
-                string outDir = RoomDeviceManager.Instance?.Config?.PrinterOutputDirectory;
-                if (!string.IsNullOrWhiteSpace(outDir))
-                {
-                    if (!Directory.Exists(outDir))
-                        Directory.CreateDirectory(outDir);
-                    string cuu = string.IsNullOrWhiteSpace(CuuAddress) ? "00C7" : CuuAddress.ToUpperInvariant();
-                    string path = Path.Combine(outDir, $"prt_{cuu}.txt");
-                    using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
-                    using (var sw = new StreamWriter(fs))
-                    {
-                        sw.Write(text);
-                    }
-                    _resolvedSpoolPath = path;
-                    _lastSpoolLength = new FileInfo(path).Length;
-                }
-            }
-            catch { }
-
             lock (_pending3287Lock)
+            {
+                _live3287Buffer.Append(text);
+                if (_live3287Buffer.Length > 131072)
+                    _live3287Buffer.Remove(0, _live3287Buffer.Length - 98304);
+                Total3287LinesReceived += Math.Max(1, lineCount);
                 _pending3287Lines += Math.Max(1, lineCount);
+            }
         }
 
         private void OnApplicationQuit() => DisconnectBuiltIn3287();
