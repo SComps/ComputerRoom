@@ -41,16 +41,19 @@ All editions are available on the [Releases page](https://github.com/SComps/Comp
 
 ## Quick Controls
 
-| Input | Action |
-| :--- | :--- |
-| `W` `A` `S` `D` + Mouse | Walk around the computer room |
-| `Left Click` / `E` | Interact with the device you're aiming at |
-| `Mouse Wheel` / `Middle Click` | Smooth zoom in/out along view / reset zoom |
-| `1` – `8` | Quick-teleport to major computer room stations |
-| `F10` | Open Settings (Hercules, Printers/PDF, Manuals, Audio Mix, Terminal Connections) |
-| `Esc` | Close active panel or release mouse cursor |
+Full **Keyboard + Mouse** and **Game Controller** (Xbox, PlayStation, Nintendo Switch, and generic gamepads, with automatic button prompts) navigation are supported:
 
-See [USER_GUIDE.md](USER_GUIDE.md) for full setup, Hercules configuration, and operating instructions.
+| Action | Keyboard / Mouse | Game Controller |
+| :--- | :--- | :--- |
+| Walk / Sprint | `W` `A` `S` `D` or Arrow Keys (`Shift` to sprint) | Left Stick (click Left Stick to sprint) |
+| Look Around | Mouse | Right Stick |
+| Smooth Zoom / Reset | `Mouse Wheel` / `Middle Click` | — |
+| Interact with Device | `Left Click` or `E` | `A` (Xbox) / `Cross` (PS) / `B` (Switch) |
+| Quick-Teleport Stations | `1` – `8` | D-Pad |
+| Settings | `F10` | `Menu` / `Options` / `+` / `Start` |
+| Close Panel / Release Cursor | `Esc` | `B` (Xbox) / `Circle` (PS) / `A` (Switch) |
+
+See the included `USER_GUIDE.md` in each download for full setup, Hercules configuration, and operating instructions.
 
 ---
 
