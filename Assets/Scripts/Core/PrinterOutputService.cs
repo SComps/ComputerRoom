@@ -17,7 +17,7 @@ namespace ComputerRoom.Core
     {
         private static readonly HashSet<string> SupportedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".txt", ".prt", ".out", ".log", ".lst", ".pdf"
+            ".txt", ".prt", ".out", ".log", ".lst", ".listing", ".pdf"
         };
 
         private readonly string _directoryPath;

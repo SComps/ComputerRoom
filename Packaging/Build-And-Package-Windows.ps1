@@ -144,6 +144,15 @@ if ($buildFullVm370 -and (Test-Path $Vm370Src)) {
             throw "robocopy herc-http-root failed with exit code $LASTEXITCODE"
         }
     }
+    $winHercSrc = Join-Path $Tk5Src "hercules\windows\64"
+    $winHercDst = Join-Path $Vm370Dst "hercules\windows\64"
+    if ((Test-Path $winHercSrc) -and -not (Test-Path (Join-Path $winHercDst "hercules.exe"))) {
+        Write-Host "      Bundling Hercules Windows x64 runtime into VM370CE.V1.R1.2\hercules\windows\64..." -ForegroundColor Yellow
+        & robocopy $winHercSrc $winHercDst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+        if ($LASTEXITCODE -ge 8) {
+            throw "robocopy VM370CE Hercules runtime failed with exit code $LASTEXITCODE"
+        }
+    }
 }
 Write-Host "      Build folder verified: $BuildDir" -ForegroundColor Green
 

@@ -136,6 +136,7 @@ if [ -f "$SCRIPT_DIR/mvs-tk5/mvs" ]; then
 fi
 if [ -d "$SCRIPT_DIR/VM370CE.V1.R1.2" ]; then
     chmod +x "$SCRIPT_DIR/VM370CE.V1.R1.2/"*.sh 2>/dev/null || true
+    chmod +x "$SCRIPT_DIR/VM370CE.V1.R1.2/hercules/linux/64/bin/"* 2>/dev/null || true
 fi
 exec "$SCRIPT_DIR/ComputerRoom.x86_64" "$@"
 '@
@@ -200,6 +201,7 @@ if [ -f "$INSTALL_DIR/mvs-tk5/mvs" ]; then
 fi
 if [ -d "$INSTALL_DIR/VM370CE.V1.R1.2" ]; then
     chmod +x "$INSTALL_DIR/VM370CE.V1.R1.2/"*.sh 2>/dev/null || true
+    chmod +x "$INSTALL_DIR/VM370CE.V1.R1.2/hercules/linux/64/bin/"* 2>/dev/null || true
 fi
 
 DESKTOP_CONTENT="[Desktop Entry]
@@ -283,6 +285,15 @@ if ($buildFullVm370 -and (Test-Path $Vm370Src)) {
         & robocopy $HttpRootSrc $HttpRootDst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
         if ($LASTEXITCODE -ge 8) {
             throw "robocopy herc-http-root failed with exit code $LASTEXITCODE"
+        }
+    }
+    $linHercSrc = Join-Path $Tk5Src "hercules\linux\64"
+    $linHercDst = Join-Path $Vm370Dst "hercules\linux\64"
+    if ((Test-Path $linHercSrc) -and -not (Test-Path (Join-Path $linHercDst "bin\hercules"))) {
+        Write-Host "      Bundling Hercules Linux x64 runtime into VM370CE.V1.R1.2\hercules\linux\64..." -ForegroundColor Yellow
+        & robocopy $linHercSrc $linHercDst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+        if ($LASTEXITCODE -ge 8) {
+            throw "robocopy VM370CE Linux Hercules runtime failed with exit code $LASTEXITCODE"
         }
     }
 }

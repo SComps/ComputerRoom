@@ -745,29 +745,41 @@ namespace ComputerRoom.UI
                     _ = SyncHerculesNowAsync();
                 GUILayout.EndHorizontal();
 
+                var activeOsProf = MainframeOsProfiles.Parse(RoomDeviceManager.Instance?.Config?.MainframeOs);
+                bool isVmFamily = activeOsProf.Os == MainframeOsType.Vm370 || activeOsProf.Os == MainframeOsType.Vmsp || activeOsProf.Os == MainframeOsType.Zvm73;
+                string shutdownHeader = isVmFamily ? $"System Shutdown ({activeOsProf.DisplayName} / Hercules)" : "System Shutdown (MVS TK5 / Hercules)";
+                string shutdownDesc = isVmFamily
+                    ? $"Gracefully shut down {activeOsProf.DisplayName} via CP SHUTDOWN (does not close Computer Room)."
+                    : "Gracefully shut down MVS 3.8j TK5 and exit Hercules (does not close Computer Room).";
+                string shutdownBtn = isVmFamily ? $"Shutdown {activeOsProf.DisplayName}..." : "Shutdown MVS (TK5)...";
+                string shutdownConfirmLabel = isVmFamily
+                    ? $"Confirm Graceful {activeOsProf.DisplayName} Shutdown (/shutdown)"
+                    : "Confirm Graceful MVS Shutdown (script scripts/shutdown)";
+                string shutdownCmd = isVmFamily ? "/shutdown" : "script scripts/shutdown";
+
                 GUILayout.Space(14);
                 GUILayout.BeginVertical(GUI.skin.box);
-                GUILayout.Label("System Shutdown (MVS TK5 / Hercules)", _subHeaderStyle);
+                GUILayout.Label(shutdownHeader, _subHeaderStyle);
                 if (!_confirmMvsShutdown)
                 {
-                    GUILayout.Label("Gracefully shut down MVS 3.8j TK5 and exit Hercules (does not close Computer Room).");
+                    GUILayout.Label(shutdownDesc);
                     GUILayout.Space(4);
                     GUI.backgroundColor = new Color(0.85f, 0.32f, 0.25f);
-                    if (GUILayout.Button("Shutdown MVS (TK5)...", GUILayout.Width(210), GUILayout.Height(30)))
+                    if (GUILayout.Button(shutdownBtn, GUILayout.Width(210), GUILayout.Height(30)))
                         _confirmMvsShutdown = true;
                     GUI.backgroundColor = Color.white;
                 }
                 else
                 {
-                    GUILayout.Label("Are you sure you want to shut down the running Hercules / MVS instance?");
+                    GUILayout.Label($"Are you sure you want to shut down the running Hercules / {activeOsProf.DisplayName} instance?");
                     GUILayout.Space(4);
                     GUILayout.BeginHorizontal();
                     GUI.backgroundColor = new Color(0.88f, 0.26f, 0.22f);
-                    if (GUILayout.Button("Confirm Graceful MVS Shutdown (script scripts/shutdown)", GUILayout.Height(30)))
+                    if (GUILayout.Button(shutdownConfirmLabel, GUILayout.Height(30)))
                     {
                         _confirmMvsShutdown = false;
-                        _actionFeedback = "Initiated graceful TK5 MVS shutdown (script scripts/shutdown — ~30-60s)...";
-                        _ = SendMainframeCmdAsync("script scripts/shutdown");
+                        _actionFeedback = $"Initiated graceful {activeOsProf.DisplayName} shutdown ({shutdownCmd})...";
+                        _ = SendMainframeCmdAsync(shutdownCmd);
                     }
                     GUI.backgroundColor = new Color(0.70f, 0.22f, 0.22f);
                     if (GUILayout.Button("Immediate Exit (exit)", GUILayout.Width(155), GUILayout.Height(30)))
