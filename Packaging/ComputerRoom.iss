@@ -124,8 +124,8 @@ Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,VM370CE.V1.R1.2\*,VM370CE.V1.R1.2,herc-http-root\*,herc-http-root,computer_room_config.json,*.log,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 #if BundleEdition == "Vm370Ce"
-; Bundled VM/370 Community Edition + Hercules HTTP Root
-Source: "{#BuildDir}\VM370CE.V1.R1.2\*"; DestDir: "{app}\VM370CE.V1.R1.2"; Components: vm370; Flags: ignoreversion recursesubdirs createallsubdirs
+; Bundled VM/370 Community Edition + Hercules HTTP Root (VM370CE skipped if user chooses to keep existing installation)
+Source: "{#BuildDir}\VM370CE.V1.R1.2\*"; DestDir: "{app}\VM370CE.V1.R1.2"; Components: vm370; Check: ShouldInstallVm370; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#BuildDir}\herc-http-root\*"; DestDir: "{app}\herc-http-root"; Components: vm370; Flags: ignoreversion recursesubdirs createallsubdirs
 #elif Str(IncludeTk5) != "0"
 ; Bundled MVS 3.8j TK5 distribution (skipped if user chooses to keep an existing mvs-tk5 installation)
@@ -247,6 +247,102 @@ begin
       S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Keeping existing installation (will not be overwritten)' + NewLine + NewLine
     else
       S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Replacing existing installation with fresh bundled copy' + NewLine + NewLine;
+  end;
+  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
+  Result := S;
+end;
+#elif BundleEdition == "Vm370Ce"
+[Code]
+var
+  KeepExistingVm370: Boolean;
+  LastPromptedVm370Dir: String;
+
+function HasExistingVm370(const AppDir: String): Boolean;
+var
+  VmDir: String;
+begin
+  VmDir := AddBackslash(AppDir) + 'VM370CE.V1.R1.2';
+  Result := DirExists(VmDir) and
+            (FileExists(AddBackslash(VmDir) + 'vm370ce.conf') or
+             DirExists(AddBackslash(VmDir) + 'disks'));
+end;
+
+function ShouldInstallVm370: Boolean;
+begin
+  Result := not KeepExistingVm370;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  KeepExistingVm370 := False;
+  LastPromptedVm370Dir := '';
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if WizardSilent and WizardIsComponentSelected('vm370') and HasExistingVm370(ExpandConstant('{app}')) then
+    KeepExistingVm370 := True;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  AppDir, VmDir: String;
+begin
+  Result := True;
+
+  if CurPageID = wpSelectComponents then
+  begin
+    AppDir := WizardDirValue;
+    VmDir := AddBackslash(AppDir) + 'VM370CE.V1.R1.2';
+
+    if WizardIsComponentSelected('vm370') and HasExistingVm370(AppDir) then
+    begin
+      if CompareText(LastPromptedVm370Dir, VmDir) <> 0 then
+      begin
+        LastPromptedVm370Dir := VmDir;
+        if WizardSilent then
+        begin
+          KeepExistingVm370 := True;
+        end
+        else
+        begin
+          KeepExistingVm370 := (MsgBox(
+            'An existing VM/370 Community Edition installation was detected at:' + #13#10 +
+            VmDir + #13#10#13#10 +
+            'Would you like to KEEP your existing VM370CE.V1.R1.2 folder (preserving your CMS minidisks, shadow disks, I/O files, and configuration)?' + #13#10#13#10 +
+            'Click YES to keep your existing VM/370-CE untouched (Recommended).' + #13#10 +
+            'Click NO to replace VM370CE.V1.R1.2 with a fresh copy.',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES);
+        end;
+      end;
+    end
+    else
+    begin
+      KeepExistingVm370 := False;
+      LastPromptedVm370Dir := '';
+    end;
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  S: String;
+begin
+  S := '';
+  if MemoUserInfoInfo <> '' then S := S + MemoUserInfoInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
+  if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
+  if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;
+  if WizardIsComponentSelected('vm370') and HasExistingVm370(WizardDirValue) then
+  begin
+    if KeepExistingVm370 then
+      S := S + 'VM/370 Community Edition:' + NewLine + Space + 'Keeping existing installation (will not be overwritten)' + NewLine + NewLine
+    else
+      S := S + 'VM/370 Community Edition:' + NewLine + Space + 'Replacing existing installation with fresh bundled copy' + NewLine + NewLine;
   end;
   if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
   if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;

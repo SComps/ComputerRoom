@@ -202,9 +202,9 @@ namespace ComputerRoom.Editor
             // 4. Create & Populate Scene
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.36f, 0.40f, 0.46f);
-            RenderSettings.ambientEquatorColor = new Color(0.24f, 0.26f, 0.30f);
-            RenderSettings.ambientGroundColor = new Color(0.14f, 0.15f, 0.17f);
+            RenderSettings.ambientSkyColor = new Color(0.32f, 0.36f, 0.42f);
+            RenderSettings.ambientEquatorColor = new Color(0.20f, 0.22f, 0.26f);
+            RenderSettings.ambientGroundColor = new Color(0.09f, 0.10f, 0.12f);
 
             BuildPostProcessingVolume();
 
@@ -533,10 +533,14 @@ namespace ComputerRoom.Editor
                     lightGo.transform.position = new Vector3(x, height - 0.28f, z);
                     var l = lightGo.AddComponent<Light>();
                     l.type = LightType.Point;
-                    l.color = new Color(0.93f, 0.97f, 1.0f);
-                    l.intensity = 5.2f;
-                    l.range = 10.0f;
-                    l.shadows = (Mathf.Approximately(x, -2.0f) && Mathf.Approximately(z, 0f)) ? LightShadows.Soft : LightShadows.None;
+                    bool isShadowKey = (Mathf.Approximately(x, -2.0f) || Mathf.Approximately(x, 2.0f)) &&
+                                       (Mathf.Approximately(z, -5.0f) || Mathf.Approximately(z, 5.0f));
+                    l.color = isShadowKey ? new Color(0.95f, 0.98f, 1.0f) : new Color(0.90f, 0.95f, 1.0f);
+                    l.intensity = isShadowKey ? 6.2f : 3.2f;
+                    l.range = isShadowKey ? 11.5f : 8.5f;
+                    l.shadows = isShadowKey ? LightShadows.Soft : LightShadows.None;
+                    if (isShadowKey)
+                        l.shadowStrength = 0.68f;
                 }
             }
 
@@ -916,27 +920,27 @@ namespace ComputerRoom.Editor
             if (!profile.TryGet<Bloom>(out var bloom))
                 bloom = profile.Add<Bloom>(true);
             bloom.threshold.overrideState = true;
-            bloom.threshold.value = 0.95f;
+            bloom.threshold.value = 0.88f;
             bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.32f;
+            bloom.intensity.value = 0.42f;
             bloom.scatter.overrideState = true;
-            bloom.scatter.value = 0.65f;
+            bloom.scatter.value = 0.68f;
 
             if (!profile.TryGet<ColorAdjustments>(out var colorAdj))
                 colorAdj = profile.Add<ColorAdjustments>(true);
             colorAdj.postExposure.overrideState = true;
-            colorAdj.postExposure.value = -0.10f;
+            colorAdj.postExposure.value = -0.08f;
             colorAdj.contrast.overrideState = true;
-            colorAdj.contrast.value = 10f;
+            colorAdj.contrast.value = 14f;
             colorAdj.saturation.overrideState = true;
-            colorAdj.saturation.value = 6f;
+            colorAdj.saturation.value = 9f;
 
             if (!profile.TryGet<Vignette>(out var vig))
                 vig = profile.Add<Vignette>(true);
             vig.intensity.overrideState = true;
-            vig.intensity.value = 0.16f;
+            vig.intensity.value = 0.20f;
             vig.smoothness.overrideState = true;
-            vig.smoothness.value = 0.35f;
+            vig.smoothness.value = 0.38f;
 
             EditorUtility.SetDirty(profile);
 

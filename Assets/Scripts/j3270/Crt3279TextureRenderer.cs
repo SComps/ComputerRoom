@@ -304,8 +304,27 @@ namespace j3270
                 DrawString("^ INS", insX, oiaY + 2, new Color32(255, 215, 72, 255), true);
             }
 
+            ApplySubtleCrtScanlines();
             Texture.SetPixels32(_pixels);
             Texture.Apply(false, false);
+        }
+
+        private void ApplySubtleCrtScanlines()
+        {
+            // Gentle ~7% alternating phosphor scanline shading for authentic 1979 IBM 3279 CRT texture
+            for (int y = 0; y < _texH; y += 2)
+            {
+                int rowOff = y * _texW;
+                for (int x = 0; x < _texW; x++)
+                {
+                    var p = _pixels[rowOff + x];
+                    _pixels[rowOff + x] = new Color32(
+                        (byte)((p.r * 238) >> 8),
+                        (byte)((p.g * 238) >> 8),
+                        (byte)((p.b * 238) >> 8),
+                        p.a);
+                }
+            }
         }
 
         /// <summary>
