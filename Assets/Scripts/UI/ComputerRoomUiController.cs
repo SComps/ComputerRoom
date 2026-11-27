@@ -114,6 +114,13 @@ namespace ComputerRoom.UI
         private int _lastManualClickIdx = -1;
         private float _lastManualClickTime = -10f;
 
+        // Built-in PDFium document viewer state (shared by Printer & Bookshelf panels)
+        private PdfiumDocumentViewer _pdfViewer;
+        private float _pdfZoom = 1.0f;
+        private bool _pdfFitToWindow = true;
+        private Vector2 _pdfScroll;
+        private string _pdfPageInput = "1";
+
         // Styles
         private bool _stylesReady;
         private GUIStyle _boxStyle;
@@ -241,7 +248,142 @@ namespace ComputerRoom.UI
         {
             _activeDevice = null;
             _showSettings = false;
+            CloseBuiltInPdfViewer();
             ComputerRoomUiState.SetPanelOpen(false);
+        }
+
+        private void OnDestroy()
+        {
+            CloseBuiltInPdfViewer();
+            _pdfViewer?.Dispose();
+            _pdfViewer = null;
+        }
+
+        private void OpenPdfInBuiltInViewer(string fullPath)
+        {
+            if (_pdfViewer == null)
+                _pdfViewer = new PdfiumDocumentViewer();
+            _pdfZoom = 1.0f;
+            _pdfFitToWindow = true;
+            _pdfScroll = Vector2.zero;
+            _pdfPageInput = "1";
+            _pdfViewer.Open(fullPath, _pdfZoom);
+        }
+
+        private void CloseBuiltInPdfViewer()
+        {
+            _pdfViewer?.Close();
+        }
+
+        private void DrawBuiltInPdfViewerPane(string pdfPath, string fallbackText)
+        {
+            GUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+
+            // PDF Viewer Toolbar (Prev / Page # / Next / Fit / Zoom - / + / Open Externally)
+            GUILayout.BeginHorizontal(_hudBadgeStyle);
+            bool loaded = _pdfViewer != null && _pdfViewer.IsLoaded;
+
+            GUI.enabled = loaded && _pdfViewer.CurrentPageIndex > 0;
+            if (GUILayout.Button("◀ Prev", GUILayout.Width(64), GUILayout.Height(24)))
+            {
+                int target = _pdfViewer.CurrentPageIndex - 1;
+                if (_pdfViewer.RenderPage(target, _pdfFitToWindow ? 1.15f : _pdfZoom))
+                {
+                    _pdfPageInput = (_pdfViewer.CurrentPageIndex + 1).ToString();
+                    _pdfScroll = Vector2.zero;
+                }
+            }
+
+            GUI.enabled = loaded;
+            GUILayout.Label("Page:", GUILayout.Width(40));
+            _pdfPageInput = GUILayout.TextField(_pdfPageInput ?? "1", GUILayout.Width(46));
+            GUILayout.Label($"/ {(loaded ? _pdfViewer.PageCount : 0)}", GUILayout.Width(44));
+            if (GUILayout.Button("Go", GUILayout.Width(34), GUILayout.Height(24)))
+            {
+                if (int.TryParse(_pdfPageInput, out int pageOneBased) && pageOneBased >= 1 && pageOneBased <= _pdfViewer.PageCount)
+                {
+                    if (_pdfViewer.RenderPage(pageOneBased - 1, _pdfFitToWindow ? 1.15f : _pdfZoom))
+                        _pdfScroll = Vector2.zero;
+                }
+                _pdfPageInput = (_pdfViewer.CurrentPageIndex + 1).ToString();
+            }
+
+            GUI.enabled = loaded && _pdfViewer.CurrentPageIndex + 1 < _pdfViewer.PageCount;
+            if (GUILayout.Button("Next ▶", GUILayout.Width(64), GUILayout.Height(24)))
+            {
+                int target = _pdfViewer.CurrentPageIndex + 1;
+                if (_pdfViewer.RenderPage(target, _pdfFitToWindow ? 1.15f : _pdfZoom))
+                {
+                    _pdfPageInput = (_pdfViewer.CurrentPageIndex + 1).ToString();
+                    _pdfScroll = Vector2.zero;
+                }
+            }
+
+            GUILayout.Space(8);
+            GUI.enabled = loaded;
+            GUI.backgroundColor = _pdfFitToWindow ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+            if (GUILayout.Button("Fit", GUILayout.Width(40), GUILayout.Height(24)))
+            {
+                _pdfFitToWindow = true;
+                _pdfZoom = 1.0f;
+                _pdfViewer.RenderPage(_pdfViewer.CurrentPageIndex, 1.15f);
+            }
+            GUI.backgroundColor = Color.white;
+
+            if (GUILayout.Button("-", GUILayout.Width(26), GUILayout.Height(24)))
+            {
+                _pdfFitToWindow = false;
+                _pdfZoom = Mathf.Max(0.5f, _pdfZoom - 0.25f);
+                _pdfViewer.RenderPage(_pdfViewer.CurrentPageIndex, _pdfZoom);
+            }
+            GUILayout.Label(_pdfFitToWindow ? "Fit" : $"{Mathf.RoundToInt(_pdfZoom * 100f)}%", GUILayout.Width(40));
+            if (GUILayout.Button("+", GUILayout.Width(26), GUILayout.Height(24)))
+            {
+                _pdfFitToWindow = false;
+                _pdfZoom = Mathf.Min(2.5f, _pdfZoom + 0.25f);
+                _pdfViewer.RenderPage(_pdfViewer.CurrentPageIndex, _pdfZoom);
+            }
+
+            GUI.enabled = true;
+            GUILayout.FlexibleSpace();
+            GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+            if (GUILayout.Button("Open Externally", GUILayout.Width(120), GUILayout.Height(24)))
+                OpenFileInOsViewer(pdfPath);
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
+
+            // Rendered PDF Page Viewport
+            if (loaded && _pdfViewer.CurrentPageTexture != null)
+            {
+                var tex = _pdfViewer.CurrentPageTexture;
+                if (_pdfFitToWindow)
+                {
+                    var pageRect = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true), GUILayout.MinHeight(160f));
+                    GUI.DrawTexture(pageRect, tex, ScaleMode.ScaleToFit);
+                }
+                else
+                {
+                    _pdfScroll = GUILayout.BeginScrollView(_pdfScroll, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                    float drawW = tex.width * 0.72f * _pdfZoom;
+                    float drawH = tex.height * 0.72f * _pdfZoom;
+                    var imgRect = GUILayoutUtility.GetRect(drawW, drawH, GUILayout.Width(drawW), GUILayout.Height(drawH));
+                    GUI.DrawTexture(imgRect, tex, ScaleMode.ScaleToFit);
+                    GUILayout.EndScrollView();
+                }
+            }
+            else
+            {
+                string err = _pdfViewer != null && !string.IsNullOrEmpty(_pdfViewer.LastError)
+                    ? $"{_pdfViewer.LastError}\n\n{fallbackText}"
+                    : fallbackText;
+                _pdfScroll = GUILayout.BeginScrollView(_pdfScroll, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                GUILayout.TextArea(err, _printerMonoStyle, GUILayout.ExpandHeight(true));
+                GUILayout.EndScrollView();
+            }
+
+            GUILayout.EndVertical();
         }
 
         private void EnsureStyles()
@@ -850,15 +992,24 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndScrollView();
 
-            if (_scrollPrinterToBottom)
+            bool selectedIsPdf = _selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count &&
+                                 _printoutFiles[_selectedPrintoutIdx].FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+            if (selectedIsPdf)
             {
-                _printerTextScroll.y = 1e7f;
-                if (Event.current.type == EventType.Repaint)
-                    _scrollPrinterToBottom = false;
+                DrawBuiltInPdfViewerPane(_printoutFiles[_selectedPrintoutIdx].FullPath, _printoutText);
             }
-            _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true));
-            GUILayout.TextArea(_printoutText, _printerMonoStyle, GUILayout.ExpandHeight(true));
-            GUILayout.EndScrollView();
+            else
+            {
+                if (_scrollPrinterToBottom)
+                {
+                    _printerTextScroll.y = 1e7f;
+                    if (Event.current.type == EventType.Repaint)
+                        _scrollPrinterToBottom = false;
+                }
+                _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true));
+                GUILayout.TextArea(_printoutText, _printerMonoStyle, GUILayout.ExpandHeight(true));
+                GUILayout.EndScrollView();
+            }
             GUILayout.EndHorizontal();
         }
 
@@ -907,12 +1058,14 @@ namespace ComputerRoom.UI
         {
             if (file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
             {
-                _printoutText = $"[PDF Printout Selected]\n\nFile: {file.FullPath}\nSize: {file.SizeBytes:N0} bytes\n\nClick 'Open PDF in Viewer' above to view this Flashback PDF printout.";
+                _printoutText = $"[PDF Printout Selected]\n\nFile: {file.FullPath}\nSize: {file.SizeBytes:N0} bytes\n\nDouble-click the filename or click 'Open Externally' to open in your system PDF app.";
                 _printerTextScroll = Vector2.zero;
                 _scrollPrinterToBottom = false;
+                OpenPdfInBuiltInViewer(file.FullPath);
             }
             else
             {
+                CloseBuiltInPdfViewer();
                 _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(file.FullPath, 140);
                 _scrollPrinterToBottom = true;
             }
@@ -1202,6 +1355,7 @@ namespace ComputerRoom.UI
 
             if (entry.IsText)
             {
+                CloseBuiltInPdfViewer();
                 try
                 {
                     const int MaxPreviewBytes = 262144; // 256 KB safe inline read cap
@@ -1233,7 +1387,11 @@ namespace ComputerRoom.UI
                     $"  File : {entry.DisplayName}\n" +
                     $"  Size : {FormatFileSize(entry.SizeBytes)}\n" +
                     $"  Path : {entry.FullPath}\n\n" +
-                    "Click 'Open in Viewer' above to view this document in your default PDF / document reader.";
+                    "Double-click the filename or click 'Open Externally' to open in your system PDF app.";
+                if (entry.IsPdf)
+                    OpenPdfInBuiltInViewer(entry.FullPath);
+                else
+                    CloseBuiltInPdfViewer();
             }
         }
 
@@ -1338,10 +1496,18 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndScrollView();
 
-            // Right pane: text reader or PDF info
-            _manualTextScroll = GUILayout.BeginScrollView(_manualTextScroll, GUILayout.ExpandWidth(true));
-            GUILayout.TextArea(_manualPreviewText, _printerMonoStyle, GUILayout.ExpandHeight(true));
-            GUILayout.EndScrollView();
+            // Right pane: built-in PDF viewer for PDFs, or sans-serif monospace text reader
+            bool selectedManualIsPdf = _selectedManualIdx >= 0 && _selectedManualIdx < _manualFiles.Count && _manualFiles[_selectedManualIdx].IsPdf;
+            if (selectedManualIsPdf)
+            {
+                DrawBuiltInPdfViewerPane(_manualFiles[_selectedManualIdx].FullPath, _manualPreviewText);
+            }
+            else
+            {
+                _manualTextScroll = GUILayout.BeginScrollView(_manualTextScroll, GUILayout.ExpandWidth(true));
+                GUILayout.TextArea(_manualPreviewText, _printerMonoStyle, GUILayout.ExpandHeight(true));
+                GUILayout.EndScrollView();
+            }
 
             GUILayout.EndHorizontal();
         }
