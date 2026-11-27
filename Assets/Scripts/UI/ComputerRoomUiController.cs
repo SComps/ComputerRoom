@@ -93,6 +93,21 @@ namespace ComputerRoom.UI
         private Vector2 _settingsScroll;
         private string _settingsNewConnInput = "";
 
+        // Reference Manuals Bookshelf state
+        private struct ManualFileEntry
+        {
+            public string DisplayName;
+            public string FullPath;
+            public long SizeBytes;
+            public bool IsPdf;
+            public bool IsText;
+        }
+        private readonly List<ManualFileEntry> _manualFiles = new List<ManualFileEntry>();
+        private int _selectedManualIdx = -1;
+        private string _manualPreviewText = "(select a manual or text document to read, or open a PDF in your viewer)";
+        private Vector2 _manualListScroll;
+        private Vector2 _manualTextScroll;
+
         // Styles
         private bool _stylesReady;
         private GUIStyle _boxStyle;
@@ -185,6 +200,8 @@ namespace ComputerRoom.UI
             }
             else if (unit is MainframeUnit mf)
                 _iplAddressInput = mf.DefaultIplAddress;
+            else if (unit is ManualsBookshelfUnit)
+                RefreshManualsList();
             else if (unit is Terminal3279Unit term && !term.IsBuiltInConnected)
             {
                 if (term.IsMvsConsole)
@@ -514,6 +531,8 @@ namespace ComputerRoom.UI
                 DrawExitDoorBody();
             else if (unit is OperatorRunbookUnit)
                 DrawOperatorRunbookBody();
+            else if (unit is ManualsBookshelfUnit)
+                DrawManualsBookshelfBody();
             else if (unit is Terminal3279Unit term)
                 DrawTerminal3279Body(term);
 
@@ -1065,6 +1084,219 @@ namespace ComputerRoom.UI
 
             GUILayout.TextArea(refText, _monoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
+        }
+
+        private void RefreshManualsList()
+        {
+            _manualFiles.Clear();
+            _selectedManualIdx = -1;
+
+            string dir = RoomDeviceManager.Instance?.Config?.ManualsDirectory;
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            {
+                _manualPreviewText = string.IsNullOrWhiteSpace(dir)
+                    ? "No Manuals / Docs Directory is configured yet.\n\nPress F10 (or click 'Set Folder (F10)' above) to choose a directory containing .pdf, .txt, or .md reference manuals."
+                    : $"Configured Manuals Directory does not exist:\n  {dir}\n\nPress F10 (or click 'Set Folder (F10)' above) to select an existing directory.";
+                return;
+            }
+
+            try
+            {
+                var allowedText = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ".txt", ".md", ".log", ".jcl", ".asm", ".cob", ".cbl", ".pli", ".rexx", ".clist", ".doc", ".rtf"
+                };
+                var allowedExternal = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ".pdf", ".htm", ".html"
+                };
+
+                string rootFull = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var files = Directory.GetFiles(rootFull, "*.*", SearchOption.AllDirectories);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string f = files[i];
+                    string ext = Path.GetExtension(f);
+                    bool isText = allowedText.Contains(ext);
+                    bool isPdf = string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase);
+                    bool isExt = allowedExternal.Contains(ext);
+                    if (!isText && !isExt)
+                        continue;
+
+                    long size = 0;
+                    try { size = new FileInfo(f).Length; } catch { }
+
+                    string rel = f.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)
+                        ? f.Substring(rootFull.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        : Path.GetFileName(f);
+
+                    _manualFiles.Add(new ManualFileEntry
+                    {
+                        DisplayName = rel.Replace('\\', '/'),
+                        FullPath = f,
+                        SizeBytes = size,
+                        IsPdf = isPdf,
+                        IsText = isText
+                    });
+                }
+
+                if (_manualFiles.Count == 0)
+                    _manualPreviewText = $"No .pdf, .txt, or .md documents found in:\n  {dir}\n\nDrop IBM reference PDFs or text manuals into this folder and click Refresh.";
+                else
+                    _manualPreviewText = $"Found {_manualFiles.Count} document(s) in:\n  {dir}\n\nSelect a file on the left to read text files directly or open PDFs in your system viewer.";
+            }
+            catch (Exception ex)
+            {
+                _manualPreviewText = $"Unable to read Manuals Directory:\n  {dir}\n\nError: {ex.Message}";
+            }
+        }
+
+        private void SelectManualFile(int index)
+        {
+            if (index < 0 || index >= _manualFiles.Count)
+                return;
+
+            _selectedManualIdx = index;
+            var entry = _manualFiles[index];
+            _manualTextScroll = Vector2.zero;
+
+            if (entry.IsText)
+            {
+                try
+                {
+                    const int MaxPreviewBytes = 262144; // 256 KB safe inline read cap
+                    if (entry.SizeBytes > MaxPreviewBytes)
+                    {
+                        using (var fs = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                        {
+                            var buf = new byte[MaxPreviewBytes];
+                            int n = fs.Read(buf, 0, buf.Length);
+                            _manualPreviewText = System.Text.Encoding.UTF8.GetString(buf, 0, n) +
+                                $"\n\n--- [Truncated at 256 KB of {FormatFileSize(entry.SizeBytes)} — click 'Open in Viewer' to read full file] ---";
+                        }
+                    }
+                    else
+                    {
+                        _manualPreviewText = File.ReadAllText(entry.FullPath);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _manualPreviewText = $"Could not read file:\n  {entry.FullPath}\n\nError: {ex.Message}";
+                }
+            }
+            else
+            {
+                string kind = entry.IsPdf ? "PDF Document" : "External Document";
+                _manualPreviewText =
+                    $"[{kind}]\n\n" +
+                    $"  File : {entry.DisplayName}\n" +
+                    $"  Size : {FormatFileSize(entry.SizeBytes)}\n" +
+                    $"  Path : {entry.FullPath}\n\n" +
+                    "Click 'Open in Viewer' above to view this document in your default PDF / document reader.";
+            }
+        }
+
+        private static string FormatFileSize(long bytes)
+        {
+            if (bytes < 1024) return $"{bytes} B";
+            if (bytes < 1024 * 1024) return $"{bytes / 1024f:0.#} KB";
+            return $"{bytes / (1024f * 1024f):0.##} MB";
+        }
+
+        private void OpenFileInOsViewer(string fullPath)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath))
+                return;
+            try
+            {
+                if (Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "xdg-open",
+                        Arguments = $"\"{fullPath.Replace("\"", "\\\"")}\"",
+                        UseShellExecute = false
+                    });
+                }
+                else
+                {
+                    var normalized = fullPath.Replace("\\", "/");
+                    var uri = normalized.StartsWith("/") ? "file://" + normalized : "file:///" + normalized;
+                    Application.OpenURL(uri);
+                }
+                _actionFeedback = $"Opened: {Path.GetFileName(fullPath)}";
+            }
+            catch (Exception ex)
+            {
+                _actionFeedback = $"Could not open file: {ex.Message}";
+            }
+        }
+
+        private void DrawManualsBookshelfBody()
+        {
+            var cfg = RoomDeviceManager.Instance?.Config;
+            string dir = cfg?.ManualsDirectory ?? "";
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh List", GUILayout.Width(100), GUILayout.Height(26)))
+                RefreshManualsList();
+
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                if (GUILayout.Button("Open Folder", GUILayout.Width(100), GUILayout.Height(26)))
+                    OpenFileInOsViewer(dir);
+            }
+
+            if (GUILayout.Button("Set Folder (F10)", GUILayout.Width(120), GUILayout.Height(26)))
+                ToggleSettings();
+
+            if (_selectedManualIdx >= 0 && _selectedManualIdx < _manualFiles.Count)
+            {
+                var sel = _manualFiles[_selectedManualIdx];
+                GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                if (GUILayout.Button(sel.IsPdf ? "Open PDF in Viewer" : "Open in Viewer", GUILayout.Width(155), GUILayout.Height(26)))
+                    OpenFileInOsViewer(sel.FullPath);
+                GUI.backgroundColor = Color.white;
+            }
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"Dir: {(string.IsNullOrWhiteSpace(dir) ? "(not set)" : dir)}");
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
+
+            // Left pane: scrollable list of documents
+            _manualListScroll = GUILayout.BeginScrollView(_manualListScroll, GUI.skin.box, GUILayout.Width(300));
+            if (_manualFiles.Count == 0)
+            {
+                GUILayout.Label("(no .pdf / .txt / .md files found)");
+            }
+            else
+            {
+                for (int i = 0; i < _manualFiles.Count; i++)
+                {
+                    var f = _manualFiles[i];
+                    string tag = f.IsPdf ? "[PDF]" : (f.IsText ? "[TXT]" : "[DOC]");
+                    string prefix = i == _selectedManualIdx ? "▶ " : "  ";
+                    string label = $"{prefix}{tag} {f.DisplayName} ({FormatFileSize(f.SizeBytes)})";
+                    GUI.backgroundColor = i == _selectedManualIdx ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+                    if (GUILayout.Button(label, GUI.skin.label))
+                        SelectManualFile(i);
+                    GUI.backgroundColor = Color.white;
+                }
+            }
+            GUILayout.EndScrollView();
+
+            // Right pane: text reader or PDF info
+            _manualTextScroll = GUILayout.BeginScrollView(_manualTextScroll, GUILayout.ExpandWidth(true));
+            GUILayout.TextArea(_manualPreviewText, _printerMonoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.EndScrollView();
+
+            GUILayout.EndHorizontal();
         }
 
         private void DrawTerminal3279Body(Terminal3279Unit term)
@@ -1957,6 +2189,7 @@ namespace ComputerRoom.UI
             _editConfig.CardReaderDirectory = LabeledPathField("Card Reader Dir:", _editConfig.CardReaderDirectory, isFolder: true, "Select Card Reader Directory");
             _editConfig.CardPunchDirectory = LabeledPathField("Card Punch Dir:", _editConfig.CardPunchDirectory, isFolder: true, "Select Card Punch Directory");
             _editConfig.PrinterOutputDirectory = LabeledPathField("Printer Output Dir:", _editConfig.PrinterOutputDirectory, isFolder: true, "Select Printer Output Directory");
+            _editConfig.ManualsDirectory = LabeledPathField("Manuals / Docs Dir:", _editConfig.ManualsDirectory, isFolder: true, "Select Reference Manuals Directory (.pdf, .txt, .md)");
             _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
             _editConfig.ExternalTerminalPath = LabeledPathField("Optional External Term:", _editConfig.ExternalTerminalPath, isFolder: false, "Select External 3270 Terminal Executable", "exe,bat,cmd");
             _editConfig.ExternalTerminalArgs = LabeledField("External Term Args:", _editConfig.ExternalTerminalArgs);

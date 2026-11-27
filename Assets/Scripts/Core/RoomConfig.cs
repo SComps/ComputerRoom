@@ -119,6 +119,7 @@ namespace ComputerRoom.Core
         public string CardReaderDirectory = "";
         public string CardPunchDirectory = "";
         public string PrinterOutputDirectory = "";
+        public string ManualsDirectory = "";
         public string FlashbackPrinterUrl = "";
         public bool AutoConnectJ3270OnStart = true;
         public string ExternalTerminalPath = "";
@@ -172,11 +173,19 @@ namespace ComputerRoom.Core
                 CardPunchDirectory = Path.Combine(defaultBase, "Cards", "Punch");
             if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
                 PrinterOutputDirectory = Path.Combine(defaultBase, "Printers");
+            if (string.IsNullOrWhiteSpace(ManualsDirectory))
+            {
+                string tk5Doc = !string.IsNullOrEmpty(tk5Dir) ? Path.Combine(tk5Dir, "doc") : "";
+                ManualsDirectory = (!string.IsNullOrEmpty(tk5Doc) && Directory.Exists(tk5Doc))
+                    ? tk5Doc
+                    : Path.Combine(defaultBase, "Manuals");
+            }
 
             TryEnsureDir(TapeDirectory);
             TryEnsureDir(CardReaderDirectory);
             TryEnsureDir(CardPunchDirectory);
             TryEnsureDir(PrinterOutputDirectory);
+            TryEnsureDir(ManualsDirectory);
 
             if (SavedTerminalConnections == null)
                 SavedTerminalConnections = new List<string>();

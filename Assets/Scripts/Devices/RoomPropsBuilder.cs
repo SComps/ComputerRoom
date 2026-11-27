@@ -12,7 +12,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class RoomPropsBuilder
     {
-        public const string PropsRootName = "WorkingRoomProps_v5";
+        public const string PropsRootName = "WorkingRoomProps_v6";
 
         public static GameObject BuildAllWorkingRoomProps(
             Transform roomRoot,
@@ -202,16 +202,25 @@ namespace ComputerRoom.Devices
             go.position = pos;
             go.rotation = Quaternion.Euler(0f, yaw, 0f);
 
+            var shelfUnit = go.gameObject.AddComponent<ManualsBookshelfUnit>();
+            shelfUnit.UnitId = "MANUALS-RACK";
+            shelfUnit.UnitDisplayName = "IBM Reference Manuals Bookshelf";
+            shelfUnit.CuuAddress = "DOC";
+            shelfUnit.DeviceModel = "LIBRARY";
+            shelfUnit.VisualRoot = go;
+
             // Tall 3-tier steel reference manual rack
             CreateBox("RackPostL", go, new Vector3(-0.62f, 0.78f, 0f), new Vector3(0.04f, 1.56f, 0.36f), matDark, keepCollider: true);
             CreateBox("RackPostR", go, new Vector3( 0.62f, 0.78f, 0f), new Vector3(0.04f, 1.56f, 0.36f), matDark, keepCollider: true);
             CreateBox("RackBack",  go, new Vector3(0f, 0.78f, -0.17f), new Vector3(1.24f, 1.54f, 0.02f), matDark);
 
             Material[] binderColors = { matBlue, matYellow, matCream, matBlue, matYellow, matRed, matBlue };
+            GameObject topShelf = null;
             for (int shelf = 0; shelf < 3; shelf++)
             {
                 float sy = 0.34f + shelf * 0.44f;
-                CreateBox($"ManualShelf_{shelf}", go, new Vector3(0f, sy, 0f), new Vector3(1.22f, 0.025f, 0.34f), matAlum);
+                var shelfObj = CreateBox($"ManualShelf_{shelf}", go, new Vector3(0f, sy, 0f), new Vector3(1.22f, 0.025f, 0.34f), matAlum);
+                if (shelf == 2) topShelf = shelfObj;
                 for (int b = 0; b < 14; b++)
                 {
                     float bx = -0.54f + b * 0.082f;
@@ -221,6 +230,13 @@ namespace ComputerRoom.Devices
                     CreateBox($"BinderLabel_{shelf}_{b}", go, new Vector3(bx, sy + bh * 0.72f, 0.138f), new Vector3(0.036f, 0.055f, 0.004f), matCream);
                 }
             }
+
+            if (topShelf != null)
+                shelfUnit.HighlightIndicator = topShelf.GetComponent<Renderer>();
+
+            var col = go.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 0.78f, 0f);
+            col.size = new Vector3(1.30f, 1.58f, 0.42f);
         }
 
         private static void BuildPrintoutCartAndCartons(
