@@ -223,7 +223,17 @@ namespace ComputerRoom.Devices
                 if (_crtRenderer == null)
                     _crtRenderer = new Crt3279TextureRenderer();
                 if (BuiltInSession == null)
-                    BuiltInSession = new J3270Session(24, 80);
+                {
+                    int initRows = 24, initCols = 80;
+                    if (!IsMvsConsole &&
+                        RoomDeviceManager.Instance?.Config != null &&
+                        RoomDeviceManager.Instance.Config.TryGetSavedTerminalModel(CuuAddress, out int savedR, out int savedC))
+                    {
+                        initRows = savedR;
+                        initCols = savedC;
+                    }
+                    BuiltInSession = new J3270Session(initRows, initCols);
+                }
 
                 // If already connected or just disconnected, wait so Hercules releases 0010 (LU=CONSOLE) cleanly
                 if (BuiltInSession.IsConnected)

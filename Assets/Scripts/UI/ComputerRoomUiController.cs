@@ -1560,7 +1560,7 @@ namespace ComputerRoom.UI
                     _ = VaryConsoleAndSendEnterAsync(term);
             }
 
-            if (isUserTerm && session != null)
+            if (isUserTerm)
             {
                 GUILayout.Space(6);
                 GUILayout.Label("Model:", GUILayout.Width(44));
@@ -1568,7 +1568,10 @@ namespace ComputerRoom.UI
                 DrawModelButton(term, "M3 32x80", 32, 80);
                 DrawModelButton(term, "M4 43x80", 43, 80);
                 DrawModelButton(term, "M5 27x132", 27, 132);
+            }
 
+            if (isUserTerm && session != null)
+            {
                 GUILayout.Space(6);
                 bool ftActive = session.FileTransfer != null && session.FileTransfer.IsTransferActive;
                 if (ftActive)
@@ -1913,12 +1916,31 @@ namespace ComputerRoom.UI
         private void DrawModelButton(Terminal3279Unit term, string label, int altRows, int altCols)
         {
             var s = term.BuiltInSession;
-            bool selected = s != null && s.Screen.AlternateRows == altRows && s.Screen.AlternateCols == altCols;
+            var cfg = RoomDeviceManager.Instance?.Config;
+            bool selected;
+            if (s != null)
+            {
+                selected = s.Screen.AlternateRows == altRows && s.Screen.AlternateCols == altCols;
+            }
+            else if (cfg != null && cfg.TryGetSavedTerminalModel(term.CuuAddress, out int savedR, out int savedC))
+            {
+                selected = savedR == altRows && savedC == altCols;
+            }
+            else
+            {
+                selected = altRows == 24 && altCols == 80;
+            }
+
             if (selected)
                 GUI.backgroundColor = new Color(0.28f, 0.58f, 0.92f);
             if (GUILayout.Button(label, GUILayout.Width(68), GUILayout.Height(26)))
             {
                 s?.SetTerminalModel(altRows, altCols);
+                if (!term.IsMvsConsole && cfg != null)
+                {
+                    cfg.SetSavedTerminalModel(term.CuuAddress, altRows, altCols);
+                    RoomConfigService.Save(cfg);
+                }
                 if (term.IsBuiltInConnected)
                     _ = ConnectJ3270Async(term);
             }

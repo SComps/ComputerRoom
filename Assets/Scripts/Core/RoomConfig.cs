@@ -103,6 +103,14 @@ namespace ComputerRoom.Core
     }
 
     [Serializable]
+    public class TerminalModelPreference
+    {
+        public string Cuu = "";
+        public int Rows = 24;
+        public int Cols = 80;
+    }
+
+    [Serializable]
     public class RoomConfig
     {
         public bool FirstRunCompleted = false;
@@ -135,6 +143,7 @@ namespace ComputerRoom.Core
         public int HttpTimeoutSeconds = 5;
         public List<string> SavedTerminalConnections = new List<string>();
         public bool LockSavedTerminalConnections = false;
+        public List<TerminalModelPreference> SavedTerminalModels = new List<TerminalModelPreference>();
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -205,6 +214,59 @@ namespace ComputerRoom.Core
 
             if (SavedTerminalConnections == null)
                 SavedTerminalConnections = new List<string>();
+            if (SavedTerminalModels == null)
+                SavedTerminalModels = new List<TerminalModelPreference>();
+        }
+
+        public bool TryGetSavedTerminalModel(string cuu, out int rows, out int cols)
+        {
+            rows = 24;
+            cols = 80;
+            if (SavedTerminalModels == null || string.IsNullOrWhiteSpace(cuu))
+                return false;
+
+            string key = cuu.Trim().ToUpperInvariant();
+            for (int i = 0; i < SavedTerminalModels.Count; i++)
+            {
+                var pref = SavedTerminalModels[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase) &&
+                    pref.Rows >= 24 && pref.Cols >= 80)
+                {
+                    rows = pref.Rows;
+                    cols = pref.Cols;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void SetSavedTerminalModel(string cuu, int rows, int cols)
+        {
+            if (string.IsNullOrWhiteSpace(cuu) || rows < 24 || cols < 80)
+                return;
+
+            if (SavedTerminalModels == null)
+                SavedTerminalModels = new List<TerminalModelPreference>();
+
+            string key = cuu.Trim().ToUpperInvariant();
+            for (int i = 0; i < SavedTerminalModels.Count; i++)
+            {
+                var pref = SavedTerminalModels[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    pref.Cuu = key;
+                    pref.Rows = rows;
+                    pref.Cols = cols;
+                    return;
+                }
+            }
+
+            SavedTerminalModels.Add(new TerminalModelPreference
+            {
+                Cuu = key,
+                Rows = rows,
+                Cols = cols
+            });
         }
 
         public bool AddOrUpdateSavedConnection(string canonicalSpec, bool bypassAdminLock = false)
