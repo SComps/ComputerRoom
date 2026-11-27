@@ -35,6 +35,15 @@ namespace ComputerRoom.Devices
         private const int MaxQueuedLines1403 = 180;
         private const int MaxQueuedLines3287 = 40;
 
+        // Per-job PDF accumulator for system line printers (1403/3211/3203; excludes 3287 ProPrinter XL)
+        private static byte[] _cachedPlexMonoBytes;
+        private static bool _plexMonoLoaded;
+        private readonly System.Text.StringBuilder _pendingPdfJobBuffer = new System.Text.StringBuilder(8192);
+        private float _lastSpoolAppendTime;
+        private int _pdfJobCounter;
+        private const float PdfJobInactivitySeconds = 1.8f;
+        public string LastGeneratedPdfPath { get; private set; } = "";
+
         // Built-in TN3270 / TN3270E IBM-3287-1 receiver for cluster printers
         private Pr3287Session _pr3287Session;
         private bool _isConnecting3287;
@@ -156,6 +165,7 @@ namespace ComputerRoom.Devices
         private void Awake()
         {
             _startupQuietUntil = Time.unscaledTime + 5.0f;
+            EnsurePlexMonoFontLoaded();
             RebindVisualReferences();
             _printSource = gameObject.AddComponent<AudioSource>();
             _printSource.spatialBlend = 0.9f;
@@ -165,6 +175,19 @@ namespace ComputerRoom.Devices
             _printSource.playOnAwake = false;
             _printSource.loop = false;
             _printSource.volume = 1f;
+        }
+
+        private static void EnsurePlexMonoFontLoaded()
+        {
+            if (_plexMonoLoaded) return;
+            _plexMonoLoaded = true;
+            try
+            {
+                var asset = Resources.Load<TextAsset>("Fonts/ibmplexmono");
+                if (asset != null && asset.bytes != null && asset.bytes.Length > 128)
+                    _cachedPlexMonoBytes = asset.bytes;
+            }
+            catch { }
         }
 
         public void RebindVisualReferences()
@@ -296,11 +319,19 @@ namespace ComputerRoom.Devices
                     return;
                 }
 
-                int lines = CountAppendedLines(_resolvedSpoolPath, _lastSpoolLength, deltaBytes);
+                string appendedLatin1 = ReadAppendedLatin1(_resolvedSpoolPath, _lastSpoolLength, deltaBytes, out int lines);
                 _lastSpoolLength = len;
 
                 // Queue exact line count: one crisp impact noise per line printed
                 EnqueueLinesToPrint(lines);
+
+                // Accumulate newly received bytes for per-job PDF rendering on system line printers (not 3287)
+                var cfg = RoomDeviceManager.Instance?.Config;
+                if (!IsClusterPrinter3287 && cfg != null && cfg.AutoGeneratePrinterPdfs && !string.IsNullOrEmpty(appendedLatin1))
+                {
+                    _pendingPdfJobBuffer.Append(appendedLatin1);
+                    _lastSpoolAppendTime = Time.unscaledTime;
+                }
 
                 if (!IsClusterPrinter3287)
                     ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
@@ -308,39 +339,110 @@ namespace ComputerRoom.Devices
             catch { }
         }
 
-        private static int CountAppendedLines(string path, long offset, long deltaBytes)
+        private static string ReadAppendedLatin1(string path, long offset, long deltaBytes, out int lineCount)
         {
-            // For huge dumps (>256 KB), estimate lines (~85 bytes/line) without reading megabytes on main thread
-            if (deltaBytes > 262144)
-                return Mathf.Max(1, (int)(deltaBytes / 85));
-
+            // Cap single-chunk read at 4 MB to stay responsive on huge dumps
+            const long maxReadBytes = 4L * 1024 * 1024;
+            int toRead = (int)Math.Min(deltaBytes, maxReadBytes);
             try
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     fs.Seek(offset, SeekOrigin.Begin);
-                    int toRead = (int)deltaBytes;
-                    var buf = new byte[Mathf.Min(toRead, 16384)];
-                    int remaining = toRead;
-                    int newlines = 0;
-                    while (remaining > 0)
+                    var raw = new byte[toRead];
+                    int totalRead = 0;
+                    while (totalRead < toRead)
                     {
-                        int n = fs.Read(buf, 0, Mathf.Min(buf.Length, remaining));
+                        int n = fs.Read(raw, totalRead, toRead - totalRead);
                         if (n <= 0) break;
-                        for (int i = 0; i < n; i++)
-                        {
-                            if (buf[i] == (byte)'\n')
-                                newlines++;
-                        }
-                        remaining -= n;
+                        totalRead += n;
                     }
-                    return Mathf.Max(1, newlines > 0 ? newlines : (int)(deltaBytes / 85) + 1);
+
+                    int newlines = 0;
+                    for (int i = 0; i < totalRead; i++)
+                    {
+                        if (raw[i] == (byte)'\n')
+                            newlines++;
+                    }
+                    lineCount = Math.Max(1, newlines > 0 ? newlines : (int)(deltaBytes / 85) + 1);
+                    return System.Text.Encoding.GetEncoding(28591).GetString(raw, 0, totalRead);
                 }
             }
             catch
             {
-                return Mathf.Max(1, (int)(deltaBytes / 85));
+                lineCount = Math.Max(1, (int)(deltaBytes / 85));
+                return "";
             }
+        }
+
+        private void FlushPendingPdfJob()
+        {
+            if (_pendingPdfJobBuffer.Length == 0 || IsClusterPrinter3287)
+                return;
+
+            string rawDoc = _pendingPdfJobBuffer.ToString();
+            _pendingPdfJobBuffer.Clear();
+
+            var cfg = RoomDeviceManager.Instance?.Config;
+            if (cfg == null || !cfg.AutoGeneratePrinterPdfs)
+                return;
+
+            EnsurePlexMonoFontLoaded();
+            byte[] fontBytes = _cachedPlexMonoBytes;
+            var profile = MainframeOsProfiles.Parse(cfg.MainframeOs);
+            var shading = MainframeOsProfiles.ParseShading(cfg.PdfPaperShading);
+            int orientation = cfg.PdfOrientation;
+            float firstLineOverride = cfg.PdfFirstLineOffset;
+            int linesPerPage = cfg.PdfLinesPerPage > 0 ? cfg.PdfLinesPerPage : profile.DefaultLinesPerPage;
+            string outRoot = !string.IsNullOrWhiteSpace(cfg.PdfOutputDirectory)
+                ? cfg.PdfOutputDirectory
+                : Path.Combine(cfg.PrinterOutputDirectory ?? Application.persistentDataPath, "PDF");
+            string devTag = string.IsNullOrWhiteSpace(CuuAddress) ? "PRT" : $"PRT{CuuAddress}";
+            int jobNum = ++_pdfJobCounter;
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    var lines = GreenbarPdfRenderer.SplitDocumentStreamToLines(rawDoc, profile.Os);
+                    if (lines.Count <= 10)
+                        return; // Ignore tiny banner/control-character noise (matches Flashback)
+
+                    var jobInfo = profile.ExtractJobInformation(lines, devTag);
+                    string safeUser = GreenbarPdfRenderer.SanitizeFileName(jobInfo.UserId);
+                    string safeJobName = GreenbarPdfRenderer.SanitizeFileName(jobInfo.JobName);
+                    string safeJobId = GreenbarPdfRenderer.SanitizeFileName(jobInfo.JobId);
+                    string safeDev = GreenbarPdfRenderer.SanitizeFileName(devTag);
+
+                    string userDir = Path.Combine(outRoot, safeUser);
+                    if (!Directory.Exists(userDir))
+                        Directory.CreateDirectory(userDir);
+
+                    string pdfPath = Path.Combine(userDir, $"{safeDev}-{safeUser}-{safeJobId}-{safeJobName}_{jobNum}.pdf");
+                    var opts = new GreenbarPdfRenderer.RenderOptions
+                    {
+                        Os = profile.Os,
+                        Shading = shading,
+                        Orientation = orientation,
+                        FirstLineOverridePt = firstLineOverride,
+                        LinesPerPageOverride = linesPerPage,
+                        Title = safeJobName,
+                        TargetFilePath = pdfPath,
+                        TrueTypeFontBytes = fontBytes
+                    };
+
+                    string written = GreenbarPdfRenderer.CreatePdf(lines, opts, out int pages);
+                    if (!string.IsNullOrEmpty(written))
+                    {
+                        LastGeneratedPdfPath = written;
+                        UnityEngine.Debug.Log($"[Printer1403Unit] Generated {pages}-page PDF for {devTag}: {written}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    UnityEngine.Debug.LogWarning($"[Printer1403Unit] PDF generation failed for {devTag}: {ex.Message}");
+                }
+            });
         }
 
         public void UpdateLiveTelemetry(List<HerculesDeviceInfo> printers)
@@ -464,6 +566,11 @@ namespace ComputerRoom.Devices
             {
                 _spoolPollTimer = 0f;
                 PollSpoolFileGrowth();
+            }
+
+            if (_pendingPdfJobBuffer.Length > 0 && (Time.unscaledTime - _lastSpoolAppendTime) >= PdfJobInactivitySeconds)
+            {
+                FlushPendingPdfJob();
             }
 
             // One crisp impact/pass sound per queued line printed

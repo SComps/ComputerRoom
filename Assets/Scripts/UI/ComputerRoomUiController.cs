@@ -92,6 +92,8 @@ namespace ComputerRoom.UI
         // F10 Settings scroll & admin saved-connection editor state
         private Vector2 _settingsScroll;
         private string _settingsNewConnInput = "";
+        private string _settingsFirstLineInput = "";
+        private string _settingsLinesPerPageInput = "66";
 
         // Reference Manuals Bookshelf state
         private struct ManualFileEntry
@@ -224,6 +226,7 @@ namespace ComputerRoom.UI
             _actionFeedback = "";
             var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
             _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+            SyncPdfOffsetInputsFromEditConfig();
             _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
             if (!string.IsNullOrEmpty(_detectedTk5Dir) && string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory))
                 _editConfig.BundledHerculesDirectory = _detectedTk5Dir;
@@ -779,12 +782,12 @@ namespace ComputerRoom.UI
             if (_selectedPrintoutIdx >= 0 && _selectedPrintoutIdx < _printoutFiles.Count &&
                 _printoutFiles[_selectedPrintoutIdx].FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
             {
-                if (GUILayout.Button("Open PDF in Viewer", GUILayout.Width(150)))
+                GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                if (GUILayout.Button("Open PDF in Viewer", GUILayout.Width(155)))
                 {
-                    var normalized = _printoutFiles[_selectedPrintoutIdx].FullPath.Replace("\\", "/");
-                    var uri = normalized.StartsWith("/") ? "file://" + normalized : "file:///" + normalized;
-                    Application.OpenURL(uri);
+                    OpenFileInOsViewer(_printoutFiles[_selectedPrintoutIdx].FullPath);
                 }
+                GUI.backgroundColor = Color.white;
             }
             GUILayout.FlexibleSpace();
             GUILayout.Label($"Dir: {cfg?.PrinterOutputDirectory}");
@@ -792,7 +795,7 @@ namespace ComputerRoom.UI
 
             GUILayout.Space(4);
             GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
-            _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(240));
+            _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(270));
             if (_printoutFiles.Count == 0)
             {
                 GUILayout.Label("(no local printout files found)");
@@ -2199,6 +2202,10 @@ namespace ComputerRoom.UI
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
             _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
 
+            // Line Printer PDF Generation (OS profile, PDF output dir, paper color, page offsets)
+            GUILayout.Space(8);
+            DrawPrinterPdfSettingsSection();
+
             // Administrator management for local Saved 3279 Terminal Connections (never included in distributions)
             GUILayout.Space(8);
             DrawAdminSavedConnectionsSection();
@@ -2236,6 +2243,7 @@ namespace ComputerRoom.UI
             if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(180), GUILayout.Height(34)))
             {
                 _editConfig = RoomConfig.CreateFactoryDefaults(firstRunCompleted: true);
+                SyncPdfOffsetInputsFromEditConfig();
                 _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
                 _actionFeedback = "Reset to factory mvs-tk5 defaults. Click 'Save & Discover Devices from Hercules' to apply.";
             }
@@ -2258,6 +2266,110 @@ namespace ComputerRoom.UI
             }
 
             GUILayout.EndArea();
+        }
+
+        private void SyncPdfOffsetInputsFromEditConfig()
+        {
+            if (_editConfig == null) return;
+            var prof = MainframeOsProfiles.Parse(_editConfig.MainframeOs);
+            float fl = _editConfig.PdfFirstLineOffset >= 0f ? _editConfig.PdfFirstLineOffset : prof.DefaultFirstLinePt;
+            _settingsFirstLineInput = fl.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            _settingsLinesPerPageInput = (_editConfig.PdfLinesPerPage > 0 ? _editConfig.PdfLinesPerPage : prof.DefaultLinesPerPage).ToString();
+        }
+
+        private void DrawPrinterPdfSettingsSection()
+        {
+            var prof = MainframeOsProfiles.Parse(_editConfig.MainframeOs);
+
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("System Line Printer PDF Generation (IBM 1403 / 3211 / 3203)", _subHeaderStyle);
+
+            _editConfig.AutoGeneratePrinterPdfs = GUILayout.Toggle(
+                _editConfig.AutoGeneratePrinterPdfs,
+                " Auto-generate individual PDF per print job (embedded IBM Plex Mono; ignores startup spool backlog)");
+
+            GUILayout.Space(4);
+            // Mainframe OS selector
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Mainframe OS:", GUILayout.Width(110));
+            for (int i = 0; i < MainframeOsProfiles.All.Length; i++)
+            {
+                var p = MainframeOsProfiles.All[i];
+                bool selected = p.Os == prof.Os;
+                GUI.backgroundColor = selected ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+                if (GUILayout.Button(p.DisplayName, GUILayout.Height(24)))
+                {
+                    _editConfig.MainframeOs = p.ConfigKey;
+                    if (_editConfig.PdfFirstLineOffset < 0f)
+                        _settingsFirstLineInput = p.DefaultFirstLinePt.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            // PDF Output Directory
+            _editConfig.PdfOutputDirectory = LabeledPathField("PDF Output Dir:", _editConfig.PdfOutputDirectory, isFolder: true, "Select Generated PDF Output Directory");
+
+            // Paper Shading & Orientation
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Paper Color:", GUILayout.Width(110));
+            string[] shadings = { "Green", "Blue", "None" };
+            string[] shadingLabels = { "Greenbar", "Bluebar", "Plain White" };
+            for (int i = 0; i < shadings.Length; i++)
+            {
+                bool sel = string.Equals(_editConfig.PdfPaperShading, shadings[i], StringComparison.OrdinalIgnoreCase);
+                GUI.backgroundColor = sel ? new Color(0.24f, 0.72f, 0.44f) : Color.white;
+                if (GUILayout.Button(shadingLabels[i], GUILayout.Width(96), GUILayout.Height(24)))
+                    _editConfig.PdfPaperShading = shadings[i];
+            }
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.Space(12);
+            GUILayout.Label("Form:", GUILayout.Width(42));
+            GUI.backgroundColor = _editConfig.PdfOrientation == 0 ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+            if (GUILayout.Button("132-Col Wide", GUILayout.Width(100), GUILayout.Height(24)))
+                _editConfig.PdfOrientation = 0;
+            GUI.backgroundColor = _editConfig.PdfOrientation == 1 ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
+            if (GUILayout.Button("80-Col Portrait", GUILayout.Width(106), GUILayout.Height(24)))
+                _editConfig.PdfOrientation = 1;
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            // User-adjustable page offsets
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("First Line Y (pt):", GUILayout.Width(110));
+            string newFl = GUILayout.TextField(_settingsFirstLineInput ?? "", GUILayout.Width(64));
+            if (newFl != _settingsFirstLineInput)
+            {
+                _settingsFirstLineInput = newFl;
+                if (string.IsNullOrWhiteSpace(newFl))
+                    _editConfig.PdfFirstLineOffset = -1f;
+                else if (float.TryParse(newFl, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsedFl) && parsedFl >= 0f && parsedFl <= 300f)
+                    _editConfig.PdfFirstLineOffset = parsedFl;
+            }
+
+            GUILayout.Space(10);
+            GUILayout.Label("Lines / Page:", GUILayout.Width(82));
+            string newLpp = GUILayout.TextField(_settingsLinesPerPageInput ?? "66", GUILayout.Width(54));
+            if (newLpp != _settingsLinesPerPageInput)
+            {
+                _settingsLinesPerPageInput = newLpp;
+                if (int.TryParse(newLpp, out int parsedLpp) && parsedLpp >= 20 && parsedLpp <= 120)
+                    _editConfig.PdfLinesPerPage = parsedLpp;
+            }
+
+            GUILayout.Space(10);
+            if (GUILayout.Button($"Reset to {prof.DisplayName} Default ({prof.DefaultFirstLinePt:0.#} pt / {prof.DefaultLinesPerPage} LPP)", GUILayout.Height(24)))
+            {
+                _editConfig.PdfFirstLineOffset = -1f;
+                _editConfig.PdfLinesPerPage = prof.DefaultLinesPerPage;
+                SyncPdfOffsetInputsFromEditConfig();
+                _actionFeedback = $"Reset PDF page offsets to {prof.DisplayName} defaults.";
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndVertical();
         }
 
         private void DrawAdminSavedConnectionsSection()
@@ -2446,6 +2558,40 @@ namespace ComputerRoom.UI
             if (RoomDeviceManager.Instance == null) return;
             _printoutFiles = RoomDeviceManager.Instance.PrinterService.ListPrintouts();
             _selectedPrintoutIdx = -1;
+
+            // Include generated job PDFs from PdfOutputDirectory (across per-UserID subfolders, newest first)
+            string pdfDir = RoomDeviceManager.Instance.Config?.PdfOutputDirectory;
+            if (!string.IsNullOrWhiteSpace(pdfDir) && Directory.Exists(pdfDir))
+            {
+                try
+                {
+                    var pdfs = Directory.GetFiles(pdfDir, "*.pdf", SearchOption.AllDirectories);
+                    Array.Sort(pdfs, (a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+                    for (int i = 0; i < pdfs.Length; i++)
+                    {
+                        string full = Path.GetFullPath(pdfs[i]);
+                        bool dup = false;
+                        for (int j = 0; j < _printoutFiles.Count; j++)
+                        {
+                            if (string.Equals(_printoutFiles[j].FullPath, full, StringComparison.OrdinalIgnoreCase))
+                            {
+                                dup = true;
+                                break;
+                            }
+                        }
+                        if (dup) continue;
+                        var fi = new FileInfo(full);
+                        _printoutFiles.Add(new PrintoutFileInfo
+                        {
+                            FileName = fi.Name,
+                            FullPath = full,
+                            SizeBytes = fi.Length,
+                            LastModifiedUtc = fi.LastWriteTimeUtc
+                        });
+                    }
+                }
+                catch { }
+            }
 
             string preferredFileName = null;
             if (printer != null && printer.BoundDeviceInfo != null && printer.BoundDeviceInfo.HasMediaMounted)

@@ -120,6 +120,13 @@ namespace ComputerRoom.Core
         public string CardPunchDirectory = "";
         public string PrinterOutputDirectory = "";
         public string ManualsDirectory = "";
+        public bool AutoGeneratePrinterPdfs = true;
+        public string MainframeOs = "MVS38J";
+        public string PdfOutputDirectory = "";
+        public string PdfPaperShading = "Green";
+        public int PdfOrientation = 0;
+        public float PdfFirstLineOffset = -1f; // < 0 uses selected OS profile default
+        public int PdfLinesPerPage = 66;
         public string FlashbackPrinterUrl = "";
         public bool AutoConnectJ3270OnStart = true;
         public string ExternalTerminalPath = "";
@@ -173,6 +180,14 @@ namespace ComputerRoom.Core
                 CardPunchDirectory = Path.Combine(defaultBase, "Cards", "Punch");
             if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
                 PrinterOutputDirectory = Path.Combine(defaultBase, "Printers");
+            if (string.IsNullOrWhiteSpace(PdfOutputDirectory))
+                PdfOutputDirectory = Path.Combine(PrinterOutputDirectory, "PDF");
+            if (string.IsNullOrWhiteSpace(MainframeOs))
+                MainframeOs = "MVS38J";
+            if (string.IsNullOrWhiteSpace(PdfPaperShading))
+                PdfPaperShading = "Green";
+            if (PdfLinesPerPage <= 0)
+                PdfLinesPerPage = 66;
             if (string.IsNullOrWhiteSpace(ManualsDirectory))
             {
                 string tk5Doc = !string.IsNullOrEmpty(tk5Dir) ? Path.Combine(tk5Dir, "doc") : "";
@@ -185,6 +200,7 @@ namespace ComputerRoom.Core
             TryEnsureDir(CardReaderDirectory);
             TryEnsureDir(CardPunchDirectory);
             TryEnsureDir(PrinterOutputDirectory);
+            TryEnsureDir(PdfOutputDirectory);
             TryEnsureDir(ManualsDirectory);
 
             if (SavedTerminalConnections == null)
