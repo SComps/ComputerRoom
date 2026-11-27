@@ -613,29 +613,8 @@ namespace ComputerRoom.Editor
             CreateBox("CabinetBody", vis.transform, new Vector3(0f, 0.96f, 0f), new Vector3(0.76f, 1.68f, 0.76f), matBlue);
             CreateBox("TopTrim", vis.transform, new Vector3(0f, 1.82f, 0f), new Vector3(0.78f, 0.04f, 0.78f), matAluminum);
 
-            // Photorealistic IBM 3420 front panel
+            // Photorealistic IBM 3420 front panel (includes crisp tape reels behind the glass window)
             CreateBox("FrontFacade", vis.transform, new Vector3(0f, 0.96f, 0.386f), new Vector3(0.72f, 1.62f, 0.015f), matFront, false);
-
-            // 3D Rotatable Upper & Lower Tape Reels (subtle depth over upper bay)
-            var upperReel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            upperReel.name = "UpperTapeReel";
-            upperReel.transform.SetParent(vis.transform, false);
-            upperReel.transform.localPosition = new Vector3(-0.15f, 1.38f, 0.402f);
-            upperReel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            upperReel.transform.localScale = new Vector3(0.23f, 0.012f, 0.23f);
-            upperReel.GetComponent<Renderer>().sharedMaterial = matReel;
-            Object.DestroyImmediate(upperReel.GetComponent<Collider>());
-            unit.UpperReel = upperReel.transform;
-
-            var lowerReel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            lowerReel.name = "LowerTapeReel";
-            lowerReel.transform.SetParent(vis.transform, false);
-            lowerReel.transform.localPosition = new Vector3(0.15f, 1.38f, 0.402f);
-            lowerReel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            lowerReel.transform.localScale = new Vector3(0.23f, 0.012f, 0.23f);
-            lowerReel.GetComponent<Renderer>().sharedMaterial = matReel;
-            Object.DestroyImmediate(lowerReel.GetComponent<Collider>());
-            unit.LowerReel = lowerReel.transform;
 
             var ledObj = CreateBox("ReadyLed", vis.transform, new Vector3(0.25f, 1.72f, 0.398f), new Vector3(0.08f, 0.03f, 0.018f), matLed, false);
             unit.ReadyLedRenderer = ledObj.GetComponent<Renderer>();

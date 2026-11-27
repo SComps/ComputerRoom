@@ -23,7 +23,29 @@ namespace ComputerRoom.Devices
         private void Awake()
         {
             _whisperSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.TapeWhisper, 0.09f, 6f);
+            RemoveLegacyReelCovers();
             EnsureVacuumColumnGlow();
+        }
+
+        private void RemoveLegacyReelCovers()
+        {
+            if (UpperReel != null)
+            {
+                Destroy(UpperReel.gameObject);
+                UpperReel = null;
+            }
+            if (LowerReel != null)
+            {
+                Destroy(LowerReel.gameObject);
+                LowerReel = null;
+            }
+            if (VisualRoot != null)
+            {
+                var u = VisualRoot.Find("UpperTapeReel");
+                if (u != null) Destroy(u.gameObject);
+                var l = VisualRoot.Find("LowerTapeReel");
+                if (l != null) Destroy(l.gameObject);
+            }
         }
 
         private void EnsureVacuumColumnGlow()
