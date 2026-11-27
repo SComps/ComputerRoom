@@ -126,6 +126,7 @@ namespace ComputerRoom.Core
         public int Tn3270Port = 3270;
         public int HttpTimeoutSeconds = 5;
         public List<string> SavedTerminalConnections = new List<string>();
+        public bool LockSavedTerminalConnections = false;
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -179,16 +180,11 @@ namespace ComputerRoom.Core
 
             if (SavedTerminalConnections == null)
                 SavedTerminalConnections = new List<string>();
-            if (SavedTerminalConnections.Count == 0)
-            {
-                int p = Tn3270Port > 0 ? Tn3270Port : 3270;
-                SavedTerminalConnections.Add($"{GetHerculesHost()}:{p}");
-            }
         }
 
-        public bool AddOrUpdateSavedConnection(string canonicalSpec)
+        public bool AddOrUpdateSavedConnection(string canonicalSpec, bool bypassAdminLock = false)
         {
-            if (string.IsNullOrWhiteSpace(canonicalSpec))
+            if ((!bypassAdminLock && LockSavedTerminalConnections) || string.IsNullOrWhiteSpace(canonicalSpec))
                 return false;
 
             if (SavedTerminalConnections == null)
@@ -207,9 +203,27 @@ namespace ComputerRoom.Core
             return true;
         }
 
-        public bool RemoveSavedConnection(string canonicalSpec)
+        public bool UpdateSavedConnectionAt(int index, string canonicalSpec, bool bypassAdminLock = false)
         {
-            if (SavedTerminalConnections == null || string.IsNullOrWhiteSpace(canonicalSpec))
+            if ((!bypassAdminLock && LockSavedTerminalConnections) || SavedTerminalConnections == null)
+                return false;
+            if (index < 0 || index >= SavedTerminalConnections.Count || string.IsNullOrWhiteSpace(canonicalSpec))
+                return false;
+
+            string trimmed = canonicalSpec.Trim();
+            SavedTerminalConnections[index] = trimmed;
+            // Remove any duplicate entry at another index
+            for (int i = SavedTerminalConnections.Count - 1; i >= 0; i--)
+            {
+                if (i != index && string.Equals(SavedTerminalConnections[i], trimmed, StringComparison.OrdinalIgnoreCase))
+                    SavedTerminalConnections.RemoveAt(i);
+            }
+            return true;
+        }
+
+        public bool RemoveSavedConnection(string canonicalSpec, bool bypassAdminLock = false)
+        {
+            if ((!bypassAdminLock && LockSavedTerminalConnections) || SavedTerminalConnections == null || string.IsNullOrWhiteSpace(canonicalSpec))
                 return false;
 
             string trimmed = canonicalSpec.Trim();
@@ -222,6 +236,16 @@ namespace ComputerRoom.Core
                 }
             }
             return false;
+        }
+
+        public void ClearSavedConnections(bool bypassAdminLock = false)
+        {
+            if (!bypassAdminLock && LockSavedTerminalConnections)
+                return;
+            if (SavedTerminalConnections == null)
+                SavedTerminalConnections = new List<string>();
+            else
+                SavedTerminalConnections.Clear();
         }
 
         private static void TryEnsureDir(string dir)

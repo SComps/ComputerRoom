@@ -37,9 +37,10 @@
 *.pdb.meta
 *.mdb.meta
 
-# Crash reports & local logs
+# Crash reports & local logs / user config (never distributed)
 sysinfo.txt
 *.log
+computer_room_config.json
 
 # Bundled MVS TK5 distribution & packaged releases (large DASD images & installers)
 /mvs-tk5/

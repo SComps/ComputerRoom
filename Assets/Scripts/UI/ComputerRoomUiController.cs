@@ -89,6 +89,10 @@ namespace ComputerRoom.UI
         private Vector2 _termConnDropdownScroll;
         private bool _termAutoSaveConnection = true;
 
+        // F10 Settings scroll & admin saved-connection editor state
+        private Vector2 _settingsScroll;
+        private string _settingsNewConnInput = "";
+
         // Styles
         private bool _stylesReady;
         private GUIStyle _boxStyle;
@@ -1289,12 +1293,22 @@ namespace ComputerRoom.UI
             var savedList = cfg != null && cfg.SavedTerminalConnections != null
                 ? cfg.SavedTerminalConnections
                 : new List<string>();
+            bool isAdminLocked = cfg != null && cfg.LockSavedTerminalConnections;
 
             bool previewValid = TryBuildConnectionSpecFromInputs(out var previewSpec, out string previewErr);
             string canonicalPreview = previewValid ? previewSpec.FormatCanonical() : "(invalid connection target)";
 
             GUILayout.BeginVertical(_hudBadgeStyle);
+            GUILayout.BeginHorizontal();
             GUILayout.Label("TN3270 Connection Setup", _subHeaderStyle);
+            if (isAdminLocked)
+            {
+                GUILayout.FlexibleSpace();
+                GUI.contentColor = new Color(1.0f, 0.80f, 0.32f);
+                GUILayout.Label("[Saved List Locked by Administrator — F10 Settings]");
+                GUI.contentColor = Color.white;
+            }
+            GUILayout.EndHorizontal();
             GUILayout.Space(4);
 
             // Row 1: Saved Connections Dropdown
@@ -1305,7 +1319,7 @@ namespace ComputerRoom.UI
                 _termConnDropdownOpen = !_termConnDropdownOpen;
 
             bool existsInSaved = previewValid && savedList.Exists(s => string.Equals(s, canonicalPreview, StringComparison.OrdinalIgnoreCase));
-            GUI.enabled = existsInSaved && cfg != null;
+            GUI.enabled = !isAdminLocked && existsInSaved && cfg != null;
             if (GUILayout.Button("Remove", GUILayout.Width(72), GUILayout.Height(24)))
             {
                 if (cfg.RemoveSavedConnection(canonicalPreview))
@@ -1380,23 +1394,26 @@ namespace ComputerRoom.UI
             // Row 3: Canonical format preview + Save / Connect actions
             GUILayout.BeginHorizontal();
             GUILayout.Label($"Target: {canonicalPreview}", GUILayout.ExpandWidth(true));
-            _termAutoSaveConnection = GUILayout.Toggle(_termAutoSaveConnection, " Save on Connect", GUILayout.Width(130));
-
-            if (GUILayout.Button("Save to List", GUILayout.Width(96), GUILayout.Height(28)))
+            if (!isAdminLocked)
             {
-                if (!TryBuildConnectionSpecFromInputs(out var spec, out string err))
+                _termAutoSaveConnection = GUILayout.Toggle(_termAutoSaveConnection, " Save on Connect", GUILayout.Width(130));
+
+                if (GUILayout.Button("Save to List", GUILayout.Width(96), GUILayout.Height(28)))
                 {
-                    _actionFeedback = err;
-                }
-                else if (cfg != null)
-                {
-                    string canonical = spec.FormatCanonical();
-                    _termHostInput = spec.Host;
-                    _termPortInput = spec.Port.ToString();
-                    _termLuInput = spec.LuName ?? "";
-                    cfg.AddOrUpdateSavedConnection(canonical);
-                    RoomConfigService.Save(cfg);
-                    _actionFeedback = $"Saved connection: {canonical}";
+                    if (!TryBuildConnectionSpecFromInputs(out var spec, out string err))
+                    {
+                        _actionFeedback = err;
+                    }
+                    else if (cfg != null)
+                    {
+                        string canonical = spec.FormatCanonical();
+                        _termHostInput = spec.Host;
+                        _termPortInput = spec.Port.ToString();
+                        _termLuInput = spec.LuName ?? "";
+                        cfg.AddOrUpdateSavedConnection(canonical);
+                        RoomConfigService.Save(cfg);
+                        _actionFeedback = $"Saved connection: {canonical}";
+                    }
                 }
             }
 
@@ -1415,7 +1432,7 @@ namespace ComputerRoom.UI
                     _termLuInput = spec.LuName ?? "";
                     _termConnDropdownOpen = false;
 
-                    if (_termAutoSaveConnection && cfg != null)
+                    if (!isAdminLocked && _termAutoSaveConnection && cfg != null)
                     {
                         cfg.AddOrUpdateSavedConnection(canonical);
                         RoomConfigService.Save(cfg);
@@ -1923,6 +1940,7 @@ namespace ComputerRoom.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Space(8);
+            _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, GUILayout.ExpandHeight(true));
 
             _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
             _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
@@ -1948,7 +1966,12 @@ namespace ComputerRoom.UI
             _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
             _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
 
-            GUILayout.Space(10);
+            // Administrator management for local Saved 3279 Terminal Connections (never included in distributions)
+            GUILayout.Space(8);
+            DrawAdminSavedConnectionsSection();
+
+            GUILayout.EndScrollView();
+            GUILayout.Space(8);
             string tk5Candidate = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
             bool canLaunchCustom = BundledTk5Launcher.CanLaunchHercules(_editConfig.BundledHerculesDirectory, _editConfig.HerculesLaunchCommand);
             if (canLaunchCustom || !string.IsNullOrEmpty(tk5Candidate))
@@ -2002,6 +2025,139 @@ namespace ComputerRoom.UI
             }
 
             GUILayout.EndArea();
+        }
+
+        private void DrawAdminSavedConnectionsSection()
+        {
+            if (_editConfig.SavedTerminalConnections == null)
+                _editConfig.SavedTerminalConnections = new List<string>();
+
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Saved 3279 Terminal Connections (Administrator)", _subHeaderStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("Stored locally only — never bundled in distributions");
+            GUILayout.EndHorizontal();
+
+            _editConfig.LockSavedTerminalConnections = GUILayout.Toggle(
+                _editConfig.LockSavedTerminalConnections,
+                " Lock saved connection list (prevent users from adding, editing, or deleting entries on terminals)");
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Add Entry:", GUILayout.Width(72));
+            _settingsNewConnInput = GUILayout.TextField(_settingsNewConnInput ?? "", GUILayout.ExpandWidth(true));
+            if (GUILayout.Button("Add", GUILayout.Width(64)))
+            {
+                if (TerminalConnectionSpec.TryParse(_settingsNewConnInput, out var parsed, out string err))
+                {
+                    string canonical = parsed.FormatCanonical();
+                    _editConfig.AddOrUpdateSavedConnection(canonical, bypassAdminLock: true);
+                    _settingsNewConnInput = "";
+                    _actionFeedback = $"Added '{canonical}'. Click 'Save Connections & Lock State' or 'Save & Discover' to persist.";
+                }
+                else
+                {
+                    _actionFeedback = err;
+                }
+            }
+            GUILayout.EndHorizontal();
+
+            if (_editConfig.SavedTerminalConnections.Count == 0)
+            {
+                GUILayout.Label("  (No saved terminal connections.)");
+            }
+            else
+            {
+                for (int i = 0; i < _editConfig.SavedTerminalConnections.Count; i++)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label($"{i + 1}.", GUILayout.Width(24));
+                    _editConfig.SavedTerminalConnections[i] = GUILayout.TextField(_editConfig.SavedTerminalConnections[i] ?? "", GUILayout.ExpandWidth(true));
+                    if (GUILayout.Button("Normalize", GUILayout.Width(76)))
+                    {
+                        if (TerminalConnectionSpec.TryParse(_editConfig.SavedTerminalConnections[i], out var parsed, out string err))
+                        {
+                            string canonical = parsed.FormatCanonical();
+                            _editConfig.UpdateSavedConnectionAt(i, canonical, bypassAdminLock: true);
+                            _actionFeedback = $"Updated entry to '{canonical}'.";
+                        }
+                        else
+                        {
+                            _actionFeedback = err;
+                        }
+                    }
+                    GUI.backgroundColor = new Color(0.85f, 0.30f, 0.25f);
+                    if (GUILayout.Button("Delete", GUILayout.Width(60)))
+                    {
+                        string removed = _editConfig.SavedTerminalConnections[i];
+                        _editConfig.SavedTerminalConnections.RemoveAt(i);
+                        _actionFeedback = $"Deleted '{removed}'.";
+                        GUI.backgroundColor = Color.white;
+                        GUILayout.EndHorizontal();
+                        break;
+                    }
+                    GUI.backgroundColor = Color.white;
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.22f, 0.68f, 0.42f);
+            if (GUILayout.Button("Save Connections & Lock State", GUILayout.Width(210), GUILayout.Height(26)))
+            {
+                var normalized = new List<string>();
+                for (int i = 0; i < _editConfig.SavedTerminalConnections.Count; i++)
+                {
+                    string raw = (_editConfig.SavedTerminalConnections[i] ?? "").Trim();
+                    if (string.IsNullOrEmpty(raw))
+                        continue;
+                    if (!TerminalConnectionSpec.TryParse(raw, out var parsed, out string err))
+                    {
+                        _actionFeedback = $"Entry #{i + 1} invalid: {err}";
+                        GUI.backgroundColor = Color.white;
+                        GUILayout.EndHorizontal();
+                        GUILayout.EndVertical();
+                        return;
+                    }
+                    string c = parsed.FormatCanonical();
+                    if (!normalized.Exists(x => string.Equals(x, c, StringComparison.OrdinalIgnoreCase)))
+                        normalized.Add(c);
+                }
+                _editConfig.SavedTerminalConnections = normalized;
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    RoomDeviceManager.Instance.Config.SavedTerminalConnections = new List<string>(normalized);
+                    RoomDeviceManager.Instance.Config.LockSavedTerminalConnections = _editConfig.LockSavedTerminalConnections;
+                    RoomConfigService.Save(RoomDeviceManager.Instance.Config);
+                }
+                else
+                {
+                    RoomConfigService.Save(_editConfig);
+                }
+                _actionFeedback = $"Saved {normalized.Count} terminal connection(s) ({(_editConfig.LockSavedTerminalConnections ? "Locked" : "Unlocked")}).";
+            }
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.FlexibleSpace();
+            GUI.enabled = _editConfig.SavedTerminalConnections.Count > 0;
+            GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
+            if (GUILayout.Button("Erase All Saved Connections", GUILayout.Width(195), GUILayout.Height(26)))
+            {
+                _editConfig.ClearSavedConnections(bypassAdminLock: true);
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    RoomDeviceManager.Instance.Config.ClearSavedConnections(bypassAdminLock: true);
+                    RoomConfigService.Save(RoomDeviceManager.Instance.Config);
+                }
+                _actionFeedback = "Erased all saved 3279 terminal connections.";
+            }
+            GUI.backgroundColor = Color.white;
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndVertical();
         }
 
         private static string LabeledField(string label, string value)
