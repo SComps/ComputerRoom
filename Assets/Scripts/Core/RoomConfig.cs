@@ -181,7 +181,7 @@ namespace ComputerRoom.Core
             if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
                 PrinterOutputDirectory = Path.Combine(defaultBase, "Printers");
             if (string.IsNullOrWhiteSpace(PdfOutputDirectory))
-                PdfOutputDirectory = Path.Combine(PrinterOutputDirectory, "PDF");
+                PdfOutputDirectory = Path.Combine(defaultBase, "Printers", "PDF");
             if (string.IsNullOrWhiteSpace(MainframeOs))
                 MainframeOs = "MVS38J";
             if (string.IsNullOrWhiteSpace(PdfPaperShading))

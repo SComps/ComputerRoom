@@ -284,8 +284,8 @@ namespace ComputerRoom.UI
                 normal = { textColor = new Color(0.45f, 1f, 0.55f) }
             };
 
-            // Printer output (1403 / 3211 / 3287 ProPrinter XL): clean monospace sans-serif OS font, never the 3270 CRT font
-            _printerMonoFont = ResolveInstalledMonospaceSansFont(13) ?? _monoFont;
+            // Printer output (1403 / 3211 / 3287 ProPrinter XL): bundled IBM Plex Mono sans-serif monospace (OS fallback if absent)
+            _printerMonoFont = Resources.Load<Font>("Fonts/ibmplexmono") ?? ResolveInstalledMonospaceSansFont(13) ?? _monoFont;
             _printerMonoStyle = new GUIStyle(GUI.skin.textArea)
             {
                 font = _printerMonoFont,
