@@ -26,8 +26,10 @@ namespace ComputerRoom.Core
         public const int DefaultTk5Tn3270Port = 3270;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         public const string DefaultTk5LaunchCommand = "mvs.bat";
+        public const string DefaultVm370LaunchCommand = "vm370ce-headless.cmd";
 #else
         public const string DefaultTk5LaunchCommand = "./mvs";
+        public const string DefaultVm370LaunchCommand = "./vm370ce-headless.sh";
 #endif
 
         public static bool CanLaunchHercules(string workingDir, string launchCommand)
@@ -44,42 +46,75 @@ namespace ComputerRoom.Core
                 return trimmed.IndexOf(' ') > 0;
             }
 
-            return IsValidTk5Directory(workingDir);
+            return IsValidTk5Directory(workingDir) || IsValidVm370Directory(workingDir);
         }
 
         public static string ResolveLaunchCommand(string workingDir, string configuredCommand)
         {
             if (!string.IsNullOrWhiteSpace(configuredCommand))
                 return configuredCommand.Trim();
+            if (IsValidVm370Directory(workingDir))
+            {
+                if (File.Exists(Path.Combine(workingDir, DefaultVm370LaunchCommand.TrimStart('.', '/'))))
+                    return DefaultVm370LaunchCommand;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                return File.Exists(Path.Combine(workingDir, "vm370ce.cmd")) ? "vm370ce.cmd" : DefaultVm370LaunchCommand;
+#else
+                return File.Exists(Path.Combine(workingDir, "vm370ce.sh")) ? "./vm370ce.sh" : DefaultVm370LaunchCommand;
+#endif
+            }
             if (IsValidTk5Directory(workingDir))
                 return DefaultTk5LaunchCommand;
             return "";
         }
 
+        public static string GetBundledSystemDisplayName(string dir)
+        {
+            if (IsValidVm370Directory(dir))
+                return "VM/370 Community Edition";
+            if (IsValidTk5Directory(dir))
+                return "MVS 3.8j TK5";
+            return "Bundled Hercules System";
+        }
+
         public static string DetectBundledTk5Directory(string configuredDirectory = null)
         {
-            if (IsValidTk5Directory(configuredDirectory))
+            if (IsValidTk5Directory(configuredDirectory) || IsValidVm370Directory(configuredDirectory))
                 return Path.GetFullPath(configuredDirectory);
 
             var dataParent = Directory.GetParent(Application.dataPath)?.FullName;
             var grandParent = dataParent != null ? Directory.GetParent(dataParent)?.FullName : null;
             var greatGrandParent = grandParent != null ? Directory.GetParent(grandParent)?.FullName : null;
 
-            string[] candidates =
-            {
-                dataParent != null ? Path.Combine(dataParent, "mvs-tk5") : null,
-                grandParent != null ? Path.Combine(grandParent, "mvs-tk5") : null,
-                greatGrandParent != null ? Path.Combine(greatGrandParent, "mvs-tk5") : null,
-                Path.Combine(Application.persistentDataPath, "mvs-tk5")
-            };
+            string[] folderNames = { "mvs-tk5", "VM370CE.V1.R1.2", "vm370ce" };
+            string[] bases = { dataParent, grandParent, greatGrandParent, Application.persistentDataPath };
 
-            foreach (var dir in candidates)
+            foreach (var baseDir in bases)
             {
-                if (IsValidTk5Directory(dir))
-                    return Path.GetFullPath(dir);
+                if (string.IsNullOrWhiteSpace(baseDir)) continue;
+                foreach (var folder in folderNames)
+                {
+                    string candidate = Path.Combine(baseDir, folder);
+                    if (IsValidTk5Directory(candidate) || IsValidVm370Directory(candidate))
+                        return Path.GetFullPath(candidate);
+                }
             }
 
             return null;
+        }
+
+        public static bool IsValidVm370Directory(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                return false;
+
+            bool hasConfig = File.Exists(Path.Combine(dir, "vm370ce.conf"));
+            bool hasStartupScript =
+                File.Exists(Path.Combine(dir, "vm370ce-headless.cmd")) ||
+                File.Exists(Path.Combine(dir, "vm370ce-headless.sh")) ||
+                File.Exists(Path.Combine(dir, "vm370ce.cmd")) ||
+                File.Exists(Path.Combine(dir, "vm370ce.sh"));
+            return hasConfig && hasStartupScript;
         }
 
         public static bool IsValidTk5Directory(string dir)
@@ -100,8 +135,6 @@ namespace ComputerRoom.Core
 
             string fullDir = Path.GetFullPath(tk5Dir);
             config.BundledHerculesDirectory = fullDir;
-            if (string.IsNullOrWhiteSpace(config.HerculesLaunchCommand))
-                config.HerculesLaunchCommand = DefaultTk5LaunchCommand;
             config.HerculesBaseUrl = $"http://127.0.0.1:{DefaultTk5HttpPort}";
             config.BasicAuthUsername = "";
             config.BasicAuthPassword = "";
@@ -109,14 +142,35 @@ namespace ComputerRoom.Core
             config.UseOfflineSimulation = false;
             config.AutoConnectJ3270OnStart = true;
 
-            config.TapeDirectory = Path.Combine(fullDir, "tape");
-            string jclDir = Path.Combine(fullDir, "jcl");
-            string rdrDir = Path.Combine(fullDir, "rdr");
-            config.CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : rdrDir;
-            config.CardPunchDirectory = Path.Combine(fullDir, "pch");
-            config.PrinterOutputDirectory = Path.Combine(fullDir, "prt");
+            if (IsValidVm370Directory(fullDir))
+            {
+                config.MainframeOs = "VM370";
+                if (string.IsNullOrWhiteSpace(config.HerculesLaunchCommand))
+                    config.HerculesLaunchCommand = ResolveLaunchCommand(fullDir, "");
 
-            // Default TK5 prints locally to prt/prt00e.txt rather than an external Flashback server.
+                string ioDir = Path.Combine(fullDir, "io");
+                config.TapeDirectory = ioDir;
+                config.CardReaderDirectory = ioDir;
+                config.CardPunchDirectory = ioDir;
+                config.PrinterOutputDirectory = ioDir;
+                if (string.IsNullOrWhiteSpace(config.ManualsDirectory))
+                    config.ManualsDirectory = fullDir;
+            }
+            else
+            {
+                config.MainframeOs = "MVS38J";
+                if (string.IsNullOrWhiteSpace(config.HerculesLaunchCommand))
+                    config.HerculesLaunchCommand = DefaultTk5LaunchCommand;
+
+                config.TapeDirectory = Path.Combine(fullDir, "tape");
+                string jclDir = Path.Combine(fullDir, "jcl");
+                string rdrDir = Path.Combine(fullDir, "rdr");
+                config.CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : rdrDir;
+                config.CardPunchDirectory = Path.Combine(fullDir, "pch");
+                config.PrinterOutputDirectory = Path.Combine(fullDir, "prt");
+            }
+
+            // Default local bundles print locally rather than to an external Flashback server.
             if (!string.IsNullOrWhiteSpace(config.FlashbackPrinterUrl) &&
                 config.FlashbackPrinterUrl.Contains("zospi.nmare.net", StringComparison.OrdinalIgnoreCase))
             {

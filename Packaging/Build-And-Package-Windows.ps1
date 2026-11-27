@@ -27,8 +27,8 @@
 param(
     [string]$Version = "",
     [string]$BuildDir = "",
-    [ValidateSet("ViewerOnly", "FullWithTk5", "Both")]
-    [string]$Variant = "Both",
+    [ValidateSet("ViewerOnly", "FullWithTk5", "FullWithVm370", "Both", "All")]
+    [string]$Variant = "All",
     [switch]$SkipUnityBuild,
     [switch]$SkipPortableZip,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
@@ -74,6 +74,10 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 $ReleaseDir  = Join-Path $ProjectRoot "Releases"
 $Tk5Src      = Join-Path $ProjectRoot "mvs-tk5"
 $Tk5Dst      = Join-Path $BuildDir "mvs-tk5"
+$Vm370Src    = Join-Path $ProjectRoot "VM370CE.V1.R1.2"
+$Vm370Dst    = Join-Path $BuildDir "VM370CE.V1.R1.2"
+$HttpRootSrc = Join-Path $ProjectRoot "herc-http-root"
+$HttpRootDst = Join-Path $BuildDir "herc-http-root"
 $IssPath     = Join-Path $PSScriptRoot "ComputerRoom.iss"
 
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
@@ -112,10 +116,11 @@ if (-not (Test-Path (Join-Path $BuildDir "ComputerRoom.exe"))) {
     throw "ComputerRoom.exe not found in '$BuildDir'. Build in Unity (File -> Build Profiles -> Windows) into '$BuildDir' first, or run without -SkipUnityBuild."
 }
 
-$buildViewerOnly = ($Variant -eq "ViewerOnly" -or $Variant -eq "Both")
-$buildFullTk5    = ($Variant -eq "FullWithTk5" -or $Variant -eq "Both")
+$buildViewerOnly = ($Variant -eq "ViewerOnly"    -or $Variant -eq "Both" -or $Variant -eq "All")
+$buildFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Variant -eq "All")
+$buildFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 
-# 2. Verify USER_GUIDE.md & Optional Bundled mvs-tk5 in BuildDir
+# 2. Verify USER_GUIDE.md & Optional Bundled Mainframe Systems in BuildDir
 Write-Host "[2/4] Verifying USER_GUIDE.md (Variant: $Variant)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
 
@@ -123,7 +128,21 @@ if ($buildFullTk5 -and (Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5D
     Write-Host "      Copying mvs-tk5 into $Tk5Dst via robocopy..." -ForegroundColor Yellow
     & robocopy $Tk5Src $Tk5Dst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if ($LASTEXITCODE -ge 8) {
-        throw "robocopy failed with exit code $LASTEXITCODE"
+        throw "robocopy mvs-tk5 failed with exit code $LASTEXITCODE"
+    }
+}
+if ($buildFullVm370 -and (Test-Path $Vm370Src)) {
+    Write-Host "      Syncing VM370CE.V1.R1.2 into $Vm370Dst via robocopy..." -ForegroundColor Yellow
+    & robocopy $Vm370Src $Vm370Dst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "robocopy VM370CE.V1.R1.2 failed with exit code $LASTEXITCODE"
+    }
+    if (Test-Path $HttpRootSrc) {
+        Write-Host "      Syncing herc-http-root into $HttpRootDst via robocopy..." -ForegroundColor Yellow
+        & robocopy $HttpRootSrc $HttpRootDst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+        if ($LASTEXITCODE -ge 8) {
+            throw "robocopy herc-http-root failed with exit code $LASTEXITCODE"
+        }
     }
 }
 Write-Host "      Build folder verified: $BuildDir" -ForegroundColor Green
@@ -133,9 +152,11 @@ if (-not $SkipPortableZip) {
     if ($buildViewerOnly) {
         $viewerZip = Join-Path $ReleaseDir "ComputerRoom-Windows-Portable-ViewerOnly-$Version.zip"
         if (Test-Path $viewerZip) { Remove-Item $viewerZip -Force }
-        Write-Host "[3/4] Creating Viewer-Only portable ZIP (no mvs-tk5) -> $viewerZip ..." -ForegroundColor Yellow
+        Write-Host "[3/4] Creating Viewer-Only portable ZIP -> $viewerZip ..." -ForegroundColor Yellow
         $viewerItems = Get-ChildItem -Path $BuildDir | Where-Object {
             $_.Name -ne "mvs-tk5" -and
+            $_.Name -ne "VM370CE.V1.R1.2" -and
+            $_.Name -ne "herc-http-root" -and
             $_.Name -ne "computer_room_config.json" -and
             $_.Name -notlike "*.log" -and
             $_.Name -notlike "*_ButDontShipItWithYourGame" -and
@@ -150,13 +171,30 @@ if (-not $SkipPortableZip) {
         if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
         Write-Host "[3/4] Creating Full portable ZIP (with mvs-tk5) -> $zipPath ..." -ForegroundColor Yellow
         $zipItems = Get-ChildItem -Path $BuildDir | Where-Object {
+            $_.Name -ne "VM370CE.V1.R1.2" -and
+            $_.Name -ne "herc-http-root" -and
             $_.Name -ne "computer_room_config.json" -and
             $_.Name -notlike "*.log" -and
             $_.Name -notlike "*_ButDontShipItWithYourGame" -and
             $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
         } | Select-Object -ExpandProperty FullName
         Compress-Archive -Path $zipItems -DestinationPath $zipPath -CompressionLevel Optimal
-        Write-Host "      Full Portable ZIP created." -ForegroundColor Green
+        Write-Host "      Full TK5 Portable ZIP created." -ForegroundColor Green
+    }
+
+    if ($buildFullVm370) {
+        $vmZipPath = Join-Path $ReleaseDir "ComputerRoom-Windows-Portable-VM370CE-$Version.zip"
+        if (Test-Path $vmZipPath) { Remove-Item $vmZipPath -Force }
+        Write-Host "[3/4] Creating VM/370-CE portable ZIP -> $vmZipPath ..." -ForegroundColor Yellow
+        $vmZipItems = Get-ChildItem -Path $BuildDir | Where-Object {
+            $_.Name -ne "mvs-tk5" -and
+            $_.Name -ne "computer_room_config.json" -and
+            $_.Name -notlike "*.log" -and
+            $_.Name -notlike "*_ButDontShipItWithYourGame" -and
+            $_.Name -notlike "*_BurstDebugInformation_DoNotShip"
+        } | Select-Object -ExpandProperty FullName
+        Compress-Archive -Path $vmZipItems -DestinationPath $vmZipPath -CompressionLevel Optimal
+        Write-Host "      VM/370-CE Portable ZIP created." -ForegroundColor Green
     }
 } else {
     Write-Host "[3/4] Skipping portable ZIP (-SkipPortableZip)." -ForegroundColor DarkGray
@@ -185,8 +223,8 @@ if (-not $iscc) {
 }
 
 if ($buildViewerOnly) {
-    Write-Host "      Compiling Viewer-Only Installer (no mvs-tk5)..." -ForegroundColor Yellow
-    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DIncludeTk5=0" $IssPath
+    Write-Host "      Compiling Viewer-Only Installer (no mainframe OS)..." -ForegroundColor Yellow
+    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DBundleEdition=ViewerOnly" "/DIncludeTk5=0" $IssPath
     if ($LASTEXITCODE -ne 0) {
         throw "Inno Setup Viewer-Only compilation failed with exit code $LASTEXITCODE"
     }
@@ -195,11 +233,20 @@ if ($buildViewerOnly) {
 
 if ($buildFullTk5) {
     Write-Host "      Compiling Full Installer (with mvs-tk5)..." -ForegroundColor Yellow
-    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DIncludeTk5=1" $IssPath
+    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DBundleEdition=MvsTk5" "/DIncludeTk5=1" $IssPath
     if ($LASTEXITCODE -ne 0) {
         throw "Inno Setup Full compilation failed with exit code $LASTEXITCODE"
     }
     Write-Host "      Full Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-$Version.exe")" -ForegroundColor Green
+}
+
+if ($buildFullVm370) {
+    Write-Host "      Compiling VM/370-CE Installer (with VM370CE.V1.R1.2 + herc-http-root)..." -ForegroundColor Yellow
+    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DBundleEdition=Vm370Ce" "/DIncludeTk5=0" $IssPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup VM/370-CE compilation failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "      VM/370-CE Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-VM370CE-$Version.exe")" -ForegroundColor Green
 }
 
 Write-Host ""

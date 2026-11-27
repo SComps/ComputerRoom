@@ -37,8 +37,8 @@
 param(
     [ValidateSet("Windows", "Linux", "All")]
     [string]$Platform = "All",
-    [ValidateSet("ViewerOnly", "FullWithTk5", "Both")]
-    [string]$Variant = "Both",
+    [ValidateSet("ViewerOnly", "FullWithTk5", "FullWithVm370", "Both", "All")]
+    [string]$Variant = "All",
     [string]$Version = "",
     [switch]$SkipUnityBuild,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
@@ -85,8 +85,9 @@ if (-not $SkipUnityBuild -and (Test-Path $LockFile)) {
 
 $doWin        = ($Platform -eq "Windows" -or $Platform -eq "All")
 $doLinux      = ($Platform -eq "Linux"   -or $Platform -eq "All")
-$doViewerOnly = ($Variant -eq "ViewerOnly"  -or $Variant -eq "Both")
-$doFullTk5    = ($Variant -eq "FullWithTk5" -or $Variant -eq "Both")
+$doViewerOnly = ($Variant -eq "ViewerOnly"    -or $Variant -eq "Both" -or $Variant -eq "All")
+$doFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Variant -eq "All")
+$doFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host " IBM System/370 Computer Room — Publish Release Artifacts"        -ForegroundColor Cyan
@@ -122,6 +123,10 @@ if ($doWin) {
         $expectedFiles.Add("ComputerRoom-Windows-Portable-$Version.zip")
         $expectedFiles.Add("ComputerRoom-Setup-$Version.exe")
     }
+    if ($doFullVm370) {
+        $expectedFiles.Add("ComputerRoom-Windows-Portable-VM370CE-$Version.zip")
+        $expectedFiles.Add("ComputerRoom-Setup-VM370CE-$Version.exe")
+    }
 }
 if ($doLinux) {
     if ($doViewerOnly) {
@@ -129,6 +134,9 @@ if ($doLinux) {
     }
     if ($doFullTk5) {
         $expectedFiles.Add("ComputerRoom-Linux-x64-$Version.tar.gz")
+    }
+    if ($doFullVm370) {
+        $expectedFiles.Add("ComputerRoom-Linux-x64-VM370CE-$Version.tar.gz")
     }
 }
 

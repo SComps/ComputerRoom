@@ -291,6 +291,9 @@ namespace ComputerRoom.Devices
 
                     if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
                     {
+                        var activeOs = MainframeOsProfiles.Parse(RoomDeviceManager.Instance?.Config?.MainframeOs).Os;
+                        bool isMvsFamily = activeOs == MainframeOsType.Mvs38j || activeOs == MainframeOsType.Zos;
+
                         // 1. Wait for Telnet negotiation & first 3270 record
                         int waitedMs = 0;
                         while (BuiltInSession.IsConnected && !BuiltInSession.HasReceivedFirst3270Record && waitedMs < 4000)
@@ -299,28 +302,31 @@ namespace ComputerRoom.Devices
                             waitedMs += 100;
                         }
 
-                        // 2. Post-check: verify via Hercules' silent device list that 0010 actually became open.
-                        //    If 0010 is NOT open, disconnect immediately and do NOT issue /v 010!
-                        bool confirmed0010 = await VerifyHerculesDeviceOpenAsync(targetCuu, 3000);
-                        if (!confirmed0010)
+                        if (isMvsFamily)
                         {
-                            BuiltInSession.Disconnect();
-                            RestoreOriginalScreen();
-                            return $"ERROR: Hercules did not attach device {targetCuu} (LU=CONSOLE) — disconnected to prevent using another device.";
-                        }
+                            // 2. Post-check: verify via Hercules' silent device list that 0010 actually became open.
+                            //    If 0010 is NOT open, disconnect immediately and do NOT issue /v 010!
+                            bool confirmed0010 = await VerifyHerculesDeviceOpenAsync(targetCuu, 3000);
+                            if (!confirmed0010)
+                            {
+                                BuiltInSession.Disconnect();
+                                RestoreOriginalScreen();
+                                return $"ERROR: Hercules did not attach device {targetCuu} (LU=CONSOLE) — disconnected to prevent using another device.";
+                            }
 
-                        // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online and assign Master Console
-                        //    authority from 0009 (never pass auth=all, which demotes 010 from MASTER and blocks QUIESCE).
-                        string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
-                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
-                        await Task.Delay(350);
-                        await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
-                        _holdsMasterConsole = true;
-                        await Task.Delay(400);
-                        // Send ENTER key from the 0010 terminal to activate DIDOCS display
-                        BuiltInSession?.SendEnter();
-                        await Task.Delay(400);
-                        await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                            // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online and assign Master Console
+                            //    authority from 0009 (never pass auth=all, which demotes 010 from MASTER and blocks QUIESCE).
+                            string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
+                            await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
+                            await Task.Delay(350);
+                            await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
+                            _holdsMasterConsole = true;
+                            await Task.Delay(400);
+                            // Send ENTER key from the 0010 terminal to activate DIDOCS display
+                            BuiltInSession?.SendEnter();
+                            await Task.Delay(400);
+                            await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                        }
                     }
 
                     return $"j3270 connected to {host}:{port}" + (string.IsNullOrEmpty(luName) ? "" : $" (LU: {luName})");

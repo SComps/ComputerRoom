@@ -2308,13 +2308,14 @@ namespace ComputerRoom.UI
             bool hasTk5 = !string.IsNullOrEmpty(_detectedTk5Dir);
             if (hasTk5)
             {
+                string bundleName = BundledTk5Launcher.GetBundledSystemDisplayName(_detectedTk5Dir);
                 GUILayout.BeginVertical(GUI.skin.box);
-                GUILayout.Label($"Bundled MVS 3.8j TK5 Detected: {_detectedTk5Dir}", _subHeaderStyle);
-                GUILayout.Label("Start Hercules MVS TK5 automatically with zero manual configuration (HTTP 127.0.0.1:8038, TN3270 :3270).");
+                GUILayout.Label($"Bundled {bundleName} Detected: {_detectedTk5Dir}", _subHeaderStyle);
+                GUILayout.Label($"Start Hercules ({bundleName}) automatically with zero manual configuration (HTTP 127.0.0.1:8038, TN3270 :3270).");
                 GUILayout.Space(4);
                 GUI.enabled = !_isStartingTk5;
                 GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
-                if (GUILayout.Button(_isStartingTk5 ? "Starting MVS TK5 Hercules..." : "Start Bundled MVS TK5 & Enter Room (Recommended)", GUILayout.Height(38)))
+                if (GUILayout.Button(_isStartingTk5 ? $"Starting {bundleName} Hercules..." : $"Start Bundled {bundleName} & Enter Room (Recommended)", GUILayout.Height(38)))
                 {
                     _ = StartBundledTk5AndConnectAsync(_detectedTk5Dir, closeWizard: true);
                 }

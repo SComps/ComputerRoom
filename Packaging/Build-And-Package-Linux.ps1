@@ -28,8 +28,8 @@
 param(
     [string]$Version = "",
     [string]$BuildDir = "",
-    [ValidateSet("ViewerOnly", "FullWithTk5", "Both")]
-    [string]$Variant = "Both",
+    [ValidateSet("ViewerOnly", "FullWithTk5", "FullWithVm370", "Both", "All")]
+    [string]$Variant = "All",
     [switch]$SkipUnityBuild,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
 )
@@ -64,15 +64,20 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
     $BuildDir = Join-Path $ProjectRoot "Builds\Linux"
 }
-$ReleaseDir = Join-Path $ProjectRoot "Releases"
-$Tk5Src     = Join-Path $ProjectRoot "mvs-tk5"
-$Tk5Dst     = Join-Path $BuildDir "mvs-tk5"
+$ReleaseDir  = Join-Path $ProjectRoot "Releases"
+$Tk5Src      = Join-Path $ProjectRoot "mvs-tk5"
+$Tk5Dst      = Join-Path $BuildDir "mvs-tk5"
+$Vm370Src    = Join-Path $ProjectRoot "VM370CE.V1.R1.2"
+$Vm370Dst    = Join-Path $BuildDir "VM370CE.V1.R1.2"
+$HttpRootSrc = Join-Path $ProjectRoot "herc-http-root"
+$HttpRootDst = Join-Path $BuildDir "herc-http-root"
 
 New-Item -ItemType Directory -Force -Path $BuildDir   | Out-Null
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 
-$buildViewerOnly = ($Variant -eq "ViewerOnly" -or $Variant -eq "Both")
-$buildFullTk5    = ($Variant -eq "FullWithTk5" -or $Variant -eq "Both")
+$buildViewerOnly = ($Variant -eq "ViewerOnly"    -or $Variant -eq "Both" -or $Variant -eq "All")
+$buildFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Variant -eq "All")
+$buildFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host " IBM System/370 Computer Room — Linux x64 Build & Packaging"  -ForegroundColor Cyan
@@ -129,6 +134,9 @@ if [ -f "$SCRIPT_DIR/mvs-tk5/mvs" ]; then
     chmod +x "$SCRIPT_DIR/mvs-tk5/mvs" 2>/dev/null || true
     chmod +x "$SCRIPT_DIR/mvs-tk5/hercules/linux/64/bin/"* 2>/dev/null || true
 fi
+if [ -d "$SCRIPT_DIR/VM370CE.V1.R1.2" ]; then
+    chmod +x "$SCRIPT_DIR/VM370CE.V1.R1.2/"*.sh 2>/dev/null || true
+fi
 exec "$SCRIPT_DIR/ComputerRoom.x86_64" "$@"
 '@
 Write-UnixLfFile (Join-Path $BuildDir "run-computer-room.sh") $runSh
@@ -144,10 +152,11 @@ USER_DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null 2>&1 && xdg-user-dir DESK
 echo "Installing IBM System/370 Computer Room to: $INSTALL_DIR"
 mkdir -p "$INSTALL_DIR" "$APP_MENU_DIR"
 
-# Copy viewer files (excluding mvs-tk5 first so we never overwrite an existing mainframe system)
+# Copy viewer files (excluding bundled mainframe dirs first so we never overwrite an existing mainframe system)
 for item in "$SCRIPT_DIR"/*; do
     base="$(basename "$item")"
     [ "$base" = "mvs-tk5" ] && continue
+    [ "$base" = "VM370CE.V1.R1.2" ] && continue
     rm -rf "$INSTALL_DIR/$base"
     cp -a "$item" "$INSTALL_DIR/$base"
 done
@@ -162,10 +171,23 @@ if [ -d "$SCRIPT_DIR/mvs-tk5" ]; then
     fi
 fi
 
+# Only install bundled VM370CE.V1.R1.2 if present in this archive AND not already installed
+if [ -d "$SCRIPT_DIR/VM370CE.V1.R1.2" ]; then
+    if [ -d "$INSTALL_DIR/VM370CE.V1.R1.2" ]; then
+        echo "Existing VM370CE.V1.R1.2 detected at $INSTALL_DIR/VM370CE.V1.R1.2 — keeping it untouched to preserve your data."
+    else
+        echo "Copying bundled VM370CE.V1.R1.2..."
+        cp -a "$SCRIPT_DIR/VM370CE.V1.R1.2" "$INSTALL_DIR/VM370CE.V1.R1.2"
+    fi
+fi
+
 chmod +x "$INSTALL_DIR/ComputerRoom.x86_64" "$INSTALL_DIR/run-computer-room.sh" "$INSTALL_DIR/install.sh" "$INSTALL_DIR/uninstall.sh" 2>/dev/null || true
 if [ -f "$INSTALL_DIR/mvs-tk5/mvs" ]; then
     chmod +x "$INSTALL_DIR/mvs-tk5/mvs" 2>/dev/null || true
     chmod +x "$INSTALL_DIR/mvs-tk5/hercules/linux/64/bin/"* 2>/dev/null || true
+fi
+if [ -d "$INSTALL_DIR/VM370CE.V1.R1.2" ]; then
+    chmod +x "$INSTALL_DIR/VM370CE.V1.R1.2/"*.sh 2>/dev/null || true
 fi
 
 DESKTOP_CONTENT="[Desktop Entry]
@@ -232,6 +254,27 @@ if ($buildFullTk5 -and (Test-Path $Tk5Dst)) {
     }
 }
 
+if ($buildFullVm370 -and (Test-Path $Vm370Src)) {
+    Write-Host "      Syncing VM370CE.V1.R1.2 into $Vm370Dst via robocopy..." -ForegroundColor Yellow
+    & robocopy $Vm370Src $Vm370Dst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "robocopy VM370CE.V1.R1.2 failed with exit code $LASTEXITCODE"
+    }
+    foreach ($shName in @("vm370ce-headless.sh", "vm370ce.sh")) {
+        $shPath = Join-Path $Vm370Dst $shName
+        if (Test-Path $shPath) {
+            Write-UnixLfFile $shPath ([System.IO.File]::ReadAllText($shPath))
+        }
+    }
+    if (Test-Path $HttpRootSrc) {
+        Write-Host "      Syncing herc-http-root into $HttpRootDst via robocopy..." -ForegroundColor Yellow
+        & robocopy $HttpRootSrc $HttpRootDst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+        if ($LASTEXITCODE -ge 8) {
+            throw "robocopy herc-http-root failed with exit code $LASTEXITCODE"
+        }
+    }
+}
+
 # 3. Package .tar.gz archive(s) via built-in tar.exe
 $tarExe = (Get-Command tar -ErrorAction SilentlyContinue).Source
 if (-not $tarExe) {
@@ -241,9 +284,11 @@ if (-not $tarExe) {
 if ($buildViewerOnly) {
     $viewerTar = Join-Path $ReleaseDir "ComputerRoom-Linux-x64-ViewerOnly-$Version.tar.gz"
     if (Test-Path $viewerTar) { Remove-Item $viewerTar -Force }
-    Write-Host "[3/3] Creating Linux Viewer-Only archive (no mvs-tk5) -> $viewerTar ..." -ForegroundColor Yellow
+    Write-Host "[3/3] Creating Linux Viewer-Only archive -> $viewerTar ..." -ForegroundColor Yellow
     & $tarExe -czf $viewerTar `
         --exclude="mvs-tk5" `
+        --exclude="VM370CE.V1.R1.2" `
+        --exclude="herc-http-root" `
         --exclude="computer_room_config.json" `
         --exclude="*.log" `
         --exclude="*_ButDontShipItWithYourGame" `
@@ -258,8 +303,10 @@ if ($buildViewerOnly) {
 if ($buildFullTk5) {
     $fullTar = Join-Path $ReleaseDir "ComputerRoom-Linux-x64-$Version.tar.gz"
     if (Test-Path $fullTar) { Remove-Item $fullTar -Force }
-    Write-Host "[3/3] Creating Linux Full archive (with mvs-tk5) -> $fullTar ..." -ForegroundColor Yellow
+    Write-Host "[3/3] Creating Linux Full TK5 archive (with mvs-tk5) -> $fullTar ..." -ForegroundColor Yellow
     & $tarExe -czf $fullTar `
+        --exclude="VM370CE.V1.R1.2" `
+        --exclude="herc-http-root" `
         --exclude="computer_room_config.json" `
         --exclude="*.log" `
         --exclude="*_ButDontShipItWithYourGame" `
@@ -268,7 +315,24 @@ if ($buildFullTk5) {
     if ($LASTEXITCODE -ne 0) {
         throw "tar failed creating Full Linux archive (exit $LASTEXITCODE)"
     }
-    Write-Host "      Linux Full .tar.gz created." -ForegroundColor Green
+    Write-Host "      Linux Full TK5 .tar.gz created." -ForegroundColor Green
+}
+
+if ($buildFullVm370) {
+    $vmTar = Join-Path $ReleaseDir "ComputerRoom-Linux-x64-VM370CE-$Version.tar.gz"
+    if (Test-Path $vmTar) { Remove-Item $vmTar -Force }
+    Write-Host "[3/3] Creating Linux VM/370-CE archive -> $vmTar ..." -ForegroundColor Yellow
+    & $tarExe -czf $vmTar `
+        --exclude="mvs-tk5" `
+        --exclude="computer_room_config.json" `
+        --exclude="*.log" `
+        --exclude="*_ButDontShipItWithYourGame" `
+        --exclude="*_BurstDebugInformation_DoNotShip" `
+        -C $BuildDir .
+    if ($LASTEXITCODE -ne 0) {
+        throw "tar failed creating VM/370-CE Linux archive (exit $LASTEXITCODE)"
+    }
+    Write-Host "      Linux VM/370-CE .tar.gz created." -ForegroundColor Green
 }
 
 Write-Host ""

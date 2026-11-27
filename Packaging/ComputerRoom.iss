@@ -18,9 +18,17 @@
   #define OutputDir "..\Releases"
 #endif
 
-; Set /DIncludeTk5=0 to compile a lightweight Viewer-Only installer that NEVER bundles or touches mvs-tk5
 #ifndef IncludeTk5
   #define IncludeTk5 1
+#endif
+
+; BundleEdition: "MvsTk5" (default), "Vm370Ce", or "ViewerOnly"
+#ifndef BundleEdition
+  #if Str(IncludeTk5) == "0"
+    #define BundleEdition "ViewerOnly"
+  #else
+    #define BundleEdition "MvsTk5"
+  #endif
 #endif
 
 [Setup]
@@ -38,7 +46,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-#if Str(IncludeTk5) != "0"
+#if BundleEdition == "Vm370Ce"
+OutputBaseFilename=ComputerRoom-Setup-VM370CE-{#AppVersion}
+#elif Str(IncludeTk5) != "0"
 OutputBaseFilename=ComputerRoom-Setup-{#AppVersion}
 #else
 OutputBaseFilename=ComputerRoom-Setup-ViewerOnly-{#AppVersion}
@@ -53,7 +63,11 @@ UninstallDisplayIcon={app}\ComputerRoom.exe
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Types]
-#if Str(IncludeTk5) != "0"
+#if BundleEdition == "Vm370Ce"
+Name: "full"; Description: "Complete Installation (Computer Room + Bundled VM/370 Community Edition)"
+Name: "compact"; Description: "Viewer Only (Connect to an Existing External Hercules Server)"
+Name: "custom"; Description: "Custom Installation"; Flags: iscustom
+#elif Str(IncludeTk5) != "0"
 Name: "full"; Description: "Complete Installation (Computer Room + Bundled MVS 3.8j TK5)"
 Name: "compact"; Description: "Viewer Only (Connect to an Existing External Hercules Server)"
 Name: "custom"; Description: "Custom Installation"; Flags: iscustom
@@ -62,7 +76,10 @@ Name: "compact"; Description: "Viewer Only (Connect to Your Existing MVS TK5 / V
 #endif
 
 [Components]
-#if Str(IncludeTk5) != "0"
+#if BundleEdition == "Vm370Ce"
+Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
+Name: "vm370"; Description: "Bundled VM/370 Community Edition (VM370CE.V1.R1.2 + Hercules HTTP Root)"; Types: full
+#elif Str(IncludeTk5) != "0"
 Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
 Name: "tk5"; Description: "Bundled MVS 3.8j TK5 Mainframe Distribution (Hercules)"; Types: full
 #else
@@ -72,7 +89,14 @@ Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer â€
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
-#if Str(IncludeTk5) != "0"
+#if BundleEdition == "Vm370Ce"
+[Dirs]
+; Ensure VM370CE.V1.R1.2 is user-writable for shadow disks, logs, and unit-record I/O
+Name: "{app}\VM370CE.V1.R1.2"; Components: vm370; Permissions: users-modify
+Name: "{app}\VM370CE.V1.R1.2\io"; Components: vm370; Permissions: users-modify
+Name: "{app}\VM370CE.V1.R1.2\disks"; Components: vm370; Permissions: users-modify
+Name: "{app}\VM370CE.V1.R1.2\disks\shadows"; Components: vm370; Permissions: users-modify
+#elif Str(IncludeTk5) != "0"
 [Dirs]
 ; Ensure mvs-tk5 is user-writable for DASD, logs, printer/punch output even if installed system-wide
 Name: "{app}\mvs-tk5"; Components: tk5; Permissions: users-modify
@@ -84,10 +108,14 @@ Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
 #endif
 
 [Files]
-; Core Unity Windows x64 build (strictly excludes mvs-tk5, test configs, logs, and Unity's DoNotShip debug folders)
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,computer_room_config.json,*.log,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Core Unity Windows x64 build (strictly excludes mainframe bundles, test configs, logs, and Unity's DoNotShip debug folders)
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,VM370CE.V1.R1.2\*,VM370CE.V1.R1.2,herc-http-root\*,herc-http-root,computer_room_config.json,*.log,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-#if Str(IncludeTk5) != "0"
+#if BundleEdition == "Vm370Ce"
+; Bundled VM/370 Community Edition + Hercules HTTP Root
+Source: "{#BuildDir}\VM370CE.V1.R1.2\*"; DestDir: "{app}\VM370CE.V1.R1.2"; Components: vm370; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\herc-http-root\*"; DestDir: "{app}\herc-http-root"; Components: vm370; Flags: ignoreversion recursesubdirs createallsubdirs
+#elif Str(IncludeTk5) != "0"
 ; Bundled MVS 3.8j TK5 distribution (skipped if user chooses to keep an existing mvs-tk5 installation)
 Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Check: ShouldInstallTk5; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif

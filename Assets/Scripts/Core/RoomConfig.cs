@@ -166,18 +166,31 @@ namespace ComputerRoom.Core
                 if (string.IsNullOrWhiteSpace(BundledHerculesDirectory))
                     BundledHerculesDirectory = tk5Dir;
                 if (string.IsNullOrWhiteSpace(HerculesLaunchCommand))
-                    HerculesLaunchCommand = BundledTk5Launcher.DefaultTk5LaunchCommand;
-                if (string.IsNullOrWhiteSpace(TapeDirectory))
-                    TapeDirectory = Path.Combine(tk5Dir, "tape");
-                if (string.IsNullOrWhiteSpace(CardReaderDirectory))
+                    HerculesLaunchCommand = BundledTk5Launcher.ResolveLaunchCommand(tk5Dir, "");
+
+                if (BundledTk5Launcher.IsValidVm370Directory(tk5Dir))
                 {
-                    string jclDir = Path.Combine(tk5Dir, "jcl");
-                    CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : Path.Combine(tk5Dir, "rdr");
+                    string ioDir = Path.Combine(tk5Dir, "io");
+                    if (string.IsNullOrWhiteSpace(TapeDirectory)) TapeDirectory = ioDir;
+                    if (string.IsNullOrWhiteSpace(CardReaderDirectory)) CardReaderDirectory = ioDir;
+                    if (string.IsNullOrWhiteSpace(CardPunchDirectory)) CardPunchDirectory = ioDir;
+                    if (string.IsNullOrWhiteSpace(PrinterOutputDirectory)) PrinterOutputDirectory = ioDir;
+                    if (string.IsNullOrWhiteSpace(ManualsDirectory)) ManualsDirectory = tk5Dir;
                 }
-                if (string.IsNullOrWhiteSpace(CardPunchDirectory))
-                    CardPunchDirectory = Path.Combine(tk5Dir, "pch");
-                if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
-                    PrinterOutputDirectory = Path.Combine(tk5Dir, "prt");
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(TapeDirectory))
+                        TapeDirectory = Path.Combine(tk5Dir, "tape");
+                    if (string.IsNullOrWhiteSpace(CardReaderDirectory))
+                    {
+                        string jclDir = Path.Combine(tk5Dir, "jcl");
+                        CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : Path.Combine(tk5Dir, "rdr");
+                    }
+                    if (string.IsNullOrWhiteSpace(CardPunchDirectory))
+                        CardPunchDirectory = Path.Combine(tk5Dir, "pch");
+                    if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
+                        PrinterOutputDirectory = Path.Combine(tk5Dir, "prt");
+                }
             }
 
             string defaultBase = Path.Combine(Application.persistentDataPath, "ExternalData");
