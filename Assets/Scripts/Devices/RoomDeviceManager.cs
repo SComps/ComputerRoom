@@ -1051,13 +1051,24 @@ namespace ComputerRoom.Devices
                 _ = VaryMasterConsoleAfterIplAsync();
             }
 
+            // Only auto-connect up to 3 user terminals; leave remaining terminals unconnected until clicked
+            const int maxAutoConnectUserTerminals = 3;
+            int connectedUserTerms = 0;
             for (int i = 0; i < Terminals.Count; i++)
             {
                 var unit = Terminals[i];
-                if (unit == null || !unit.gameObject.activeInHierarchy || unit.IsBuiltInConnected)
+                if (unit == null || !unit.gameObject.activeInHierarchy)
                     continue;
+                if (unit.IsBuiltInConnected)
+                {
+                    connectedUserTerms++;
+                    continue;
+                }
+                if (connectedUserTerms >= maxAutoConnectUserTerminals)
+                    break;
 
                 await unit.ConnectBuiltInJ3270Async();
+                connectedUserTerms++;
                 await Task.Delay(200);
             }
 

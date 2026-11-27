@@ -41,6 +41,7 @@ namespace j3270
         private TelnetState _state = TelnetState.Data;
         private readonly List<byte> _recordBuf = new List<byte>(4096);
         private readonly List<byte> _sbBuf = new List<byte>(128);
+        private bool _retriedWithoutLu;
 
         public J3270Session(int rows = 24, int cols = 80)
         {
@@ -564,6 +565,7 @@ namespace j3270
         private TelnetState _state = TelnetState.Data;
         private readonly List<byte> _recordBuf = new List<byte>(4096);
         private readonly List<byte> _sbBuf = new List<byte>(128);
+        private bool _retriedWithoutLu;
 
         public bool IsConnected { get; private set; }
         public bool IsTn3270E { get; private set; }
@@ -595,6 +597,7 @@ namespace j3270
                 _state = TelnetState.Data;
                 _recordBuf.Clear();
                 _sbBuf.Clear();
+                _retriedWithoutLu = false;
                 IsTn3270E = false;
                 IsConnected = true;
                 StatusMessage = $"Connected 3287 ({Host}:{Port})";
@@ -722,40 +725,61 @@ namespace j3270
             {
                 if (sb[1] == DS3270Constants.TN3270E_OP_SEND && sb.Length >= 3 && sb[2] == DS3270Constants.TN3270E_OP_DEVICE_TYPE)
                 {
-                    var reply = new List<byte>
+                    SendTn3270EDeviceTypeRequest(!string.IsNullOrEmpty(RequestedLuName) && !_retriedWithoutLu);
+                }
+                else if (sb[1] == DS3270Constants.TN3270E_OP_DEVICE_TYPE && sb.Length >= 3 && sb[2] == 0x06) // REJECT
+                {
+                    // If explicit CONNECT <LU> (e.g. 0C7) was rejected because Hercules has no GROUP on 00C7, retry generic IBM-3287-1 once
+                    if (!string.IsNullOrEmpty(RequestedLuName) && !_retriedWithoutLu)
                     {
-                        DS3270Constants.IAC, DS3270Constants.SB, DS3270Constants.TELOPT_TN3270E,
-                        DS3270Constants.TN3270E_OP_DEVICE_TYPE, DS3270Constants.TN3270E_OP_REQUEST
-                    };
-                    reply.AddRange(Encoding.ASCII.GetBytes("IBM-3287-1"));
-                    if (!string.IsNullOrEmpty(RequestedLuName))
-                    {
-                        reply.Add(DS3270Constants.TN3270E_OP_CONNECT);
-                        reply.AddRange(Encoding.ASCII.GetBytes(RequestedLuName));
+                        _retriedWithoutLu = true;
+                        SendTn3270EDeviceTypeRequest(includeLu: false);
                     }
-                    reply.Add(DS3270Constants.IAC);
-                    reply.Add(DS3270Constants.SE);
-                    SendRaw(reply.ToArray());
                 }
                 else if (sb[1] == DS3270Constants.TN3270E_OP_DEVICE_TYPE && sb.Length >= 3 && sb[2] == DS3270Constants.TN3270E_OP_IS)
                 {
+                    // Request standard pr3287 TN3270E functions: DATA-STREAM-CTL (0x01), RESPONSES (0x02), SCS-CTL-CODES (0x03)
                     SendRaw(new byte[]
                     {
                         DS3270Constants.IAC, DS3270Constants.SB, DS3270Constants.TELOPT_TN3270E,
                         DS3270Constants.TN3270E_OP_FUNCTIONS, DS3270Constants.TN3270E_OP_REQUEST,
+                        0x01, 0x02, 0x03,
                         DS3270Constants.IAC, DS3270Constants.SE
                     });
                 }
                 else if (sb[1] == DS3270Constants.TN3270E_OP_FUNCTIONS && sb.Length >= 3 && sb[2] == DS3270Constants.TN3270E_OP_REQUEST)
                 {
-                    SendRaw(new byte[]
+                    // Accept server's proposed subset of functions cleanly (echo back proposed function list as IS)
+                    var reply = new List<byte>
                     {
                         DS3270Constants.IAC, DS3270Constants.SB, DS3270Constants.TELOPT_TN3270E,
-                        DS3270Constants.TN3270E_OP_FUNCTIONS, DS3270Constants.TN3270E_OP_IS,
-                        DS3270Constants.IAC, DS3270Constants.SE
-                    });
+                        DS3270Constants.TN3270E_OP_FUNCTIONS, DS3270Constants.TN3270E_OP_IS
+                    };
+                    for (int i = 3; i < sb.Length; i++)
+                        reply.Add(sb[i]);
+                    reply.Add(DS3270Constants.IAC);
+                    reply.Add(DS3270Constants.SE);
+                    SendRaw(reply.ToArray());
                 }
             }
+        }
+
+        private void SendTn3270EDeviceTypeRequest(bool includeLu)
+        {
+            var reply = new List<byte>
+            {
+                DS3270Constants.IAC, DS3270Constants.SB, DS3270Constants.TELOPT_TN3270E,
+                DS3270Constants.TN3270E_OP_DEVICE_TYPE, DS3270Constants.TN3270E_OP_REQUEST
+            };
+            reply.AddRange(Encoding.ASCII.GetBytes("IBM-3287-1"));
+            if (includeLu && !string.IsNullOrEmpty(RequestedLuName))
+            {
+                reply.Add(DS3270Constants.TN3270E_OP_CONNECT);
+                reply.AddRange(Encoding.ASCII.GetBytes(RequestedLuName));
+            }
+            reply.Add(DS3270Constants.IAC);
+            reply.Add(DS3270Constants.SE);
+            SendRaw(reply.ToArray());
         }
 
         private void DispatchRecord()

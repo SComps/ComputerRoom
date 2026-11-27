@@ -58,7 +58,8 @@ namespace ComputerRoom.Devices
                 {
                     if (IsClusterPrinter3287)
                     {
-                        string state = IsPrinting ? "PRINTING" : (Is3287Connected ? "3287 LIVE" : "Online");
+                        string luLabel = Resolve3287LuName();
+                        string state = IsPrinting ? "PRINTING" : (Is3287Connected ? $"3287 LIVE (LU {luLabel})" : $"Online (LU {luLabel})");
                         return $"{state} • IBM {DeviceModel} ({CuuAddress}) • Click to inspect output";
                     }
                     string target = !string.IsNullOrWhiteSpace(BoundDeviceInfo.AttachedResource) && BoundDeviceInfo.AttachedResource != "*"
@@ -314,7 +315,7 @@ namespace ComputerRoom.Devices
                 int port = (mgr.LatestSnapshot != null && mgr.LatestSnapshot.Tn3270Port > 0)
                     ? mgr.LatestSnapshot.Tn3270Port
                     : (mgr.Config.Tn3270Port > 0 ? mgr.Config.Tn3270Port : 3270);
-                string lu = BoundDeviceInfo != null ? (BoundDeviceInfo.TerminalGroup ?? "") : "";
+                string lu = Resolve3287LuName();
 
                 if (_pr3287Session == null)
                 {
@@ -328,6 +329,17 @@ namespace ComputerRoom.Devices
             {
                 _isConnecting3287 = false;
             }
+        }
+
+        public string Resolve3287LuName()
+        {
+            if (BoundDeviceInfo != null && !string.IsNullOrWhiteSpace(BoundDeviceInfo.TerminalGroup))
+                return BoundDeviceInfo.TerminalGroup.Trim().ToUpperInvariant();
+
+            string cuu = string.IsNullOrWhiteSpace(CuuAddress) ? "00C7" : CuuAddress.Trim().ToUpperInvariant();
+            if (cuu.Length == 4 && cuu.StartsWith("0"))
+                return cuu.Substring(1); // e.g. 00C7 -> 0C7 (standard pr3287 LU name)
+            return cuu;
         }
 
         public void DisconnectBuiltIn3287()
