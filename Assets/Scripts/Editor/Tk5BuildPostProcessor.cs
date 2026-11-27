@@ -270,6 +270,17 @@ namespace ComputerRoom.Editor
             }
 
             Debug.Log($"[ComputerRoomBuildCli] Linux build succeeded ({report.summary.totalSize / (1024f * 1024f):F1} MB) -> {binPath}");
+#if UNITY_EDITOR_WIN
+            // Restore Windows x64 as the active editor build target so opening Unity IDE stays on Windows
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+#endif
+        }
+
+        [MenuItem("Tools/Computer Room/Switch Build Target to Windows x64", false, 45)]
+        public static void SwitchTargetToWindows64()
+        {
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+            Debug.Log("[ComputerRoomBuildCli] Switched active build target to StandaloneWindows64.");
         }
     }
 }

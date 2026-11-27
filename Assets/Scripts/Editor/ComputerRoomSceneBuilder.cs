@@ -532,15 +532,29 @@ namespace ComputerRoom.Editor
                     lightGo.transform.SetParent(lightsRoot.transform, false);
                     lightGo.transform.position = new Vector3(x, height - 0.28f, z);
                     var l = lightGo.AddComponent<Light>();
-                    l.type = LightType.Point;
                     bool isShadowKey = (Mathf.Approximately(x, -2.0f) || Mathf.Approximately(x, 2.0f)) &&
                                        (Mathf.Approximately(z, -5.0f) || Mathf.Approximately(z, 5.0f));
-                    l.color = isShadowKey ? new Color(0.95f, 0.98f, 1.0f) : new Color(0.90f, 0.95f, 1.0f);
-                    l.intensity = isShadowKey ? 6.2f : 3.2f;
-                    l.range = isShadowKey ? 11.5f : 8.5f;
-                    l.shadows = isShadowKey ? LightShadows.Soft : LightShadows.None;
                     if (isShadowKey)
-                        l.shadowStrength = 0.68f;
+                    {
+                        // Downward Spot light uses 1 shadow map instead of 6 (cubemap), giving 6x sharper shadows & zero atlas warning
+                        l.type = LightType.Spot;
+                        lightGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                        l.spotAngle = 132f;
+                        l.innerSpotAngle = 62f;
+                        l.color = new Color(0.95f, 0.98f, 1.0f);
+                        l.intensity = 10.5f;
+                        l.range = 12.0f;
+                        l.shadows = LightShadows.Soft;
+                        l.shadowStrength = 0.65f;
+                    }
+                    else
+                    {
+                        l.type = LightType.Point;
+                        l.color = new Color(0.90f, 0.95f, 1.0f);
+                        l.intensity = 3.2f;
+                        l.range = 8.5f;
+                        l.shadows = LightShadows.None;
+                    }
                 }
             }
 
