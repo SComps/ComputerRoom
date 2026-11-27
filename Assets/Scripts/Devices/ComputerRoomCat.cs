@@ -64,6 +64,9 @@ namespace ComputerRoom.Devices
         private Vector3 _jumpEnd;
         private float _jumpProgress;
         private float _jumpDuration = 0.65f;
+        private float _reverseCooldown;
+        private float _stuckTimer;
+        private Vector3 _lastProgressPos;
 
         private Transform _visualRoot;
         private Transform _legFL, _legFR, _legBL, _legBR;
@@ -146,6 +149,19 @@ namespace ComputerRoom.Devices
 
             if (_startledSprintTimer > 0f)
                 _startledSprintTimer -= Time.deltaTime;
+            if (_reverseCooldown > 0f)
+                _reverseCooldown -= Time.deltaTime;
+
+            // Stuck / pacing-in-place detector: if Patch hasn't made real progress for 2.5s,
+            // pick the closest open-aisle perimeter node so he walks smoothly out of tight gaps.
+            _stuckTimer += Time.deltaTime;
+            if (_stuckTimer >= 2.5f)
+            {
+                if (Vector3.Distance(transform.position, _lastProgressPos) < 0.40f)
+                    EscapeToNearestOpenAisleNode();
+                _lastProgressPos = transform.position;
+                _stuckTimer = 0f;
+            }
 
             bool sprinting = _startledSprintTimer > 0f;
             // Natural pace variation (slight unhurried ebb and flow while strolling)
@@ -237,14 +253,14 @@ namespace ComputerRoom.Devices
         private Vector3 SteerAroundObstacles(Vector3 desiredDir)
         {
             Vector3 origin = transform.position + Vector3.up * 0.28f;
-            const float radius = 0.22f;
-            const float lookAhead = 1.15f;
+            const float radius = 0.20f;
+            const float lookAhead = 1.05f;
 
             if (!Physics.SphereCast(origin, radius, desiredDir, out _, lookAhead, ~0, QueryTriggerInteraction.Ignore))
                 return desiredDir;
 
             // Try finer angle increments to curve smoothly around cabinets or the player
-            float[] angles = { 18f, -18f, 36f, -36f, 56f, -56f, 78f, -78f, 105f, -105f };
+            float[] angles = { 18f, -18f, 36f, -36f, 56f, -56f, 78f, -78f, 105f, -105f, 135f, -135f };
             foreach (float ang in angles)
             {
                 Vector3 candidate = Quaternion.Euler(0f, ang, 0f) * desiredDir;
@@ -252,10 +268,52 @@ namespace ComputerRoom.Devices
                     return candidate.normalized;
             }
 
-            // If boxed in, reverse direction along the aisle loop
-            _loopDirection = -_loopDirection;
-            AdvanceToNextLoopNode();
+            // In tighter gaps (e.g. between S/370 CPU and terminals), retry with a shorter lookahead
+            // so Patch steers cleanly out along the corridor instead of ping-ponging.
+            const float tightLookAhead = 0.55f;
+            foreach (float ang in angles)
+            {
+                Vector3 candidate = Quaternion.Euler(0f, ang, 0f) * desiredDir;
+                if (!Physics.SphereCast(origin, radius, candidate, out _, tightLookAhead, ~0, QueryTriggerInteraction.Ignore))
+                    return candidate.normalized;
+            }
+
+            // Only reverse loop direction with a cooldown so Patch never oscillates back and forth
+            if (_reverseCooldown <= 0f)
+            {
+                _reverseCooldown = 3.0f;
+                _loopDirection = -_loopDirection;
+                AdvanceToNextLoopNode();
+            }
             return -desiredDir;
+        }
+
+        private void EscapeToNearestOpenAisleNode()
+        {
+            Vector3 origin = transform.position + Vector3.up * 0.28f;
+            int bestIdx = (_currentNodeIdx + _loopDirection + AisleLoop.Length) % AisleLoop.Length;
+            float bestScore = float.MaxValue;
+
+            for (int i = 0; i < AisleLoop.Length; i++)
+            {
+                if (i == _currentNodeIdx) continue;
+                Vector3 toNode = AisleLoop[i] - transform.position;
+                toNode.y = 0f;
+                float d = toNode.magnitude;
+                if (d < 1.2f) continue;
+
+                bool blocked = Physics.SphereCast(origin, 0.20f, toNode / d, out _, Mathf.Min(d - 0.3f, 2.5f), ~0, QueryTriggerInteraction.Ignore);
+                float score = d + (blocked ? 8f : 0f);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestIdx = i;
+                }
+            }
+
+            _currentNodeIdx = bestIdx;
+            _targetPos = AisleLoop[_currentNodeIdx];
+            _reverseCooldown = 3.0f;
         }
 
         private bool TryFindNearbyNapSpot(out NapSpot chosen)
