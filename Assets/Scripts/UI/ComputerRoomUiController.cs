@@ -89,8 +89,10 @@ namespace ComputerRoom.UI
         private Vector2 _termConnDropdownScroll;
         private bool _termAutoSaveConnection = true;
 
-        // F10 Settings scroll & admin saved-connection editor state
+        // F10 Settings scroll, tabs & admin saved-connection editor state
+        private int _settingsTab;
         private Vector2 _settingsScroll;
+        private Vector2 _wizardScroll;
         private string _settingsNewConnInput = "";
         private string _settingsFirstLineInput = "";
         private string _settingsLinesPerPageInput = "66";
@@ -2200,6 +2202,7 @@ namespace ComputerRoom.UI
                 _actionFeedback = "Startup cancelled — update your Hercules URL, System Dir, or Launch Command below.";
                 var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
                 _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+                SyncPdfOffsetInputsFromEditConfig();
                 _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
                 ComputerRoomUiState.SetPanelOpen(true);
             }
@@ -2238,6 +2241,7 @@ namespace ComputerRoom.UI
                 _actionFeedback = "Adjust your Hercules URL, System Dir, or Launch Command and click Save & Discover.";
                 var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
                 _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+                SyncPdfOffsetInputsFromEditConfig();
                 _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
                 ComputerRoomUiState.SetPanelOpen(true);
             }
@@ -2271,8 +2275,8 @@ namespace ComputerRoom.UI
 
         private void DrawFirstRunWizard()
         {
-            float w = Mathf.Min(780, Screen.width - 50);
-            float h = Mathf.Min(620, Screen.height - 60);
+            float w = Mathf.Min(840, Screen.width - 40);
+            float h = Mathf.Min(660, Screen.height - 50);
             var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
@@ -2295,12 +2299,13 @@ namespace ComputerRoom.UI
                 GUI.backgroundColor = Color.white;
                 GUI.enabled = true;
                 GUILayout.EndVertical();
-                GUILayout.Space(8);
+                GUILayout.Space(6);
             }
 
-            GUILayout.Label("Or connect to an existing Hercules HTTP server below (leave optional services like Flashback blank if unused):");
-            GUILayout.Space(6);
+            GUILayout.Label("Or configure your Hercules connection and local directories below:");
+            GUILayout.Space(4);
 
+            _wizardScroll = GUILayout.BeginScrollView(_wizardScroll, false, false, GUILayout.ExpandHeight(true));
             _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
             _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
             _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
@@ -2317,9 +2322,13 @@ namespace ComputerRoom.UI
             _editConfig.CardReaderDirectory = LabeledPathField("Card Reader Dir:", _editConfig.CardReaderDirectory, isFolder: true, "Select Card Reader Directory");
             _editConfig.CardPunchDirectory = LabeledPathField("Card Punch Dir:", _editConfig.CardPunchDirectory, isFolder: true, "Select Card Punch Directory");
             _editConfig.PrinterOutputDirectory = LabeledPathField("Printer Output Dir:", _editConfig.PrinterOutputDirectory, isFolder: true, "Select Printer Output Directory");
+            _editConfig.PdfOutputDirectory = LabeledPathField("PDF Output Dir:", _editConfig.PdfOutputDirectory, isFolder: true, "Select Generated PDF Output Directory");
+            _editConfig.ManualsDirectory = LabeledPathField("Manuals / Docs Dir:", _editConfig.ManualsDirectory, isFolder: true, "Select Reference Manuals Directory (.pdf, .txt, .md)");
 
             GUILayout.Space(6);
             _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 3279 terminals on startup");
+            _editConfig.AutoGeneratePrinterPdfs = GUILayout.Toggle(_editConfig.AutoGeneratePrinterPdfs, " Auto-generate Greenbar/Bluebar PDFs for system line printers (1403/3211)");
+            GUILayout.EndScrollView();
 
             if (!string.IsNullOrEmpty(_actionFeedback))
             {
@@ -2372,9 +2381,9 @@ namespace ComputerRoom.UI
 
         private void DrawSettingsWindow()
         {
-            float w = Mathf.Min(800, Screen.width - 50);
-            float h = Mathf.Min(660, Screen.height - 60);
-            var rect = new Rect((Screen.width - w) * 0.5f, 45, w, h);
+            float w = Mathf.Min(860, Screen.width - 40);
+            float h = Mathf.Min(680, Screen.height - 50);
+            var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
@@ -2384,41 +2393,53 @@ namespace ComputerRoom.UI
                 CloseAllPanels();
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(8);
-            _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, GUILayout.ExpandHeight(true));
-
-            _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
-            _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
-            _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
-            _editConfig.BundledHerculesDirectory = LabeledPathField("Hercules System Dir:", _editConfig.BundledHerculesDirectory, isFolder: true, "Select Hercules System Directory (MVS TK5, VM/370, etc.)");
-            string pickedCmd = LabeledPathField("Hercules Launch Cmd:", _editConfig.HerculesLaunchCommand, isFolder: false, "Select Hercules Startup Script or Executable", "bat,cmd,exe,sh", _editConfig.BundledHerculesDirectory);
-            if (pickedCmd != _editConfig.HerculesLaunchCommand)
-            {
-                _editConfig.HerculesLaunchCommand = pickedCmd;
-                if (string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory) && System.IO.File.Exists(pickedCmd))
-                    _editConfig.BundledHerculesDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pickedCmd)) ?? "";
-            }
-            _editConfig.TapeDirectory = LabeledPathField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory, isFolder: true, "Select Tape Directory");
-            _editConfig.CardReaderDirectory = LabeledPathField("Card Reader Dir:", _editConfig.CardReaderDirectory, isFolder: true, "Select Card Reader Directory");
-            _editConfig.CardPunchDirectory = LabeledPathField("Card Punch Dir:", _editConfig.CardPunchDirectory, isFolder: true, "Select Card Punch Directory");
-            _editConfig.PrinterOutputDirectory = LabeledPathField("Printer Output Dir:", _editConfig.PrinterOutputDirectory, isFolder: true, "Select Printer Output Directory");
-            _editConfig.ManualsDirectory = LabeledPathField("Manuals / Docs Dir:", _editConfig.ManualsDirectory, isFolder: true, "Select Reference Manuals Directory (.pdf, .txt, .md)");
-            _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
-            _editConfig.ExternalTerminalPath = LabeledPathField("Optional External Term:", _editConfig.ExternalTerminalPath, isFolder: false, "Select External 3270 Terminal Executable", "exe,bat,cmd");
-            _editConfig.ExternalTerminalArgs = LabeledField("External Term Args:", _editConfig.ExternalTerminalArgs);
+            GUILayout.Space(6);
+            int prevTab = _settingsTab;
+            _settingsTab = GUILayout.Toolbar(
+                _settingsTab,
+                new[] { "Hercules & Directories", "Printer PDFs & OS", "Saved Terminals (Admin)" },
+                GUILayout.Height(28));
+            if (_settingsTab != prevTab)
+                _settingsScroll = Vector2.zero;
 
             GUILayout.Space(6);
-            _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 terminals on startup (live 3D CRT screens)");
-            _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
-            _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
+            _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, false, false, GUILayout.ExpandHeight(true));
 
-            // Line Printer PDF Generation (OS profile, PDF output dir, paper color, page offsets)
-            GUILayout.Space(8);
-            DrawPrinterPdfSettingsSection();
+            if (_settingsTab == 0)
+            {
+                _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
+                _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
+                _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
+                _editConfig.BundledHerculesDirectory = LabeledPathField("Hercules System Dir:", _editConfig.BundledHerculesDirectory, isFolder: true, "Select Hercules System Directory (MVS TK5, VM/370, etc.)");
+                string pickedCmd = LabeledPathField("Hercules Launch Cmd:", _editConfig.HerculesLaunchCommand, isFolder: false, "Select Hercules Startup Script or Executable", "bat,cmd,exe,sh", _editConfig.BundledHerculesDirectory);
+                if (pickedCmd != _editConfig.HerculesLaunchCommand)
+                {
+                    _editConfig.HerculesLaunchCommand = pickedCmd;
+                    if (string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory) && System.IO.File.Exists(pickedCmd))
+                        _editConfig.BundledHerculesDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(pickedCmd)) ?? "";
+                }
+                _editConfig.TapeDirectory = LabeledPathField("Tape Dir (.aws/.het):", _editConfig.TapeDirectory, isFolder: true, "Select Tape Directory");
+                _editConfig.CardReaderDirectory = LabeledPathField("Card Reader Dir:", _editConfig.CardReaderDirectory, isFolder: true, "Select Card Reader Directory");
+                _editConfig.CardPunchDirectory = LabeledPathField("Card Punch Dir:", _editConfig.CardPunchDirectory, isFolder: true, "Select Card Punch Directory");
+                _editConfig.PrinterOutputDirectory = LabeledPathField("Printer Output Dir:", _editConfig.PrinterOutputDirectory, isFolder: true, "Select Printer Output Directory");
+                _editConfig.ManualsDirectory = LabeledPathField("Manuals / Docs Dir:", _editConfig.ManualsDirectory, isFolder: true, "Select Reference Manuals Directory (.pdf, .txt, .md)");
+                _editConfig.FlashbackPrinterUrl = LabeledField("Flashback Web URL:", _editConfig.FlashbackPrinterUrl);
+                _editConfig.ExternalTerminalPath = LabeledPathField("Optional External Term:", _editConfig.ExternalTerminalPath, isFolder: false, "Select External 3270 Terminal Executable", "exe,bat,cmd");
+                _editConfig.ExternalTerminalArgs = LabeledField("External Term Args:", _editConfig.ExternalTerminalArgs);
 
-            // Administrator management for local Saved 3279 Terminal Connections (never included in distributions)
-            GUILayout.Space(8);
-            DrawAdminSavedConnectionsSection();
+                GUILayout.Space(6);
+                _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 terminals on startup (live 3D CRT screens)");
+                _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
+                _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
+            }
+            else if (_settingsTab == 1)
+            {
+                DrawPrinterPdfSettingsSection();
+            }
+            else
+            {
+                DrawAdminSavedConnectionsSection();
+            }
 
             GUILayout.EndScrollView();
             GUILayout.Space(8);
@@ -2520,35 +2541,41 @@ namespace ComputerRoom.UI
             // PDF Output Directory
             _editConfig.PdfOutputDirectory = LabeledPathField("PDF Output Dir:", _editConfig.PdfOutputDirectory, isFolder: true, "Select Generated PDF Output Directory");
 
-            // Paper Shading & Orientation
+            // Paper Shading (own row so it never overflows horizontally)
+            GUILayout.Space(4);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Paper Color:", GUILayout.Width(110));
+            GUILayout.Label("Paper Color:", GUILayout.Width(170));
             string[] shadings = { "Green", "Blue", "None" };
             string[] shadingLabels = { "Greenbar", "Bluebar", "Plain White" };
             for (int i = 0; i < shadings.Length; i++)
             {
                 bool sel = string.Equals(_editConfig.PdfPaperShading, shadings[i], StringComparison.OrdinalIgnoreCase);
                 GUI.backgroundColor = sel ? new Color(0.24f, 0.72f, 0.44f) : Color.white;
-                if (GUILayout.Button(shadingLabels[i], GUILayout.Width(96), GUILayout.Height(24)))
+                if (GUILayout.Button(shadingLabels[i], GUILayout.Width(110), GUILayout.Height(24)))
                     _editConfig.PdfPaperShading = shadings[i];
             }
             GUI.backgroundColor = Color.white;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
 
-            GUILayout.Space(12);
-            GUILayout.Label("Form:", GUILayout.Width(42));
+            // Form Orientation (own row)
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Form Size:", GUILayout.Width(170));
             GUI.backgroundColor = _editConfig.PdfOrientation == 0 ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
-            if (GUILayout.Button("132-Col Wide", GUILayout.Width(100), GUILayout.Height(24)))
+            if (GUILayout.Button("132-Col Wide (14.875\" x 11\")", GUILayout.Width(190), GUILayout.Height(24)))
                 _editConfig.PdfOrientation = 0;
             GUI.backgroundColor = _editConfig.PdfOrientation == 1 ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
-            if (GUILayout.Button("80-Col Portrait", GUILayout.Width(106), GUILayout.Height(24)))
+            if (GUILayout.Button("80-Col Portrait (8.5\" x 11\")", GUILayout.Width(185), GUILayout.Height(24)))
                 _editConfig.PdfOrientation = 1;
             GUI.backgroundColor = Color.white;
+            GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             // User-adjustable page offsets
-            GUILayout.Space(4);
+            GUILayout.Space(6);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("First Line Y (pt):", GUILayout.Width(110));
+            GUILayout.Label("First Line Y (pt):", GUILayout.Width(170));
             string newFl = GUILayout.TextField(_settingsFirstLineInput ?? "", GUILayout.Width(64));
             if (newFl != _settingsFirstLineInput)
             {
@@ -2559,8 +2586,8 @@ namespace ComputerRoom.UI
                     _editConfig.PdfFirstLineOffset = parsedFl;
             }
 
-            GUILayout.Space(10);
-            GUILayout.Label("Lines / Page:", GUILayout.Width(82));
+            GUILayout.Space(12);
+            GUILayout.Label("Lines / Page:", GUILayout.Width(84));
             string newLpp = GUILayout.TextField(_settingsLinesPerPageInput ?? "66", GUILayout.Width(54));
             if (newLpp != _settingsLinesPerPageInput)
             {
@@ -2568,15 +2595,20 @@ namespace ComputerRoom.UI
                 if (int.TryParse(newLpp, out int parsedLpp) && parsedLpp >= 20 && parsedLpp <= 120)
                     _editConfig.PdfLinesPerPage = parsedLpp;
             }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
 
-            GUILayout.Space(10);
-            if (GUILayout.Button($"Reset to {prof.DisplayName} Default ({prof.DefaultFirstLinePt:0.#} pt / {prof.DefaultLinesPerPage} LPP)", GUILayout.Height(24)))
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUILayout.Space(170);
+            if (GUILayout.Button($"Reset to {prof.DisplayName} Default ({prof.DefaultFirstLinePt:0.#} pt / {prof.DefaultLinesPerPage} LPP)", GUILayout.Width(320), GUILayout.Height(24)))
             {
                 _editConfig.PdfFirstLineOffset = -1f;
                 _editConfig.PdfLinesPerPage = prof.DefaultLinesPerPage;
                 SyncPdfOffsetInputsFromEditConfig();
                 _actionFeedback = $"Reset PDF page offsets to {prof.DisplayName} defaults.";
             }
+            GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             GUILayout.EndVertical();
@@ -2734,8 +2766,8 @@ namespace ComputerRoom.UI
         {
             GUILayout.BeginHorizontal();
             GUILayout.Label(label, GUILayout.Width(170));
-            var next = GUILayout.TextField(value ?? "");
-            if (GUILayout.Button("Browse...", GUILayout.Width(76)))
+            var next = GUILayout.TextField(value ?? "", GUILayout.ExpandWidth(true));
+            if (GUILayout.Button("Browse...", GUILayout.Width(82)))
             {
                 string initial = !string.IsNullOrWhiteSpace(next) ? next : fallbackInitialDir;
                 string picked = isFolder
