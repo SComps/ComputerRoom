@@ -32,14 +32,26 @@
 #endif
 
 [Setup]
+#if BundleEdition == "Vm370Ce"
+AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}
+AppName=IBM System/370 Computer Room (VM/370-CE)
+DefaultDirName={autopf}\ComputerRoom-VM370
+DefaultGroupName=IBM System 370 Computer Room (VM370)
+#elif Str(IncludeTk5) != "0"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
-AppName=IBM System/370 Computer Room
+AppName=IBM System/370 Computer Room (MVS TK5)
+DefaultDirName={autopf}\ComputerRoom-TK5
+DefaultGroupName=IBM System 370 Computer Room (TK5)
+#else
+AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}
+AppName=IBM System/370 Computer Room (Viewer Only)
+DefaultDirName={autopf}\ComputerRoom
+DefaultGroupName=IBM System 370 Computer Room
+#endif
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
 AppPublisher=Computer Room Project
 AppSupportURL=https://github.com/
-DefaultDirName={autopf}\ComputerRoom
-DefaultGroupName=IBM System 370 Computer Room
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
@@ -121,11 +133,25 @@ Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Chec
 #endif
 
 [Icons]
+#if BundleEdition == "Vm370Ce"
+Name: "{group}\IBM System 370 Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM System 370 Computer Room (VM370 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
+Name: "{group}\Uninstall IBM System 370 Computer Room (VM370)"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IBM System 370 Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+#elif Str(IncludeTk5) != "0"
+Name: "{group}\IBM System 370 Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM System 370 Computer Room (TK5 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
+Name: "{group}\Uninstall IBM System 370 Computer Room (TK5)"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IBM System 370 Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+#else
 Name: "{group}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\IBM System 370 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
 Name: "{group}\Uninstall IBM System 370 Computer Room"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+#endif
 
 [Run]
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM System/370 Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent

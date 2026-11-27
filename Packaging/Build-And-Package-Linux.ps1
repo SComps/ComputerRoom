@@ -145,7 +145,19 @@ $installSh = @'
 #!/usr/bin/env bash
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="${1:-$HOME/ComputerRoom}"
+DEFAULT_DIR="$HOME/ComputerRoom"
+DESKTOP_ID="computer-room"
+APP_TITLE="IBM System/370 Computer Room"
+if [ -d "$SCRIPT_DIR/VM370CE.V1.R1.2" ]; then
+    DEFAULT_DIR="$HOME/ComputerRoom-VM370"
+    DESKTOP_ID="computer-room-vm370"
+    APP_TITLE="IBM System/370 Computer Room (VM370)"
+elif [ -d "$SCRIPT_DIR/mvs-tk5" ]; then
+    DEFAULT_DIR="$HOME/ComputerRoom-TK5"
+    DESKTOP_ID="computer-room-tk5"
+    APP_TITLE="IBM System/370 Computer Room (TK5)"
+fi
+INSTALL_DIR="${1:-$DEFAULT_DIR}"
 APP_MENU_DIR="$HOME/.local/share/applications"
 USER_DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null 2>&1 && xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 
@@ -192,7 +204,7 @@ fi
 
 DESKTOP_CONTENT="[Desktop Entry]
 Type=Application
-Name=IBM System/370 Computer Room
+Name=$APP_TITLE
 Comment=3D IBM System/370 Mainframe Computer Center for Hercules
 Exec=$INSTALL_DIR/run-computer-room.sh
 Icon=$INSTALL_DIR/ComputerRoomIcon.png
@@ -201,11 +213,11 @@ Terminal=false
 Categories=System;Emulator;Utility;
 "
 
-printf '%s' "$DESKTOP_CONTENT" > "$APP_MENU_DIR/computer-room.desktop"
-chmod +x "$APP_MENU_DIR/computer-room.desktop" 2>/dev/null || true
+printf '%s' "$DESKTOP_CONTENT" > "$APP_MENU_DIR/$DESKTOP_ID.desktop"
+chmod +x "$APP_MENU_DIR/$DESKTOP_ID.desktop" 2>/dev/null || true
 
 if [ -d "$USER_DESKTOP_DIR" ]; then
-    DESKTOP_SHORTCUT="$USER_DESKTOP_DIR/computer-room.desktop"
+    DESKTOP_SHORTCUT="$USER_DESKTOP_DIR/$DESKTOP_ID.desktop"
     printf '%s' "$DESKTOP_CONTENT" > "$DESKTOP_SHORTCUT"
     chmod +x "$DESKTOP_SHORTCUT" 2>/dev/null || true
     # Mark trusted on GNOME/Ubuntu so the icon is immediately launchable
