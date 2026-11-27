@@ -109,6 +109,10 @@ namespace ComputerRoom.UI
         private string _manualPreviewText = "(select a manual or text document to read, or open a PDF in your viewer)";
         private Vector2 _manualListScroll;
         private Vector2 _manualTextScroll;
+        private int _lastPrintoutClickIdx = -1;
+        private float _lastPrintoutClickTime = -10f;
+        private int _lastManualClickIdx = -1;
+        private float _lastManualClickTime = -10f;
 
         // Styles
         private bool _stylesReady;
@@ -831,8 +835,16 @@ namespace ComputerRoom.UI
                     var label = $"{(i == _selectedPrintoutIdx ? "▶ " : "  ")}{f.FileName} ({f.SizeBytes:N0} B)";
                     if (GUILayout.Button(label, GUI.skin.label))
                     {
+                        float now = Time.unscaledTime;
+                        bool isDoubleClick = (i == _lastPrintoutClickIdx) && (now - _lastPrintoutClickTime <= 0.42f);
+                        _lastPrintoutClickIdx = i;
+                        _lastPrintoutClickTime = now;
+
                         _selectedPrintoutIdx = i;
                         LoadSelectedPrintout(f);
+
+                        if (isDoubleClick && f.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                            OpenFileInOsViewer(f.FullPath);
                     }
                 }
             }
@@ -1311,7 +1323,16 @@ namespace ComputerRoom.UI
                     string label = $"{prefix}{tag} {f.DisplayName} ({FormatFileSize(f.SizeBytes)})";
                     GUI.backgroundColor = i == _selectedManualIdx ? new Color(0.28f, 0.58f, 0.92f) : Color.white;
                     if (GUILayout.Button(label, GUI.skin.label))
+                    {
+                        float now = Time.unscaledTime;
+                        bool isDoubleClick = (i == _lastManualClickIdx) && (now - _lastManualClickTime <= 0.42f);
+                        _lastManualClickIdx = i;
+                        _lastManualClickTime = now;
+
                         SelectManualFile(i);
+                        if (isDoubleClick && (f.IsPdf || !f.IsText))
+                            OpenFileInOsViewer(f.FullPath);
+                    }
                     GUI.backgroundColor = Color.white;
                 }
             }
