@@ -487,8 +487,10 @@ namespace ComputerRoom.Devices
                 if (_printSource != null)
                 {
                     var clip = IsClusterPrinter3287 ? MainframeAudioSynth.Printer3287Line : MainframeAudioSynth.Printer1403Line;
-                    float vol = IsClusterPrinter3287 ? 0.30f : 0.36f;
-                    _printSource.pitch = UnityEngine.Random.Range(0.97f, 1.03f);
+                    float vol = IsClusterPrinter3287 ? 0.32f : 0.36f;
+                    _printSource.pitch = IsClusterPrinter3287
+                        ? UnityEngine.Random.Range(0.94f, 1.06f)
+                        : UnityEngine.Random.Range(0.97f, 1.03f);
                     _printSource.PlayOneShot(clip, vol);
                 }
             }
