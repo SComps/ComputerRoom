@@ -144,6 +144,10 @@ namespace ComputerRoom.Core
         public List<string> SavedTerminalConnections = new List<string>();
         public bool LockSavedTerminalConnections = false;
         public List<TerminalModelPreference> SavedTerminalModels = new List<TerminalModelPreference>();
+        public bool AudioMuted = false;
+        public float AudioMasterVolume = 1.0f;
+        public float AudioPrintersVolume = 1.0f;
+        public float AudioAmbientFansVolume = 1.0f;
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -229,6 +233,9 @@ namespace ComputerRoom.Core
                 SavedTerminalConnections = new List<string>();
             if (SavedTerminalModels == null)
                 SavedTerminalModels = new List<TerminalModelPreference>();
+            AudioMasterVolume = Mathf.Clamp01(AudioMasterVolume);
+            AudioPrintersVolume = Mathf.Clamp01(AudioPrintersVolume);
+            AudioAmbientFansVolume = Mathf.Clamp01(AudioAmbientFansVolume);
         }
 
         public bool TryGetSavedTerminalModel(string cuu, out int rows, out int cols)
@@ -524,6 +531,38 @@ namespace ComputerRoom.Core
             {
                 Debug.LogWarning($"[RoomConfigService] Failed to save config: {ex.Message}");
             }
+        }
+    }
+
+    /// <summary>
+    /// Live audio mixer state for Master, Printers, and AC/Fans volumes.
+    /// Drives Unity's AudioListener.volume and notifies ambient/printer sources immediately.
+    /// </summary>
+    public static class RoomAudioMix
+    {
+        public static bool Muted { get; private set; }
+        public static float MasterVolume { get; private set; } = 1.0f;
+        public static float PrintersVolume { get; private set; } = 1.0f;
+        public static float AmbientFansVolume { get; private set; } = 1.0f;
+
+        public static event Action MixChanged;
+
+        public static void ApplyFromConfig(RoomConfig cfg)
+        {
+            if (cfg == null)
+                SetLive(false, 1f, 1f, 1f);
+            else
+                SetLive(cfg.AudioMuted, cfg.AudioMasterVolume, cfg.AudioPrintersVolume, cfg.AudioAmbientFansVolume);
+        }
+
+        public static void SetLive(bool muted, float master, float printers, float ambientFans)
+        {
+            Muted = muted;
+            MasterVolume = Mathf.Clamp01(master);
+            PrintersVolume = Mathf.Clamp01(printers);
+            AmbientFansVolume = Mathf.Clamp01(ambientFans);
+            AudioListener.volume = Muted ? 0f : MasterVolume;
+            MixChanged?.Invoke();
         }
     }
 

@@ -248,6 +248,8 @@ namespace ComputerRoom.UI
 
         private void CloseAllPanels()
         {
+            if (_showSettings && RoomDeviceManager.Instance?.Config != null)
+                RoomAudioMix.ApplyFromConfig(RoomDeviceManager.Instance.Config);
             _activeDevice = null;
             _showSettings = false;
             CloseBuiltInPdfViewer();
@@ -2477,7 +2479,7 @@ namespace ComputerRoom.UI
             int prevTab = _settingsTab;
             _settingsTab = GUILayout.Toolbar(
                 _settingsTab,
-                new[] { "Hercules & Directories", "Printer PDFs & OS", "Saved Terminals (Admin)" },
+                new[] { "Hercules & Directories", "Printer PDFs & OS", "Audio", "Saved Terminals (Admin)" },
                 GUILayout.Height(28));
             if (_settingsTab != prevTab)
                 _settingsScroll = Vector2.zero;
@@ -2515,6 +2517,10 @@ namespace ComputerRoom.UI
             else if (_settingsTab == 1)
             {
                 DrawPrinterPdfSettingsSection();
+            }
+            else if (_settingsTab == 2)
+            {
+                DrawAudioSettingsSection();
             }
             else
             {
@@ -2723,6 +2729,92 @@ namespace ComputerRoom.UI
             GUILayout.EndHorizontal();
 
             GUILayout.EndVertical();
+        }
+
+        private void DrawAudioSettingsSection()
+        {
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("Computer Room Audio Mixer", _subHeaderStyle);
+            GUILayout.Space(6);
+
+            bool prevMuted = _editConfig.AudioMuted;
+            float prevMaster = _editConfig.AudioMasterVolume;
+            float prevPrinters = _editConfig.AudioPrintersVolume;
+            float prevFans = _editConfig.AudioAmbientFansVolume;
+
+            _editConfig.AudioMuted = GUILayout.Toggle(_editConfig.AudioMuted, " Mute All Audio");
+            GUILayout.Space(8);
+
+            GUI.enabled = !_editConfig.AudioMuted;
+            _editConfig.AudioMasterVolume = DrawVolumeSliderRow("Master Volume:", _editConfig.AudioMasterVolume);
+            GUILayout.Space(6);
+            _editConfig.AudioPrintersVolume = DrawVolumeSliderRow("Printers (1403 / 3287):", _editConfig.AudioPrintersVolume);
+            GUILayout.Space(6);
+            _editConfig.AudioAmbientFansVolume = DrawVolumeSliderRow("AC / Mainframe Fans:", _editConfig.AudioAmbientFansVolume);
+            GUI.enabled = true;
+
+            if (_editConfig.AudioMuted != prevMuted ||
+                !Mathf.Approximately(_editConfig.AudioMasterVolume, prevMaster) ||
+                !Mathf.Approximately(_editConfig.AudioPrintersVolume, prevPrinters) ||
+                !Mathf.Approximately(_editConfig.AudioAmbientFansVolume, prevFans))
+            {
+                RoomAudioMix.SetLive(
+                    _editConfig.AudioMuted,
+                    _editConfig.AudioMasterVolume,
+                    _editConfig.AudioPrintersVolume,
+                    _editConfig.AudioAmbientFansVolume);
+            }
+
+            GUILayout.Space(12);
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.22f, 0.68f, 0.42f);
+            if (GUILayout.Button("Save Audio Settings", GUILayout.Width(175), GUILayout.Height(28)))
+            {
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    var liveCfg = RoomDeviceManager.Instance.Config;
+                    liveCfg.AudioMuted = _editConfig.AudioMuted;
+                    liveCfg.AudioMasterVolume = _editConfig.AudioMasterVolume;
+                    liveCfg.AudioPrintersVolume = _editConfig.AudioPrintersVolume;
+                    liveCfg.AudioAmbientFansVolume = _editConfig.AudioAmbientFansVolume;
+                    RoomConfigService.Save(liveCfg);
+                    RoomAudioMix.ApplyFromConfig(liveCfg);
+                }
+                else
+                {
+                    RoomConfigService.Save(_editConfig);
+                }
+                _actionFeedback = "Saved audio volume settings.";
+            }
+            GUI.backgroundColor = Color.white;
+
+            GUILayout.Space(8);
+            if (GUILayout.Button("Reset Volumes to 100%", GUILayout.Width(175), GUILayout.Height(28)))
+            {
+                _editConfig.AudioMuted = false;
+                _editConfig.AudioMasterVolume = 1.0f;
+                _editConfig.AudioPrintersVolume = 1.0f;
+                _editConfig.AudioAmbientFansVolume = 1.0f;
+                RoomAudioMix.SetLive(false, 1.0f, 1.0f, 1.0f);
+                _actionFeedback = "Reset audio volumes to 100%.";
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            GUILayout.Label("Sliders preview live as you adjust them. Click 'Save Audio Settings' (or 'Save & Discover') to persist.");
+            GUILayout.EndVertical();
+        }
+
+        private static float DrawVolumeSliderRow(string label, float value)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(170));
+            float next = GUILayout.HorizontalSlider(Mathf.Clamp01(value), 0f, 1f, GUILayout.ExpandWidth(true));
+            GUILayout.Space(10);
+            GUILayout.Label($"{Mathf.RoundToInt(next * 100f)}%", GUILayout.Width(46));
+            GUILayout.EndHorizontal();
+            return next;
         }
 
         private void DrawAdminSavedConnectionsSection()

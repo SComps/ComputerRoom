@@ -41,8 +41,20 @@ namespace ComputerRoom.Devices
         {
             _mpb = new MaterialPropertyBlock();
             _humSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.MainframeHum, 0.14f, 14f);
-            _humSource.volume = 0.12f;
+            ApplyAmbientFanVolume();
             _humSource.Play();
+            RoomAudioMix.MixChanged += ApplyAmbientFanVolume;
+        }
+
+        private void OnDestroy()
+        {
+            RoomAudioMix.MixChanged -= ApplyAmbientFanVolume;
+        }
+
+        private void ApplyAmbientFanVolume()
+        {
+            if (_humSource != null)
+                _humSource.volume = 0.12f * RoomAudioMix.AmbientFansVolume;
         }
 
         protected override Vector3 DymoLabelLocalPosition => new Vector3(-1.22f, 1.78f, 0.515f);

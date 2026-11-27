@@ -305,10 +305,16 @@ namespace ComputerRoom.Devices
                 if (cracGo.GetComponent<AudioSource>() == null)
                 {
                     var cracAudio = MainframeAudioSynth.CreateSpatialLoop(cracGo, MainframeAudioSynth.CracBlower, 0.10f, 14f);
-                    cracAudio.volume = 0.08f;
+                    cracAudio.volume = 0.08f * RoomAudioMix.AmbientFansVolume;
                     cracAudio.Play();
+                    RoomAudioMix.MixChanged += () =>
+                    {
+                        if (cracAudio != null)
+                            cracAudio.volume = 0.08f * RoomAudioMix.AmbientFansVolume;
+                    };
                 }
             }
+            RoomAudioMix.ApplyFromConfig(Config);
             var rackGo = GameObject.Find("MagneticTapeStorageRack");
             if (rackGo != null)
                 rackGo.transform.position = new Vector3(curW * 0.5f - 1.1f, 0f, -5.6f);
@@ -585,6 +591,7 @@ namespace ComputerRoom.Devices
             ShutdownAllSessions();
             Config = updated;
             RoomConfigService.Save(Config);
+            RoomAudioMix.ApplyFromConfig(Config);
             RebuildServices();
         }
 
