@@ -148,6 +148,7 @@ namespace j3270
             if (!IsConnected) return;
             Screen.LastAid = aid;
             Screen.KeyboardLocked = true;
+            Screen.InsertMode = false;
             Screen.Touch();
 
             if (GocaDecoder != null && GocaDecoder.IsGraphicsCursorActive)

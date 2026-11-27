@@ -66,6 +66,7 @@ namespace ComputerRoom.Editor
             SaveProceduralPng($"{TexturesDir}/proc_3287_chart.png", ProceduralDeviceArt.Get3287StatusChartTexture());
             SaveProceduralPng($"{TexturesDir}/proc_3278_status.png", ProceduralDeviceArt.Get3278StatusStripTexture());
             SaveProceduralPng($"{TexturesDir}/proc_3278_kbd.png", ProceduralDeviceArt.Get3278BeamSpringKeycapTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_3279_blank.png", ProceduralDeviceArt.GetBlank3279ScreenTexture());
             SaveProceduralPng($"{TexturesDir}/proc_s370_panel.png", ProceduralDeviceArt.GetS370ControlPanelTexture());
             SaveProceduralPng($"{TexturesDir}/proc_greenbar_form.png", ProceduralDeviceArt.GetGreenbarFormTexture());
             SaveProceduralPng($"{TexturesDir}/proc_badge_1403.png", ProceduralDeviceArt.GetModelBadgeTexture("1403"));
@@ -111,7 +112,7 @@ namespace ComputerRoom.Editor
             var matExitSign = CreateLitMaterial($"{MaterialsDir}/ExitSign.mat", Color.white, $"{TexturesDir}/exit_sign.png", Vector2.one, 0.1f, 0.5f, true, 1.35f);
             var matGreenbar = CreateLitMaterial($"{MaterialsDir}/GreenbarPaper.mat", Color.white, $"{TexturesDir}/proc_greenbar_form.png", Vector2.one, 0f, 0.16f);
             var matManilaCard = CreateLitMaterial($"{MaterialsDir}/PunchCardManila.mat", new Color(0.88f, 0.82f, 0.66f), null, Vector2.one, 0.02f, 0.20f);
-            var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/ibm3279_screen.jpg", Vector2.one, 0.0f, 0.06f, true, 0.90f);
+            var mat3279Screen = CreateLitMaterial($"{MaterialsDir}/Ibm3279Screen.mat", Color.white, $"{TexturesDir}/proc_3279_blank.png", Vector2.one, 0.0f, 0.05f, true, 0.25f);
             var matKeyboardTop = CreateLitMaterial($"{MaterialsDir}/Ibm3270Keyboard.mat", Color.white, $"{TexturesDir}/proc_3278_kbd.png", Vector2.one, 0.05f, 0.34f);
             var matReel = CreateLitMaterial($"{MaterialsDir}/TapeReel.mat", new Color(0.18f, 0.16f, 0.15f), null, Vector2.one, 0.4f, 0.6f);
             var matLed = CreateEmissiveMaterial($"{MaterialsDir}/StatusLed.mat", new Color(0.95f, 0.65f, 0.1f), new Color(1.8f, 1.2f, 0.2f));

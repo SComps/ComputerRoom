@@ -124,7 +124,7 @@ namespace j3270
                 }
             }
 
-            var cells = session.Screen.SnapshotCells(out int cursorPos, out bool locked);
+            var cells = session.Screen.SnapshotCells(out int cursorPos, out bool locked, out bool insertMode);
             if (cells.Length < rows * cols)
                 return;
 
@@ -298,6 +298,11 @@ namespace j3270
             string modelStr = $"IBM-3279 ({rows}x{cols})";
             string status = $" 4A  {modelStr}  {modeStr}  {lockStr}  {session.ConnectedHost}:{session.ConnectedPort}   {curRow:00}/{curCol:00}";
             DrawString(status, 0, oiaY + 2, new Color32(100, 210, 255, 255), false);
+            if (insertMode)
+            {
+                int insX = Math.Max(0, _texW - 6 * CellW);
+                DrawString("^ INS", insX, oiaY + 2, new Color32(255, 215, 72, 255), true);
+            }
 
             Texture.SetPixels32(_pixels);
             Texture.Apply(false, false);

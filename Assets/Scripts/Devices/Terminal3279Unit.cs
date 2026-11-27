@@ -29,9 +29,8 @@ namespace ComputerRoom.Devices
         private Process _trackedProcess;
         private WindowsWindowCapture _capture;
         private Crt3279TextureRenderer _crtRenderer;
-        private Texture _originalBaseMap;
-        private Texture _originalEmissionMap;
         private Material _screenMaterialInstance;
+        private Light _phosphorGlowLight;
         private float _captureTimer;
         private float _cursorBlinkTimer;
         private bool _cursorVisible = true;
@@ -81,7 +80,10 @@ namespace ComputerRoom.Devices
             _screenMaterialInstance = null;
             ScreenRenderer = null;
             EnsureScreenRenderer();
+            EnsurePhosphorGlowLight();
             _lastRenderedVersion = -1;
+            if (!IsBuiltInConnected && !IsMirroring)
+                ApplyBlankUnconnectedScreen();
         }
 
         private void Awake()
@@ -93,11 +95,17 @@ namespace ComputerRoom.Devices
             }
             EnsureScreenRenderer();
             EnsurePhosphorGlowLight();
+            ApplyBlankUnconnectedScreen();
         }
 
         private void EnsurePhosphorGlowLight()
         {
-            if (transform.Find("CrtPhosphorGlow") != null) return;
+            var existing = transform.Find("CrtPhosphorGlow");
+            if (existing != null)
+            {
+                _phosphorGlowLight = existing.GetComponent<Light>();
+                return;
+            }
             var glowGo = new GameObject("CrtPhosphorGlow");
             glowGo.transform.SetParent(transform, false);
             glowGo.transform.localPosition = new Vector3(0f, 1.08f, 0.36f);
@@ -105,9 +113,10 @@ namespace ComputerRoom.Devices
             l.type = LightType.Point;
             // IBM 3279 Color Display Stations cast a soft, balanced neutral-cool RGB CRT radiance (not monochrome green)
             l.color = new Color(0.78f, 0.86f, 0.94f);
-            l.intensity = 0.22f;
+            l.intensity = 0.03f;
             l.range = 1.25f;
             l.shadows = LightShadows.None;
+            _phosphorGlowLight = l;
         }
 
         public override void BindHerculesDevice(HerculesDeviceInfo info)
@@ -151,13 +160,6 @@ namespace ComputerRoom.Devices
             if (ScreenRenderer != null && _screenMaterialInstance == null)
             {
                 _screenMaterialInstance = ScreenRenderer.material;
-                if (_screenMaterialInstance != null)
-                {
-                    if (_screenMaterialInstance.HasProperty("_BaseMap"))
-                        _originalBaseMap = _screenMaterialInstance.GetTexture("_BaseMap");
-                    if (_screenMaterialInstance.HasProperty("_EmissionMap"))
-                        _originalEmissionMap = _screenMaterialInstance.GetTexture("_EmissionMap");
-                }
             }
         }
 
@@ -469,17 +471,41 @@ namespace ComputerRoom.Devices
                 _screenMaterialInstance.SetTexture("_EmissionMap", tex);
                 _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.95f);
             }
+            if (_phosphorGlowLight != null)
+                _phosphorGlowLight.intensity = 0.22f;
+        }
+
+        private void ApplyBlankUnconnectedScreen()
+        {
+            EnsureScreenRenderer();
+            if (_screenMaterialInstance == null)
+                return;
+
+            var blankTex = ProceduralDeviceArt.GetBlank3279ScreenTexture();
+
+            if (_screenMaterialInstance.HasProperty("_Smoothness"))
+                _screenMaterialInstance.SetFloat("_Smoothness", 0.05f);
+            if (_screenMaterialInstance.HasProperty("_Metallic"))
+                _screenMaterialInstance.SetFloat("_Metallic", 0f);
+            if (_screenMaterialInstance.HasProperty("_SpecularHighlights"))
+                _screenMaterialInstance.SetFloat("_SpecularHighlights", 0f);
+            _screenMaterialInstance.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+
+            if (_screenMaterialInstance.HasProperty("_BaseMap"))
+                _screenMaterialInstance.SetTexture("_BaseMap", blankTex);
+            if (_screenMaterialInstance.HasProperty("_EmissionMap"))
+            {
+                _screenMaterialInstance.EnableKeyword("_EMISSION");
+                _screenMaterialInstance.SetTexture("_EmissionMap", blankTex);
+                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.25f);
+            }
+            if (_phosphorGlowLight != null)
+                _phosphorGlowLight.intensity = 0.03f;
         }
 
         private void RestoreOriginalScreen()
         {
-            if (_screenMaterialInstance == null)
-                return;
-
-            if (_screenMaterialInstance.HasProperty("_BaseMap"))
-                _screenMaterialInstance.SetTexture("_BaseMap", _originalBaseMap);
-            if (_screenMaterialInstance.HasProperty("_EmissionMap"))
-                _screenMaterialInstance.SetTexture("_EmissionMap", _originalEmissionMap);
+            ApplyBlankUnconnectedScreen();
         }
 
         private void OnApplicationQuit()

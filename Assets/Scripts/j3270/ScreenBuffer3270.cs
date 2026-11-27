@@ -38,6 +38,7 @@ namespace j3270
         public int CursorPos { get; set; }
         public int BufferPos { get; set; }
         public bool KeyboardLocked { get; set; }
+        public bool InsertMode { get; set; }
         public byte LastAid { get; set; } = DS3270Constants.AID_NO;
         public byte ReplyMode { get; set; } = DS3270Constants.SF_SRM_FIELD;
         public int Version { get; private set; }
@@ -83,6 +84,7 @@ namespace j3270
                 }
                 CursorPos = 0;
                 BufferPos = 0;
+                InsertMode = false;
                 ReplyMode = DS3270Constants.SF_SRM_FIELD;
                 Version++;
             }
@@ -102,6 +104,7 @@ namespace j3270
                 Array.Clear(_cells, 0, _cells.Length);
                 CursorPos = 0;
                 BufferPos = 0;
+                InsertMode = false;
                 ReplyMode = DS3270Constants.SF_SRM_FIELD;
                 Version++;
             }
@@ -209,6 +212,45 @@ namespace j3270
                 }
 
                 int fs = FindFieldStartUnsafe(CursorPos);
+
+                if (InsertMode)
+                {
+                    // Authentic 3270 Insert Mode: shift characters right within the current unprotected field
+                    // up to the first null (0x00), or drop a trailing space (0x40) at the end of the field
+                    // (for ISPF/RPF space-padded editor lines). If the field is completely full, inhibit input.
+                    int shiftCount = -1;
+                    int fieldEndSteps = 0;
+                    for (int step = 0; step < _cells.Length; step++)
+                    {
+                        int p = Wrap(CursorPos + step);
+                        if (step > 0 && (_cells[p].IsFieldStart || p == fs))
+                            break;
+
+                        fieldEndSteps = step;
+                        if (_cells[p].EbcdicChar == 0x00)
+                        {
+                            shiftCount = step;
+                            break;
+                        }
+                    }
+
+                    if (shiftCount < 0)
+                    {
+                        int endPos = Wrap(CursorPos + fieldEndSteps);
+                        if (_cells[endPos].EbcdicChar == 0x40)
+                            shiftCount = fieldEndSteps;
+                        else
+                            return false; // Field full — 3270 insert-inhibit
+                    }
+
+                    for (int k = shiftCount; k > 0; k--)
+                    {
+                        int dst = Wrap(CursorPos + k);
+                        int src = Wrap(CursorPos + k - 1);
+                        _cells[dst].EbcdicChar = _cells[src].EbcdicChar;
+                    }
+                }
+
                 if (fs >= 0)
                     _cells[fs].FieldAttribute = (byte)(_cells[fs].FieldAttribute | DS3270Constants.FA_MODIFY);
 
@@ -274,6 +316,18 @@ namespace j3270
             lock (_sync)
             {
                 KeyboardLocked = false;
+                InsertMode = false;
+                Version++;
+            }
+        }
+
+        public void ToggleInsertMode()
+        {
+            lock (_sync)
+            {
+                if (KeyboardLocked)
+                    return;
+                InsertMode = !InsertMode;
                 Version++;
             }
         }
@@ -703,12 +757,18 @@ namespace j3270
 
         public Cell3270[] SnapshotCells(out int cursorPos, out bool locked)
         {
+            return SnapshotCells(out cursorPos, out locked, out _);
+        }
+
+        public Cell3270[] SnapshotCells(out int cursorPos, out bool locked, out bool insertMode)
+        {
             lock (_sync)
             {
                 var copy = new Cell3270[_cells.Length];
                 Array.Copy(_cells, copy, _cells.Length);
                 cursorPos = CursorPos;
                 locked = KeyboardLocked;
+                insertMode = InsertMode;
                 return copy;
             }
         }

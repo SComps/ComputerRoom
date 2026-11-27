@@ -1110,6 +1110,12 @@ namespace ComputerRoom.UI
                 if (GUILayout.Button("Enter", GUILayout.MinWidth(44))) session.SendEnter();
                 if (GUILayout.Button("Clear", GUILayout.MinWidth(42))) session.SendClear();
                 if (GUILayout.Button("Reset", GUILayout.MinWidth(42))) session.Screen.ResetKeyboardLock();
+                if (isUserTerm)
+                {
+                    GUI.backgroundColor = session.Screen.InsertMode ? new Color(0.95f, 0.72f, 0.18f) : Color.white;
+                    if (GUILayout.Button("Ins", GUILayout.MinWidth(32))) session.Screen.ToggleInsertMode();
+                    GUI.backgroundColor = Color.white;
+                }
                 if (GUILayout.Button("Tab", GUILayout.MinWidth(32))) session.Screen.TabNext();
                 if (isUserTerm && GUILayout.Button("ErEOF", GUILayout.MinWidth(44))) session.Screen.EraseEof();
                 if (GUILayout.Button("PA1", GUILayout.MinWidth(32))) session.SendPa(1);
@@ -1358,6 +1364,10 @@ namespace ComputerRoom.UI
                     return;
                 case KeyCode.End:
                     session.Screen.EraseEof();
+                    e.Use();
+                    return;
+                case KeyCode.Insert:
+                    session.Screen.ToggleInsertMode();
                     e.Use();
                     return;
                 case KeyCode.Delete:

@@ -544,6 +544,45 @@ namespace ComputerRoom.Devices
         }
 
         /// <summary>
+        /// Blank unconnected IBM 3279 CRT screen (dark charcoal anti-glare CRT glass with subtle
+        /// bottom OIA separator and UNCONNECTED status line — zero fake host screen text).
+        /// </summary>
+        public static Texture2D GetBlank3279ScreenTexture()
+        {
+            const string key = "proc_3279_blank";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 640, h = 480;
+            var px = new Color32[w * h];
+
+            // Subtle dark CRT phosphor glass vignette (authentic unpowered/standby 3279 tube)
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y / (float)h - 0.5f) * 2f;
+                int ro = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x / (float)w - 0.5f) * 2f;
+                    float r2 = nx * nx + ny * ny;
+                    float falloff = Mathf.Clamp01(1f - r2 * 0.35f);
+                    byte cr = (byte)(6 + falloff * 8f);
+                    byte cg = (byte)(9 + falloff * 11f);
+                    byte cb = (byte)(11 + falloff * 13f);
+                    px[ro + x] = new Color32(cr, cg, cb, 255);
+                }
+            }
+
+            // Subtle IBM 3279 OIA baseline rule and minimal unconnected OIA indicator at bottom
+            Color32 oiaRule = new Color32(34, 62, 82, 255);
+            Color32 oiaInk = new Color32(62, 132, 168, 255);
+            FillRect(px, w, h, 0, 26, w, 2, oiaRule);
+            DrawText(px, w, h, "4A   IBM-3279   UNCONNECTED", 14f, 8f, 6.2f, 10.5f, oiaInk);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
         /// Classic 1970s computer-room "ACHTUNG! ... BLINKENLICHTEN" visitor placard texture.
         /// </summary>
         public static Texture2D GetBlinkenlichtenSignTexture()
