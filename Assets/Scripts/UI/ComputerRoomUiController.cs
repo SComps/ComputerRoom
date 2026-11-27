@@ -2447,15 +2447,26 @@ namespace ComputerRoom.UI
             bool canLaunchCustom = BundledTk5Launcher.CanLaunchHercules(_editConfig.BundledHerculesDirectory, _editConfig.HerculesLaunchCommand);
             if (canLaunchCustom || !string.IsNullOrEmpty(tk5Candidate))
             {
+                bool herculesAlreadyConnected =
+                    RoomDeviceManager.Instance != null &&
+                    RoomDeviceManager.Instance.Client != null &&
+                    !RoomDeviceManager.Instance.Client.IsSimulated &&
+                    RoomDeviceManager.Instance.LatestSnapshot != null &&
+                    RoomDeviceManager.Instance.LatestSnapshot.Connected;
+
                 string launchDir = canLaunchCustom ? _editConfig.BundledHerculesDirectory : tk5Candidate;
                 string launchCmd = BundledTk5Launcher.ResolveLaunchCommand(launchDir, _editConfig.HerculesLaunchCommand);
-                string btnLabel = _isStartingTk5
-                    ? $"Starting Hercules ({launchCmd})..."
-                    : $"Start & Connect Hercules ({launchCmd})";
+                string btnLabel = herculesAlreadyConnected
+                    ? $"Hercules Already Running & Connected ({_editConfig.HerculesBaseUrl})"
+                    : (_isStartingTk5
+                        ? $"Starting Hercules ({launchCmd})..."
+                        : $"Start & Connect Hercules ({launchCmd})");
 
-                GUI.enabled = !_isStartingTk5;
-                GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
-                if (GUILayout.Button(btnLabel, GUILayout.Height(32)))
+                GUI.enabled = !_isStartingTk5 && !herculesAlreadyConnected;
+                GUI.backgroundColor = herculesAlreadyConnected
+                    ? new Color(0.28f, 0.42f, 0.34f)
+                    : new Color(0.18f, 0.72f, 0.38f);
+                if (GUILayout.Button(btnLabel, GUILayout.Height(32)) && !herculesAlreadyConnected)
                 {
                     _ = StartBundledTk5AndConnectAsync(launchDir, closeWizard: false, applyTk5Defaults: !canLaunchCustom);
                 }
