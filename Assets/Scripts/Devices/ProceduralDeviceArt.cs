@@ -1256,29 +1256,98 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Slightly crooked paper cutout taped across the bullseye: 7 dark-maroon square boxes spelling "DIGITAL"
-            Color32 paper = new Color32(242, 238, 226, 255);
-            Color32 decMaroon = new Color32(108, 22, 34, 255);
-            Color32 white = new Color32(246, 246, 244, 255);
+            // Paper cutout taped across the bullseye: authentic 7-box black & white lowercase "digital" logo
+            Color32 paper = new Color32(246, 245, 240, 255);
+            Color32 decBlack = new Color32(10, 10, 12, 255);
+            Color32 white = new Color32(250, 250, 250, 255);
             Color32 tape = new Color32(218, 206, 174, 255);
 
-            FillRect(px, w, h, 148, 228, 216, 56, paper);
-            DrawBevelBorder(px, w, h, 148, 228, 216, 56, 2, new Color32(150, 145, 134, 255), new Color32(150, 145, 134, 255));
+            FillRect(px, w, h, 144, 224, 224, 64, paper);
+            DrawBevelBorder(px, w, h, 144, 224, 224, 64, 2, new Color32(160, 156, 148, 255), new Color32(160, 156, 148, 255));
 
-            // 7 iconic square boxes: d i g i t a l
-            string letters = "DIGITAL";
+            // 7 tall black rectangular tiles with thin white gaps and bold lowercase white sans-serif "d i g i t a l"
+            const int boxW = 25;
+            const int boxH = 48;
+            const int gap = 4;
+            const int startX = 156;
+            const int boxY = 232;
+            char[] decLetters = { 'd', 'i', 'g', 'i', 't', 'a', 'l' };
             for (int i = 0; i < 7; i++)
             {
-                int bx = 158 + i * 28;
-                FillRect(px, w, h, bx, 240, 24, 32, decMaroon);
-                DrawText(px, w, h, letters[i].ToString(), bx + 6, 247, 11f, 18f, white);
+                int bx = startX + i * (boxW + gap);
+                FillRect(px, w, h, bx, boxY, boxW, boxH, decBlack);
+                DrawDecLowercaseGlyph(px, w, h, decLetters[i], bx, boxY, boxW, boxH, white, decBlack);
             }
 
             // Masking tape strips holding left & right edges of the paper cutout onto the dartboard
-            FillRect(px, w, h, 132, 246, 24, 18, tape);
-            FillRect(px, w, h, 356, 246, 24, 18, tape);
+            FillRect(px, w, h, 128, 246, 24, 18, tape);
+            FillRect(px, w, h, 360, 246, 24, 18, tape);
 
             return Store(key, CreateTex(key, w, h, px));
+        }
+
+        private static void DrawDecLowercaseGlyph(Color32[] px, int w, int h, char ch, int bx, int by, int bw, int bh, Color32 fg, Color32 bg)
+        {
+            // Baseline inside the tall 25x48 black tile (y grows upward in Unity Texture2D)
+            int baseY = by + 11;
+            int stroke = 4;
+
+            switch (ch)
+            {
+                case 'd':
+                    // Bowl on left + tall stem on right
+                    FillCircle(px, w, h, bx + 11f, baseY + 10f, 8.5f, fg);
+                    FillCircle(px, w, h, bx + 11.5f, baseY + 10f, 4.4f, bg);
+                    FillRect(px, w, h, bx + 16, baseY + 1, stroke, 28, fg);
+                    break;
+
+                case 'i':
+                    // Square dot + bold vertical stem
+                    FillRect(px, w, h, bx + 10, baseY + 23, stroke + 1, 5, fg);
+                    FillRect(px, w, h, bx + 10, baseY + 1, stroke + 1, 18, fg);
+                    break;
+
+                case 'g':
+                    // Upper bowl + right stem + curved descender tail
+                    FillCircle(px, w, h, bx + 11f, baseY + 11f, 8.2f, fg);
+                    FillCircle(px, w, h, bx + 11.5f, baseY + 11f, 4.2f, bg);
+                    FillRect(px, w, h, bx + 16, baseY - 2, stroke, 21, fg);
+                    // Lower descender curve
+                    FillCircle(px, w, h, bx + 12f, baseY - 1f, 7.6f, fg);
+                    FillCircle(px, w, h, bx + 12f, baseY + 0.5f, 3.8f, bg);
+                    FillRect(px, w, h, bx + 3, baseY - 1, 13, 6, bg);
+                    // Re-draw upper bowl bottom cleanly
+                    FillCircle(px, w, h, bx + 11f, baseY + 11f, 8.2f, fg);
+                    FillCircle(px, w, h, bx + 11.5f, baseY + 11f, 4.2f, bg);
+                    FillRect(px, w, h, bx + 16, baseY - 2, stroke, 21, fg);
+                    break;
+
+                case 't':
+                    // Vertical stem + horizontal crossbar + right-curving foot
+                    FillRect(px, w, h, bx + 10, baseY + 3, stroke, 24, fg);
+                    FillRect(px, w, h, bx + 5, baseY + 17, 15, stroke, fg);
+                    FillRect(px, w, h, bx + 11, baseY + 1, 9, stroke, fg);
+                    break;
+
+                case 'a':
+                    // Classic two-story Helvetica lowercase 'a'
+                    // Top arch
+                    FillCircle(px, w, h, bx + 12.5f, baseY + 12.5f, 7.6f, fg);
+                    FillCircle(px, w, h, bx + 12f, baseY + 12.5f, 3.8f, bg);
+                    FillRect(px, w, h, bx + 3, baseY + 3, 14, 10, bg);
+                    // Right vertical stem
+                    FillRect(px, w, h, bx + 16, baseY + 1, stroke, 15, fg);
+                    // Lower counter loop
+                    FillCircle(px, w, h, bx + 11f, baseY + 6.5f, 6.2f, fg);
+                    FillCircle(px, w, h, bx + 11.5f, baseY + 6.5f, 2.7f, bg);
+                    FillRect(px, w, h, bx + 16, baseY + 1, stroke, 15, fg);
+                    break;
+
+                case 'l':
+                    // Tall bold vertical stem
+                    FillRect(px, w, h, bx + 10, baseY + 1, stroke + 1, 28, fg);
+                    break;
+            }
         }
 
         private static float EvaluateRetroPinupDensity(float u, float v)
