@@ -231,30 +231,41 @@ if (-not $iscc) {
     exit 0
 }
 
+function Invoke-IsccWithRetry {
+    param(
+        [string]$Label,
+        [string[]]$IsccArgs,
+        [int]$MaxAttempts = 3
+    )
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        & $iscc @IsccArgs
+        if ($LASTEXITCODE -eq 0) {
+            return
+        }
+        if ($attempt -lt $MaxAttempts) {
+            Write-Warning "Inno Setup $Label attempt $attempt/$MaxAttempts failed (exit $LASTEXITCODE — often a transient antivirus lock on Setup.exe). Retrying in 3s..."
+            Start-Sleep -Seconds 3
+        } else {
+            throw "Inno Setup $Label compilation failed with exit code $LASTEXITCODE after $MaxAttempts attempts"
+        }
+    }
+}
+
 if ($buildViewerOnly) {
     Write-Host "      Compiling Viewer-Only Installer (no mainframe OS)..." -ForegroundColor Yellow
-    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DBundleEdition=ViewerOnly" "/DIncludeTk5=0" $IssPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "Inno Setup Viewer-Only compilation failed with exit code $LASTEXITCODE"
-    }
+    Invoke-IsccWithRetry -Label "Viewer-Only" -IsccArgs @("/DAppVersion=$Version", "/DBuildDir=$BuildDir", "/DOutputDir=$ReleaseDir", "/DBundleEdition=ViewerOnly", "/DIncludeTk5=0", $IssPath)
     Write-Host "      Viewer-Only Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-ViewerOnly-$Version.exe")" -ForegroundColor Green
 }
 
 if ($buildFullTk5) {
     Write-Host "      Compiling Full Installer (with mvs-tk5)..." -ForegroundColor Yellow
-    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DBundleEdition=MvsTk5" "/DIncludeTk5=1" $IssPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "Inno Setup Full compilation failed with exit code $LASTEXITCODE"
-    }
+    Invoke-IsccWithRetry -Label "Full" -IsccArgs @("/DAppVersion=$Version", "/DBuildDir=$BuildDir", "/DOutputDir=$ReleaseDir", "/DBundleEdition=MvsTk5", "/DIncludeTk5=1", $IssPath)
     Write-Host "      Full Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-$Version.exe")" -ForegroundColor Green
 }
 
 if ($buildFullVm370) {
     Write-Host "      Compiling VM/370-CE Installer (with VM370CE.V1.R1.2 + herc-http-root)..." -ForegroundColor Yellow
-    & $iscc "/DAppVersion=$Version" "/DBuildDir=$BuildDir" "/DOutputDir=$ReleaseDir" "/DBundleEdition=Vm370Ce" "/DIncludeTk5=0" $IssPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "Inno Setup VM/370-CE compilation failed with exit code $LASTEXITCODE"
-    }
+    Invoke-IsccWithRetry -Label "VM/370-CE" -IsccArgs @("/DAppVersion=$Version", "/DBuildDir=$BuildDir", "/DOutputDir=$ReleaseDir", "/DBundleEdition=Vm370Ce", "/DIncludeTk5=0", $IssPath)
     Write-Host "      VM/370-CE Installer ready: $(Join-Path $ReleaseDir "ComputerRoom-Setup-VM370CE-$Version.exe")" -ForegroundColor Green
 }
 
