@@ -87,9 +87,11 @@ namespace ComputerRoom.UI
         private GUIStyle _headerStyle;
         private GUIStyle _subHeaderStyle;
         private GUIStyle _monoStyle;
+        private GUIStyle _printerMonoStyle;
         private GUIStyle _promptStyle;
         private GUIStyle _hudBadgeStyle;
         private Font _monoFont;
+        private Font _printerMonoFont;
         private Texture2D _darkBgTex;
         private Texture2D _panelBgTex;
         private Texture2D _whiteTex;
@@ -245,6 +247,16 @@ namespace ComputerRoom.UI
                 normal = { textColor = new Color(0.45f, 1f, 0.55f) }
             };
 
+            // Printer output (1403 / 3211 / 3287 ProPrinter XL): clean monospace sans-serif OS font, never the 3270 CRT font
+            _printerMonoFont = ResolveInstalledMonospaceSansFont(13) ?? _monoFont;
+            _printerMonoStyle = new GUIStyle(GUI.skin.textArea)
+            {
+                font = _printerMonoFont,
+                fontSize = 13,
+                wordWrap = false,
+                normal = { textColor = new Color(0.45f, 1f, 0.55f) }
+            };
+
             _promptStyle = new GUIStyle(GUI.skin.box)
             {
                 fontSize = 14,
@@ -260,6 +272,39 @@ namespace ComputerRoom.UI
                 padding = new RectOffset(10, 10, 6, 6),
                 normal = { background = _darkBgTex, textColor = new Color(0.88f, 0.94f, 1f) }
             };
+        }
+
+        private static Font ResolveInstalledMonospaceSansFont(int size)
+        {
+            try
+            {
+                var installed = Font.GetOSInstalledFontNames();
+                if (installed == null || installed.Length == 0)
+                    return null;
+
+                string[] preferred =
+                {
+                    "Consolas",
+                    "Cascadia Mono",
+                    "DejaVu Sans Mono",
+                    "Liberation Mono",
+                    "Noto Sans Mono",
+                    "Ubuntu Mono",
+                    "Menlo",
+                    "Lucida Console"
+                };
+
+                for (int i = 0; i < preferred.Length; i++)
+                {
+                    for (int j = 0; j < installed.Length; j++)
+                    {
+                        if (string.Equals(installed[j], preferred[i], StringComparison.OrdinalIgnoreCase))
+                            return Font.CreateDynamicFontFromOSFont(installed[j], size);
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static Texture2D MakeSolidTex(Color c)
@@ -738,7 +783,7 @@ namespace ComputerRoom.UI
                     _scrollPrinterToBottom = false;
             }
             _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true));
-            GUILayout.TextArea(_printoutText, _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.TextArea(_printoutText, _printerMonoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
             GUILayout.EndHorizontal();
         }
@@ -780,7 +825,7 @@ namespace ComputerRoom.UI
 
             GUILayout.Space(6);
             _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandHeight(true));
-            GUILayout.TextArea(printer.Get3287LiveBufferText(), _monoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.TextArea(printer.Get3287LiveBufferText(), _printerMonoStyle, GUILayout.ExpandHeight(true));
             GUILayout.EndScrollView();
         }
 
@@ -1376,6 +1421,14 @@ namespace ComputerRoom.UI
                     return;
                 case KeyCode.Backspace:
                     session.Screen.Backspace();
+                    e.Use();
+                    return;
+                case KeyCode.PageUp:
+                    session.SendPf(7);
+                    e.Use();
+                    return;
+                case KeyCode.PageDown:
+                    session.SendPf(8);
                     e.Use();
                     return;
                 case KeyCode.UpArrow:
