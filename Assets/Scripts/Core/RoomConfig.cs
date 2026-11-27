@@ -193,7 +193,7 @@ namespace ComputerRoom.Core
                 }
             }
 
-            string defaultBase = Path.Combine(Application.persistentDataPath, "ExternalData");
+            string defaultBase = Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData");
             if (string.IsNullOrWhiteSpace(TapeDirectory))
                 TapeDirectory = Path.Combine(defaultBase, "Tapes");
             if (string.IsNullOrWhiteSpace(CardReaderDirectory))
@@ -377,8 +377,38 @@ namespace ComputerRoom.Core
     {
         private const string ConfigFileName = "computer_room_config.json";
 
+        /// <summary>
+        /// Isolates AppData configuration per bundled edition so ComputerRoom-TK5,
+        /// ComputerRoom-VM370, and Viewer-Only can coexist side-by-side without
+        /// overwriting each other's settings or ExternalData.
+        /// </summary>
+        public static string ProfileDirectory
+        {
+            get
+            {
+                string baseDir = Application.persistentDataPath;
+                try
+                {
+                    string appDir = Directory.GetParent(Application.dataPath)?.FullName;
+                    if (!string.IsNullOrEmpty(appDir))
+                    {
+                        bool hasVm370 = BundledTk5Launcher.IsValidVm370Directory(Path.Combine(appDir, "VM370CE.V1.R1.2")) ||
+                                        BundledTk5Launcher.IsValidVm370Directory(Path.Combine(appDir, "vm370ce"));
+                        bool hasTk5 = BundledTk5Launcher.IsValidTk5Directory(Path.Combine(appDir, "mvs-tk5"));
+
+                        if (hasVm370 && !hasTk5)
+                            return Path.Combine(baseDir, "vm370");
+                        if (hasTk5 && !hasVm370)
+                            return Path.Combine(baseDir, "tk5");
+                    }
+                }
+                catch { }
+                return baseDir;
+            }
+        }
+
         public static string ConfigFilePath =>
-            Path.Combine(Application.persistentDataPath, ConfigFileName);
+            Path.Combine(ProfileDirectory, ConfigFileName);
 
         public static bool HasFirstRunCommandLineFlag()
         {

@@ -83,11 +83,17 @@ namespace ComputerRoom.Core
                 return Path.GetFullPath(configuredDirectory);
 
             var dataParent = Directory.GetParent(Application.dataPath)?.FullName;
+#if UNITY_EDITOR
             var grandParent = dataParent != null ? Directory.GetParent(dataParent)?.FullName : null;
             var greatGrandParent = grandParent != null ? Directory.GetParent(grandParent)?.FullName : null;
+            string[] bases = { dataParent, grandParent, greatGrandParent, RoomConfigService.ProfileDirectory };
+#else
+            // In standalone installs, only inspect this edition's own install directory and profile directory
+            // so ComputerRoom-VM370 and ComputerRoom-TK5 never cross-detect each other.
+            string[] bases = { dataParent, RoomConfigService.ProfileDirectory };
+#endif
 
             string[] folderNames = { "mvs-tk5", "VM370CE.V1.R1.2", "vm370ce" };
-            string[] bases = { dataParent, grandParent, greatGrandParent, Application.persistentDataPath };
 
             foreach (var baseDir in bases)
             {
