@@ -2387,7 +2387,27 @@ namespace ComputerRoom.UI
             }
             GUI.backgroundColor = Color.white;
 
-            if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(185), GUILayout.Height(36)))
+            if (GUILayout.Button("Load Config (.json)...", GUILayout.Width(155), GUILayout.Height(36)))
+            {
+                string picked = NativeFileBrowser.PickFile("Load Computer Room Configuration (.json)", Application.persistentDataPath, "json");
+                if (!string.IsNullOrWhiteSpace(picked))
+                {
+                    var loaded = RoomConfigService.LoadFromPath(picked, out string err);
+                    if (loaded != null)
+                    {
+                        _editConfig = loaded;
+                        SyncPdfOffsetInputsFromEditConfig();
+                        _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                        _actionFeedback = $"Loaded config from {Path.GetFileName(picked)}. Click 'Connect to Custom Hercules' to apply.";
+                    }
+                    else
+                    {
+                        _actionFeedback = err ?? "Failed to load configuration file.";
+                    }
+                }
+            }
+
+            if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(175), GUILayout.Height(36)))
             {
                 _editConfig = RoomConfig.CreateFactoryDefaults(firstRunCompleted: false);
                 _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
@@ -2517,7 +2537,27 @@ namespace ComputerRoom.UI
                 RoomDeviceManager.Instance.SaveAndApplyConfig(_editConfig);
                 _ = SyncHerculesNowAsync();
             }
-            if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(180), GUILayout.Height(34)))
+            if (GUILayout.Button("Load Config...", GUILayout.Width(110), GUILayout.Height(34)))
+            {
+                string picked = NativeFileBrowser.PickFile("Load Computer Room Configuration (.json)", Application.persistentDataPath, "json");
+                if (!string.IsNullOrWhiteSpace(picked))
+                {
+                    var loaded = RoomConfigService.LoadFromPath(picked, out string err);
+                    if (loaded != null)
+                    {
+                        loaded.FirstRunCompleted = true;
+                        _editConfig = loaded;
+                        SyncPdfOffsetInputsFromEditConfig();
+                        _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                        _actionFeedback = $"Loaded '{Path.GetFileName(picked)}'. Click 'Save & Discover Devices from Hercules' to apply.";
+                    }
+                    else
+                    {
+                        _actionFeedback = err ?? "Failed to load configuration file.";
+                    }
+                }
+            }
+            if (GUILayout.Button("Reset to Factory Defaults", GUILayout.Width(175), GUILayout.Height(34)))
             {
                 _editConfig = RoomConfig.CreateFactoryDefaults(firstRunCompleted: true);
                 SyncPdfOffsetInputsFromEditConfig();

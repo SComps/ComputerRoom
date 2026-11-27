@@ -407,8 +407,62 @@ namespace ComputerRoom.Core
             }
         }
 
+        public static string ExplicitConfigPathOverride { get; private set; } = ResolveExplicitConfigCliArg();
+
+        private static string ResolveExplicitConfigCliArg()
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                if (args == null) return "";
+                for (int i = 0; i < args.Length - 1; i++)
+                {
+                    string a = (args[i] ?? "").Trim();
+                    if (string.Equals(a, "-Config", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "--config", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "/Config", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string val = (args[i + 1] ?? "").Trim().Trim('"');
+                        if (!string.IsNullOrWhiteSpace(val))
+                            return Path.GetFullPath(val);
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
         public static string ConfigFilePath =>
-            Path.Combine(ProfileDirectory, ConfigFileName);
+            !string.IsNullOrWhiteSpace(ExplicitConfigPathOverride)
+                ? ExplicitConfigPathOverride
+                : Path.Combine(ProfileDirectory, ConfigFileName);
+
+        public static RoomConfig LoadFromPath(string jsonPath, out string error)
+        {
+            error = null;
+            if (string.IsNullOrWhiteSpace(jsonPath) || !File.Exists(jsonPath))
+            {
+                error = "Selected configuration file does not exist.";
+                return null;
+            }
+            try
+            {
+                var json = File.ReadAllText(jsonPath);
+                var loaded = JsonUtility.FromJson<RoomConfig>(json);
+                if (loaded == null)
+                {
+                    error = "File is not a valid Computer Room JSON configuration.";
+                    return null;
+                }
+                loaded.EnsurePlatformDefaults();
+                return loaded;
+            }
+            catch (Exception ex)
+            {
+                error = $"Could not load config: {ex.Message}";
+                return null;
+            }
+        }
 
         public static bool HasFirstRunCommandLineFlag()
         {
