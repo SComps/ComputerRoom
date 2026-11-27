@@ -110,6 +110,7 @@ namespace ComputerRoom.Devices
         protected override string DymoLabelText => $"{CuuAddress}  {DeviceModel}";
 
         public bool IsPrinting => _printActivityTimer > 0f;
+        public bool IsSockDevPrinter => BoundDeviceInfo != null && BoundDeviceInfo.IsSockDev;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
 
         public static bool IsClusterDeviceType(string deviceType) =>
@@ -226,7 +227,7 @@ namespace ComputerRoom.Devices
 
         private string ResolveSpoolFilePath()
         {
-            if (BoundDeviceInfo == null || !BoundDeviceInfo.HasMediaMounted)
+            if (IsSockDevPrinter || BoundDeviceInfo == null || !BoundDeviceInfo.HasMediaMounted)
                 return null;
 
             string attached = BoundDeviceInfo.AttachedResource;
@@ -278,6 +279,9 @@ namespace ComputerRoom.Devices
 
         private void PollSpoolFileGrowth()
         {
+            if (IsSockDevPrinter || IsClusterPrinter3287)
+                return;
+
             if (string.IsNullOrEmpty(_resolvedSpoolPath))
             {
                 _resolvedSpoolPath = ResolveSpoolFilePath();
@@ -377,7 +381,7 @@ namespace ComputerRoom.Devices
 
         private void FlushPendingPdfJob()
         {
-            if (_pendingPdfJobBuffer.Length == 0 || IsClusterPrinter3287)
+            if (_pendingPdfJobBuffer.Length == 0 || IsClusterPrinter3287 || IsSockDevPrinter)
                 return;
 
             string rawDoc = _pendingPdfJobBuffer.ToString();

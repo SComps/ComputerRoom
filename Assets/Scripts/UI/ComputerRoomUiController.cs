@@ -761,6 +761,29 @@ namespace ComputerRoom.UI
             var cfg = RoomDeviceManager.Instance?.Config;
             var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
 
+            // SockDev printers (handled by Flashback or other external spooler) — bypass built-in file/PDF spooler
+            if (printer.IsSockDevPrinter)
+            {
+                int port = printer.BoundDeviceInfo != null ? printer.BoundDeviceInfo.SockDevPort : 0;
+                string portLabel = port > 0 ? $"TCP port {port}" : "sockdev";
+                GUILayout.BeginVertical(_hudBadgeStyle);
+                GUILayout.Label($"External SockDev Printer ({portLabel})", _subHeaderStyle);
+                GUILayout.Label("This printer is configured as a Hercules sockdev device. Built-in spool watching and PDF generation are disabled because Flashback or your remote printer software handles its output.");
+                if (!string.IsNullOrWhiteSpace(flashbackUrl))
+                {
+                    GUILayout.Space(6);
+                    GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                    if (GUILayout.Button($"Open Flashback Web Portal ({flashbackUrl})", GUILayout.Width(340), GUILayout.Height(30)))
+                    {
+                        Application.OpenURL(flashbackUrl);
+                        _actionFeedback = $"Opened Flashback printer portal: {flashbackUrl}";
+                    }
+                    GUI.backgroundColor = Color.white;
+                }
+                GUILayout.EndVertical();
+                return;
+            }
+
             // Flashback External PDF Printer Web Portal (only show row if configured)
             if (!string.IsNullOrWhiteSpace(flashbackUrl))
             {
