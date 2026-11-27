@@ -583,6 +583,84 @@ namespace ComputerRoom.Devices
         }
 
         /// <summary>
+        /// Classic 1970s framed IBM System/370 Data Center Architecture technical wall chart
+        /// (blueprint navy & cream with channel/control-unit/device block diagram).
+        /// </summary>
+        public static Texture2D GetS370ArchitectureChartTexture()
+        {
+            const string key = "proc_s370_arch_chart";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 1024, h = 640;
+            var px = new Color32[w * h];
+
+            Color32 cream = new Color32(236, 234, 224, 255);
+            Color32 ibmBlue = new Color32(22, 86, 148, 255);
+            Color32 darkNavy = new Color32(18, 42, 74, 255);
+            Color32 lightBlue = new Color32(198, 218, 238, 255);
+            Color32 gridLine = new Color32(214, 214, 206, 255);
+            Color32 busGold = new Color32(184, 128, 32, 255);
+            Color32 white = new Color32(246, 248, 252, 255);
+
+            for (int i = 0; i < px.Length; i++) px[i] = cream;
+
+            // Subtle engineering grid
+            for (int x = 32; x < w - 32; x += 32) FillRect(px, w, h, x, 32, 1, h - 64, gridLine);
+            for (int y = 32; y < h - 32; y += 32) FillRect(px, w, h, 32, y, w - 64, 1, gridLine);
+
+            // Outer technical border + IBM Blue header bar
+            DrawBevelBorder(px, w, h, 18, 18, w - 36, h - 36, 4, darkNavy, darkNavy);
+            FillRect(px, w, h, 26, h - 98, w - 52, 72, ibmBlue);
+            DrawCenteredText(px, w, h, "IBM SYSTEM/370 MODEL 158  -  I/O ARCHITECTURE", h - 72, 17f, 24f, white);
+
+            // Top Tier: S/370 CPU + Main Storage
+            FillRect(px, w, h, 312, 430, 400, 82, darkNavy);
+            DrawBevelBorder(px, w, h, 312, 430, 400, 82, 3, ibmBlue, ibmBlue);
+            DrawCenteredText(px, w, h, "S/370 CPU + MAIN STORAGE", 476, 12f, 17f, white);
+            DrawCenteredText(px, w, h, "CHANNELS 0-5 (BUS & TAG)", 446, 9.5f, 13f, lightBlue);
+
+            // Channel Trunk Bus Line
+            FillRect(px, w, h, 510, 386, 4, 44, busGold);
+            FillRect(px, w, h, 148, 384, 728, 5, busGold);
+
+            // Middle Tier: 4 Control Units
+            string[] cuTitles = { "3274-1A", "3803-2", "3830-2", "2821-1" };
+            string[] cuSubs   = { "TERMINAL CU", "TAPE CU", "DASD CU", "UNIT REC CU" };
+            int[] cuXs = { 76, 304, 532, 760 };
+            for (int i = 0; i < 4; i++)
+            {
+                int cx = cuXs[i] + 72;
+                FillRect(px, w, h, cx - 2, 344, 4, 42, busGold);
+                FillRect(px, w, h, cuXs[i], 266, 188, 78, lightBlue);
+                DrawBevelBorder(px, w, h, cuXs[i], 266, 188, 78, 3, ibmBlue, ibmBlue);
+                DrawText(px, w, h, cuTitles[i], cuXs[i] + 34f, 312f, 11f, 16f, darkNavy);
+                DrawText(px, w, h, cuSubs[i], cuXs[i] + 24f, 282f, 8.5f, 12f, ibmBlue);
+
+                // Drop bus to device tier
+                FillRect(px, w, h, cx - 2, 200, 4, 66, darkNavy);
+            }
+
+            // Bottom Tier: 4 Device Groups
+            string[] devTitles = { "3279 / 3287", "3420 TAPE", "3350 / 3380", "1403 / 3505" };
+            string[] devSubs   = { "00C0 - 00C7", "0480 - 0581", "0140 - 06D3", "000C - 000F" };
+            for (int i = 0; i < 4; i++)
+            {
+                FillRect(px, w, h, cuXs[i], 106, 188, 94, cream);
+                DrawBevelBorder(px, w, h, cuXs[i], 106, 188, 94, 3, darkNavy, darkNavy);
+                FillRect(px, w, h, cuXs[i] + 3, 168, 182, 29, ibmBlue);
+                DrawText(px, w, h, devTitles[i], cuXs[i] + 22f, 175f, 9.5f, 13.5f, white);
+                DrawText(px, w, h, devSubs[i], cuXs[i] + 28f, 130f, 9f, 13f, darkNavy);
+            }
+
+            // Footer engineering title block
+            FillRect(px, w, h, 26, 26, w - 52, 40, darkNavy);
+            DrawCenteredText(px, w, h, "GA22-7000  |  IBM SYSTEM/370 PRINCIPLES OF OPERATION  |  COMPUTER ROOM", 39, 9.5f, 13f, lightBlue);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
+        /// <summary>
         /// Classic 1970s computer-room "ACHTUNG! ... BLINKENLICHTEN" visitor placard texture.
         /// </summary>
         public static Texture2D GetBlinkenlichtenSignTexture()

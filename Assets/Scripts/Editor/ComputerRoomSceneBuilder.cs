@@ -67,6 +67,7 @@ namespace ComputerRoom.Editor
             SaveProceduralPng($"{TexturesDir}/proc_3278_status.png", ProceduralDeviceArt.Get3278StatusStripTexture());
             SaveProceduralPng($"{TexturesDir}/proc_3278_kbd.png", ProceduralDeviceArt.Get3278BeamSpringKeycapTexture());
             SaveProceduralPng($"{TexturesDir}/proc_3279_blank.png", ProceduralDeviceArt.GetBlank3279ScreenTexture());
+            SaveProceduralPng($"{TexturesDir}/proc_s370_arch_chart.png", ProceduralDeviceArt.GetS370ArchitectureChartTexture());
             SaveProceduralPng($"{TexturesDir}/proc_s370_panel.png", ProceduralDeviceArt.GetS370ControlPanelTexture());
             SaveProceduralPng($"{TexturesDir}/proc_greenbar_form.png", ProceduralDeviceArt.GetGreenbarFormTexture());
             SaveProceduralPng($"{TexturesDir}/proc_badge_1403.png", ProceduralDeviceArt.GetModelBadgeTexture("1403"));
@@ -142,6 +143,9 @@ namespace ComputerRoom.Editor
             var matTerracotta = CreateLitMaterial($"{MaterialsDir}/TerracottaPot.mat", new Color(0.68f, 0.34f, 0.22f), null, Vector2.one, 0.04f, 0.28f);
             var matPlantDark = CreateLitMaterial($"{MaterialsDir}/PlantLeafDark.mat", new Color(0.14f, 0.36f, 0.18f), null, Vector2.one, 0.02f, 0.34f);
             var matPlantLight = CreateLitMaterial($"{MaterialsDir}/PlantLeafLight.mat", new Color(0.28f, 0.52f, 0.26f), null, Vector2.one, 0.02f, 0.36f);
+            var matS370ArchChart = CreateLitMaterial($"{MaterialsDir}/S370ArchChart.mat", Color.white, $"{TexturesDir}/proc_s370_arch_chart.png", Vector2.one, 0.02f, 0.22f);
+            var matHallwayWalnut = CreateLitMaterial($"{MaterialsDir}/HallwayWalnut.mat", new Color(0.30f, 0.20f, 0.13f), null, Vector2.one, 0.06f, 0.34f);
+            var matHallwayCarpet = CreateLitMaterial($"{MaterialsDir}/HallwayCarpet.mat", new Color(0.20f, 0.22f, 0.21f), null, Vector2.one, 0.0f, 0.08f);
 
             var palette = new DeviceMaterialPalette
             {
@@ -208,7 +212,7 @@ namespace ComputerRoom.Editor
 
             BuildPostProcessingVolume();
 
-            var roomScaler = BuildArchitecture(matFloor, matVentGrille, matCeiling, matWall, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matRedEpo, matYellowHazard, matLed);
+            var roomScaler = BuildArchitecture(matFloor, matVentGrille, matCeiling, matWall, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matRedEpo, matYellowHazard, matLed, matS370ArchChart, matHallwayWalnut, matHallwayCarpet);
 
             // Place iconic 1970s "ACHTUNG! ... BLINKENLICHTEN" visitor easel near the spawn point
             DeviceModelBuilder.BuildBlinkenlichtenEasel(roomScaler.transform, new Vector3(-1.05f, 0f, -3.25f), 152f, palette);
@@ -418,7 +422,8 @@ namespace ComputerRoom.Editor
         private static RoomArchitectureScaler BuildArchitecture(
             Material matFloor, Material matVentGrille, Material matCeiling, Material matWall, Material matBlue,
             Material matOffWhite, Material matCharcoal, Material matAluminum, Material matGlass, Material matTroffer,
-            Material matExitSign, Material matRedEpo, Material matYellowHazard, Material matLed)
+            Material matExitSign, Material matRedEpo, Material matYellowHazard, Material matLed,
+            Material matS370ArchChart, Material matHallwayWalnut, Material matHallwayCarpet)
         {
             var root = new GameObject("RaisedFloorComputerCenter");
             var scaler = root.AddComponent<RoomArchitectureScaler>();
@@ -433,9 +438,36 @@ namespace ComputerRoom.Editor
             var floor = CreateBox("RaisedFloorDeck", root.transform, new Vector3(0f, -0.15f, 0f), new Vector3(width, 0.3f, depth), matFloor);
             scaler.FloorDeck = floor.transform;
 
-            // Acoustic Ceiling
+            // Acoustic Ceiling + Suspended Aluminum T-Bar Drop-Ceiling Grid
             var ceiling = CreateBox("AcousticCeiling", root.transform, new Vector3(0f, height + 0.1f, 0f), new Vector3(width, 0.2f, depth), matCeiling);
             scaler.CeilingDeck = ceiling.transform;
+
+            var gridRoot = new GameObject("CeilingTBarGrid").transform;
+            gridRoot.SetParent(root.transform, false);
+            for (float gx = -width * 0.5f + 1.2f; gx < width * 0.5f - 0.5f; gx += 1.2f)
+            {
+                var bar = CreateBox($"TBarX_{gx:0.0}", gridRoot, new Vector3(gx, height - 0.004f, 0f), new Vector3(0.028f, 0.008f, depth), matAluminum, false);
+                bar.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+            for (float gz = -depth * 0.5f + 1.2f; gz < depth * 0.5f - 0.5f; gz += 1.2f)
+            {
+                var bar = CreateBox($"TBarZ_{gz:0.0}", gridRoot, new Vector3(0f, height - 0.004f, gz), new Vector3(width, 0.008f, 0.028f), matAluminum, false);
+                bar.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            // Framed IBM System/370 Architecture Wall Chart (North wall, right of clock)
+            var chartRoot = new GameObject("S370ArchitectureWallChart").transform;
+            chartRoot.SetParent(root.transform, false);
+            chartRoot.position = new Vector3(5.6f, 2.02f, depth * 0.5f - 0.025f);
+            CreateBox("ChartFrame", chartRoot, Vector3.zero, new Vector3(1.62f, 1.03f, 0.03f), matAluminum, false);
+            CreateBox("ChartBacking", chartRoot, new Vector3(0f, 0f, -0.012f), new Vector3(1.54f, 0.95f, 0.014f), matCharcoal, false);
+            var chartFace = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            chartFace.name = "ChartFace";
+            chartFace.transform.SetParent(chartRoot, false);
+            chartFace.transform.localPosition = new Vector3(0f, 0f, -0.022f);
+            chartFace.transform.localScale = new Vector3(1.52f, 0.93f, 1f);
+            chartFace.GetComponent<Renderer>().sharedMaterial = matS370ArchChart;
+            Object.DestroyImmediate(chartFace.GetComponent<Collider>());
 
             // Perimeter Walls (North, East, West, South with Glass Observation Window)
             scaler.WallNorth = CreateBox("Wall_North", root.transform, new Vector3(0f, height * 0.5f, depth * 0.5f + 0.1f), new Vector3(width + 0.4f, height, 0.2f), matWall).transform;
@@ -458,10 +490,42 @@ namespace ComputerRoom.Editor
             scaler.SouthWallRoot = southRoot.transform;
 
             CreateBox("South_LowerWall", southRoot.transform, new Vector3(0f, 0.5f, -0.1f), new Vector3(width, 1.0f, 0.2f), matWall);
+            CreateBox("South_WindowSill", southRoot.transform, new Vector3(0f, 1.01f, -0.08f), new Vector3(width, 0.04f, 0.26f), matAluminum, false);
             CreateBox("South_UpperHeader", southRoot.transform, new Vector3(0f, height - 0.25f, -0.1f), new Vector3(width, 0.5f, 0.2f), matWall);
             CreateBox("South_GlassWindow", southRoot.transform, new Vector3(0f, 1.95f, -0.08f), new Vector3(width - 0.4f, 1.9f, 0.04f), matGlass);
             for (float x = -8f; x <= 8f; x += 2f)
                 CreateBox($"South_Mullion_{x}", southRoot.transform, new Vector3(x, 1.95f, -0.06f), new Vector3(0.06f, 1.95f, 0.08f), matAluminum);
+
+            // Warm 1970s Outer Observation Corridor behind the South Glass (eliminates exterior skybox void)
+            var hallRoot = new GameObject("OuterObservationHallway").transform;
+            hallRoot.SetParent(southRoot.transform, false);
+            const float hallDepth = 3.2f;
+            CreateBox("Hall_Floor", hallRoot, new Vector3(0f, -0.05f, -0.2f - hallDepth * 0.5f), new Vector3(width + 0.4f, 0.1f, hallDepth), matHallwayCarpet, false);
+            CreateBox("Hall_Ceiling", hallRoot, new Vector3(0f, height - 0.15f, -0.2f - hallDepth * 0.5f), new Vector3(width + 0.4f, 0.12f, hallDepth), matCeiling, false);
+            CreateBox("Hall_BackWall", hallRoot, new Vector3(0f, height * 0.5f, -0.2f - hallDepth), new Vector3(width + 0.4f, height, 0.16f), matHallwayWalnut, false);
+            CreateBox("Hall_Baseboard", hallRoot, new Vector3(0f, 0.08f, -0.12f - hallDepth), new Vector3(width, 0.16f, 0.03f), matCharcoal, false);
+            CreateBox("Hall_EastEnd", hallRoot, new Vector3(width * 0.5f + 0.1f, height * 0.5f, -0.2f - hallDepth * 0.5f), new Vector3(0.2f, height, hallDepth), matWall, false);
+            CreateBox("Hall_WestEnd", hallRoot, new Vector3(-width * 0.5f - 0.1f, height * 0.5f, -0.2f - hallDepth * 0.5f), new Vector3(0.2f, height, hallDepth), matWall, false);
+            for (float rx = -9f; rx <= 9f; rx += 3f)
+                CreateBox($"Hall_PanelReveal_{rx}", hallRoot, new Vector3(rx, height * 0.5f, -0.11f - hallDepth), new Vector3(0.03f, height - 0.3f, 0.02f), matAluminum, false);
+            // Visitor observation bench & warm tungsten corridor sconces
+            CreateBox("Hall_BenchSeat", hallRoot, new Vector3(-4.2f, 0.44f, -2.65f), new Vector3(2.2f, 0.08f, 0.50f), matCharcoal, false);
+            CreateBox("Hall_BenchLegL", hallRoot, new Vector3(-5.1f, 0.22f, -2.65f), new Vector3(0.06f, 0.44f, 0.44f), matAluminum, false);
+            CreateBox("Hall_BenchLegR", hallRoot, new Vector3(-3.3f, 0.22f, -2.65f), new Vector3(0.06f, 0.44f, 0.44f), matAluminum, false);
+            float[] sconceXs = { -6.5f, 0f, 6.5f };
+            foreach (float sx in sconceXs)
+            {
+                CreateBox($"Hall_Sconce_{sx}", hallRoot, new Vector3(sx, 2.25f, -0.10f - hallDepth), new Vector3(0.24f, 0.16f, 0.09f), matTroffer, false);
+                var hlGo = new GameObject($"Hall_WarmLight_{sx}");
+                hlGo.transform.SetParent(hallRoot, false);
+                hlGo.transform.localPosition = new Vector3(sx, 2.45f, -1.75f);
+                var hl = hlGo.AddComponent<Light>();
+                hl.type = LightType.Point;
+                hl.color = new Color(1.0f, 0.86f, 0.66f); // Warm 1970s tungsten corridor glow
+                hl.intensity = 3.6f;
+                hl.range = 8.5f;
+                hl.shadows = LightShadows.None;
+            }
 
             // Computer Room Entry / Exit Security Door (centered on South wall behind spawn)
             var doorRoot = new GameObject("ComputerRoom_ExitDoor");

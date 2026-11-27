@@ -393,13 +393,14 @@ namespace ComputerRoom.UI
             if (_stylesReady) return;
             _stylesReady = true;
 
-            _darkBgTex = MakeSolidTex(new Color(0.06f, 0.09f, 0.14f, 0.90f));
-            _panelBgTex = MakeSolidTex(new Color(0.08f, 0.12f, 0.19f, 0.96f));
+            _darkBgTex = MakeBorderedTex(new Color(0.06f, 0.09f, 0.14f, 0.90f), new Color(0.26f, 0.52f, 0.72f, 0.65f));
+            _panelBgTex = MakeBorderedTex(new Color(0.07f, 0.11f, 0.17f, 0.96f), new Color(0.32f, 0.64f, 0.88f, 0.80f));
             _whiteTex = MakeSolidTex(Color.white);
 
             _boxStyle = new GUIStyle(GUI.skin.box)
             {
                 normal = { background = _panelBgTex, textColor = Color.white },
+                border = new RectOffset(2, 2, 2, 2),
                 padding = new RectOffset(14, 14, 12, 12)
             };
 
@@ -447,6 +448,7 @@ namespace ComputerRoom.UI
                 fontSize = 14,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
+                border = new RectOffset(2, 2, 2, 2),
                 normal = { background = _darkBgTex, textColor = Color.white }
             };
 
@@ -454,6 +456,7 @@ namespace ComputerRoom.UI
             {
                 fontSize = 12,
                 alignment = TextAnchor.MiddleLeft,
+                border = new RectOffset(2, 2, 2, 2),
                 padding = new RectOffset(10, 10, 6, 6),
                 normal = { background = _darkBgTex, textColor = new Color(0.88f, 0.94f, 1f) }
             };
@@ -496,6 +499,28 @@ namespace ComputerRoom.UI
         {
             var tex = new Texture2D(1, 1);
             tex.SetPixel(0, 0, c);
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D MakeBorderedTex(Color fill, Color border)
+        {
+            const int s = 16;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    bool isBorder = x == 0 || y == 0 || x == s - 1 || y == s - 1;
+                    px[y * s + x] = isBorder ? border : fill;
+                }
+            }
+            tex.SetPixels(px);
             tex.Apply();
             return tex;
         }
