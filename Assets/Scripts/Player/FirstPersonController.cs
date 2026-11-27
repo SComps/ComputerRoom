@@ -84,10 +84,19 @@ namespace ComputerRoom.Player
         public float MinPitch = -80f;
         public float MaxPitch = 80f;
 
+        [Header("Camera Zoom (Mouse Wheel)")]
+        public float MinZoomFov = 18f;
+        public float MaxZoomFov = 70f;
+        public float ZoomStepFov = 5f;
+        public float ZoomSmoothSpeed = 12f;
+
         [Header("Quick-Teleport Stations (Keys 1-5 / D-Pad)")]
         public List<StationBookmark> Stations = new List<StationBookmark>();
 
         private CharacterController _controller;
+        private Camera _camera;
+        private float _defaultFov = 60f;
+        private float _targetFov = 60f;
         private float _pitch;
         private float _verticalVelocity;
         private bool _cursorLocked = true;
@@ -95,11 +104,13 @@ namespace ComputerRoom.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
-            if (CameraTransform == null)
+            _camera = GetComponentInChildren<Camera>();
+            if (_camera != null)
             {
-                var cam = GetComponentInChildren<Camera>();
-                if (cam != null)
-                    CameraTransform = cam.transform;
+                if (CameraTransform == null)
+                    CameraTransform = _camera.transform;
+                _defaultFov = _camera.fieldOfView;
+                _targetFov = _defaultFov;
             }
         }
 
@@ -164,20 +175,50 @@ namespace ComputerRoom.Player
             }
 
             HandleQuickStationTeleport(kb, pad);
+            HandleZoom(mouse);
             HandleLook(mouse, pad);
             HandleMovement(kb, pad);
+        }
+
+        private void HandleZoom(Mouse mouse)
+        {
+            if (_camera == null)
+                return;
+
+            if (mouse != null)
+            {
+                float scrollY = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scrollY) > 0.01f)
+                {
+                    // Normalize wheel notches across Windows (±120) and Linux (±1 / ±120)
+                    float notches = Mathf.Abs(scrollY) >= 10f
+                        ? Mathf.Clamp(scrollY / 120f, -2f, 2f)
+                        : Mathf.Sign(scrollY);
+                    _targetFov = Mathf.Clamp(_targetFov - notches * ZoomStepFov, MinZoomFov, MaxZoomFov);
+                }
+
+                // Middle-click resets zoom cleanly to default 1.0x FOV
+                if (mouse.middleButton.wasPressedThisFrame)
+                    _targetFov = _defaultFov;
+            }
+
+            if (Mathf.Abs(_camera.fieldOfView - _targetFov) > 0.01f)
+                _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, _targetFov, 1f - Mathf.Exp(-ZoomSmoothSpeed * Time.unscaledDeltaTime));
         }
 
         private void HandleLook(Mouse mouse, Gamepad pad)
         {
             float yawDelta = 0f;
             float pitchDelta = 0f;
+            float zoomSensitivityScale = (_camera != null && _defaultFov > 1f)
+                ? Mathf.Clamp(_camera.fieldOfView / _defaultFov, 0.25f, 1.2f)
+                : 1f;
 
             if (_cursorLocked && mouse != null)
             {
                 var delta = mouse.delta.ReadValue();
-                yawDelta += delta.x * MouseSensitivity;
-                pitchDelta -= delta.y * MouseSensitivity;
+                yawDelta += delta.x * MouseSensitivity * zoomSensitivityScale;
+                pitchDelta -= delta.y * MouseSensitivity * zoomSensitivityScale;
             }
 
             if (pad != null)
