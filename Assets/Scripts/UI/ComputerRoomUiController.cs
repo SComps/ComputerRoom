@@ -1081,9 +1081,24 @@ namespace ComputerRoom.UI
                 printer.Clear3287Buffer();
                 _actionFeedback = "Cleared 3287 print buffer.";
             }
-            if (GUILayout.Button("Save Output...", GUILayout.Width(110)))
+            if (GUILayout.Button("Save .txt", GUILayout.Width(80)))
             {
                 _actionFeedback = printer.Save3287BufferToDisk();
+            }
+            GUI.backgroundColor = new Color(0.24f, 0.56f, 0.86f);
+            if (GUILayout.Button("Save PDF", GUILayout.Width(85)))
+            {
+                _actionFeedback = printer.Save3287BufferAsPdf(out _);
+            }
+            GUI.backgroundColor = Color.white;
+            if (!string.IsNullOrEmpty(printer.LastGeneratedPdfPath) && File.Exists(printer.LastGeneratedPdfPath))
+            {
+                GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                if (GUILayout.Button("Open Last PDF", GUILayout.Width(115)))
+                {
+                    OpenFileInOsViewer(printer.LastGeneratedPdfPath);
+                }
+                GUI.backgroundColor = Color.white;
             }
             GUILayout.FlexibleSpace();
             GUILayout.Label($"TN3270E {host}:{port} • LU {lu} • {(printer.Is3287Connected ? "LIVE" : "Offline")} • {printer.Total3287LinesReceived} lines");

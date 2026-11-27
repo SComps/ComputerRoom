@@ -50,6 +50,7 @@ namespace ComputerRoom.Devices
         private readonly object _pending3287Lock = new object();
         private int _pending3287Lines;
         private readonly System.Text.StringBuilder _live3287Buffer = new System.Text.StringBuilder(4096);
+        private readonly System.Text.StringBuilder _pending3287PdfChunk = new System.Text.StringBuilder(4096);
         public int Total3287LinesReceived { get; private set; }
 
         public bool Is3287Connected => _pr3287Session != null && _pr3287Session.IsConnected;
@@ -100,6 +101,61 @@ namespace ComputerRoom.Devices
             catch (Exception ex)
             {
                 return $"Save failed: {ex.Message}";
+            }
+        }
+
+        public string Save3287BufferAsPdf(out string generatedPdfPath)
+        {
+            generatedPdfPath = "";
+            string text;
+            lock (_pending3287Lock)
+                text = _live3287Buffer.ToString();
+
+            if (string.IsNullOrWhiteSpace(text))
+                return "No 3287 print data to export as PDF yet.";
+
+            try
+            {
+                EnsurePlexMonoFontLoaded();
+                var cfg = RoomDeviceManager.Instance?.Config;
+                string outRoot = !string.IsNullOrWhiteSpace(cfg?.PdfOutputDirectory)
+                    ? cfg.PdfOutputDirectory
+                    : Path.Combine(cfg?.PrinterOutputDirectory ?? Application.persistentDataPath, "PDF");
+
+                string dir3287 = Path.Combine(outRoot, "3287");
+                if (!Directory.Exists(dir3287))
+                    Directory.CreateDirectory(dir3287);
+
+                string cuu = GreenbarPdfRenderer.SanitizeFileName(string.IsNullOrWhiteSpace(CuuAddress) ? "00C7" : CuuAddress.ToUpperInvariant());
+                string lu = GreenbarPdfRenderer.SanitizeFileName(Resolve3287LuName());
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                string pdfPath = Path.Combine(dir3287, $"PRT{cuu}-LU{lu}-{stamp}.pdf");
+
+                var lines = GreenbarPdfRenderer.SplitDocumentStreamToLines(text, MainframeOsType.Generic);
+                var opts = new GreenbarPdfRenderer.RenderOptions
+                {
+                    Os = MainframeOsType.Generic,
+                    Shading = PdfShadingColor.None, // Plain white tractor paper for 3287 ProPrinter XL
+                    Orientation = cfg != null ? cfg.PdfOrientation : 0,
+                    FirstLineOverridePt = -1f,
+                    LinesPerPageOverride = (cfg != null && cfg.PdfLinesPerPage > 0) ? cfg.PdfLinesPerPage : 66,
+                    Title = $"IBM 3287 LU {lu}",
+                    TargetFilePath = pdfPath,
+                    TrueTypeFontBytes = _cachedPlexMonoBytes
+                };
+
+                string written = GreenbarPdfRenderer.CreatePdf(lines, opts, out int pages);
+                if (!string.IsNullOrEmpty(written))
+                {
+                    LastGeneratedPdfPath = written;
+                    generatedPdfPath = written;
+                    return $"Saved {pages}-page PDF to {written}";
+                }
+                return "PDF export produced no output.";
+            }
+            catch (Exception ex)
+            {
+                return $"PDF export failed: {ex.Message}";
             }
         }
 
@@ -381,7 +437,7 @@ namespace ComputerRoom.Devices
 
         private void FlushPendingPdfJob()
         {
-            if (_pendingPdfJobBuffer.Length == 0 || IsClusterPrinter3287 || IsSockDevPrinter)
+            if (_pendingPdfJobBuffer.Length == 0 || IsSockDevPrinter)
                 return;
 
             string rawDoc = _pendingPdfJobBuffer.ToString();
@@ -390,6 +446,12 @@ namespace ComputerRoom.Devices
             var cfg = RoomDeviceManager.Instance?.Config;
             if (cfg == null || !cfg.AutoGeneratePrinterPdfs)
                 return;
+
+            if (IsClusterPrinter3287)
+            {
+                FlushPending3287PdfJob(rawDoc, cfg);
+                return;
+            }
 
             EnsurePlexMonoFontLoaded();
             byte[] fontBytes = _cachedPlexMonoBytes;
@@ -525,6 +587,60 @@ namespace ComputerRoom.Devices
             _pr3287Session?.Disconnect();
         }
 
+        private void FlushPending3287PdfJob(string rawDoc, RoomConfig cfg)
+        {
+            EnsurePlexMonoFontLoaded();
+            byte[] fontBytes = _cachedPlexMonoBytes;
+            int orientation = cfg.PdfOrientation;
+            int linesPerPage = cfg.PdfLinesPerPage > 0 ? cfg.PdfLinesPerPage : 66;
+            string outRoot = !string.IsNullOrWhiteSpace(cfg.PdfOutputDirectory)
+                ? cfg.PdfOutputDirectory
+                : Path.Combine(cfg.PrinterOutputDirectory ?? Application.persistentDataPath, "PDF");
+            string cuu = GreenbarPdfRenderer.SanitizeFileName(string.IsNullOrWhiteSpace(CuuAddress) ? "00C7" : CuuAddress.ToUpperInvariant());
+            string lu = GreenbarPdfRenderer.SanitizeFileName(Resolve3287LuName());
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            int jobNum = ++_pdfJobCounter;
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    var lines = GreenbarPdfRenderer.SplitDocumentStreamToLines(rawDoc, MainframeOsType.Generic);
+                    if (lines.Count == 0)
+                        return;
+
+                    string dir3287 = Path.Combine(outRoot, "3287");
+                    if (!Directory.Exists(dir3287))
+                        Directory.CreateDirectory(dir3287);
+
+                    // 3287 streams typically have no JES2/VM separator banner, so name by CUU, LU, and timestamp
+                    string pdfPath = Path.Combine(dir3287, $"PRT{cuu}-LU{lu}-{stamp}_{jobNum}.pdf");
+                    var opts = new GreenbarPdfRenderer.RenderOptions
+                    {
+                        Os = MainframeOsType.Generic,
+                        Shading = PdfShadingColor.None, // Plain white tractor paper
+                        Orientation = orientation,
+                        FirstLineOverridePt = -1f,
+                        LinesPerPageOverride = linesPerPage,
+                        Title = $"IBM 3287 LU {lu}",
+                        TargetFilePath = pdfPath,
+                        TrueTypeFontBytes = fontBytes
+                    };
+
+                    string written = GreenbarPdfRenderer.CreatePdf(lines, opts, out int pages);
+                    if (!string.IsNullOrEmpty(written))
+                    {
+                        LastGeneratedPdfPath = written;
+                        UnityEngine.Debug.Log($"[Printer1403Unit] Generated {pages}-page 3287 PDF for LU {lu}: {written}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    UnityEngine.Debug.LogWarning($"[Printer1403Unit] 3287 PDF generation failed for LU {lu}: {ex.Message}");
+                }
+            });
+        }
+
         private void Handle3287PrintData(string text, int lineCount)
         {
             lock (_pending3287Lock)
@@ -532,6 +648,7 @@ namespace ComputerRoom.Devices
                 _live3287Buffer.Append(text);
                 if (_live3287Buffer.Length > 131072)
                     _live3287Buffer.Remove(0, _live3287Buffer.Length - 98304);
+                _pending3287PdfChunk.Append(text);
                 Total3287LinesReceived += Math.Max(1, lineCount);
                 _pending3287Lines += Math.Max(1, lineCount);
             }
@@ -552,6 +669,7 @@ namespace ComputerRoom.Devices
         private void Update()
         {
             int new3287Lines = 0;
+            string pending3287Text = null;
             lock (_pending3287Lock)
             {
                 if (_pending3287Lines > 0)
@@ -559,10 +677,24 @@ namespace ComputerRoom.Devices
                     new3287Lines = _pending3287Lines;
                     _pending3287Lines = 0;
                 }
+                if (_pending3287PdfChunk.Length > 0)
+                {
+                    pending3287Text = _pending3287PdfChunk.ToString();
+                    _pending3287PdfChunk.Clear();
+                }
             }
             if (new3287Lines > 0)
             {
                 EnqueueLinesToPrint(new3287Lines);
+            }
+            if (!string.IsNullOrEmpty(pending3287Text) && IsClusterPrinter3287)
+            {
+                var cfg = RoomDeviceManager.Instance?.Config;
+                if (cfg != null && cfg.AutoGeneratePrinterPdfs)
+                {
+                    _pendingPdfJobBuffer.Append(pending3287Text);
+                    _lastSpoolAppendTime = Time.unscaledTime;
+                }
             }
 
             _spoolPollTimer += Time.unscaledDeltaTime;
