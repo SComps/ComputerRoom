@@ -71,6 +71,8 @@ namespace ComputerRoom.Core
             }
         }
 
+        private char _scpPrefix = '/';
+
         public async Task<HerculesCommandResult> SendCommandAsync(string command, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(command))
@@ -85,14 +87,28 @@ namespace ComputerRoom.Core
 
             try
             {
-                var encoded = Uri.EscapeDataString(command.Trim());
-                var path = $"/cgi-bin/tasks/cmd?cmd={encoded}";
-                var body = await HttpGetRawAsync(path, ct);
-                var pre = HerculesDevlistParser.ExtractPreText(body);
+                string trimmed = command.Trim();
+                bool isScp = trimmed.Length > 1 && (trimmed[0] == '/' || trimmed[0] == '.');
+                string effectiveCmd = (isScp && trimmed[0] != _scpPrefix)
+                    ? (_scpPrefix + trimmed.Substring(1))
+                    : trimmed;
+
+                var pre = await SendRawCommandOnceAsync(effectiveCmd, ct);
+
+                // If Hercules rejects '/' (or '.') with HHC01600E Unknown command /... (or .),
+                // automatically flip the sticky SCP prefix for this session and retry immediately.
+                if (isScp && IsUnknownScpPrefixError(pre, effectiveCmd[0]))
+                {
+                    char altPrefix = effectiveCmd[0] == '/' ? '.' : '/';
+                    _scpPrefix = altPrefix;
+                    effectiveCmd = altPrefix + trimmed.Substring(1);
+                    pre = await SendRawCommandOnceAsync(effectiveCmd, ct);
+                }
+
                 return new HerculesCommandResult
                 {
                     Success = true,
-                    Command = command,
+                    Command = effectiveCmd,
                     Output = pre
                 };
             }
@@ -105,6 +121,22 @@ namespace ComputerRoom.Core
                     ErrorMessage = ex.Message
                 };
             }
+        }
+
+        private async Task<string> SendRawCommandOnceAsync(string cmd, CancellationToken ct)
+        {
+            var encoded = Uri.EscapeDataString(cmd);
+            var path = $"/cgi-bin/tasks/cmd?cmd={encoded}";
+            var body = await HttpGetRawAsync(path, ct);
+            return HerculesDevlistParser.ExtractPreText(body);
+        }
+
+        private static bool IsUnknownScpPrefixError(string output, char usedPrefix)
+        {
+            if (string.IsNullOrEmpty(output))
+                return false;
+            return output.IndexOf($"HHC01600E Unknown command {usedPrefix}", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   output.IndexOf($"Unknown command {usedPrefix}", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public async Task<string> GetSyslogAsync(int maxLines = 80, CancellationToken ct = default)
