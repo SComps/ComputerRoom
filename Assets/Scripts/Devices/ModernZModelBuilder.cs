@@ -34,6 +34,58 @@ namespace ComputerRoom.Devices
         private static Material _pduRedGlow;
         private static Material _ds8000TopBadge;
         private static Material _ibmSilverBadge;
+        private static Material _ds8000PhotoFront;
+        private static Material _brocadePhotoFront;
+        private static Material _ciscoPhotoFront;
+        private static Material _zDoorRightDetail;
+        private static Material _lcd3494Screen;
+
+        private static Texture2D LoadHiResModernTex(string resourceName)
+        {
+            var tex = Resources.Load<Texture2D>($"Textures/ModernZ/{resourceName}");
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Trilinear;
+                tex.anisoLevel = 8;
+                tex.wrapMode = TextureWrapMode.Clamp;
+            }
+            return tex;
+        }
+
+        private static Material MakePhotoMaterial(string resourceName, float metallic, float smoothness, float emissionBoost = 0f)
+        {
+            var tex = LoadHiResModernTex(resourceName);
+            if (tex == null) return null;
+            var m = MakeTexturedLit(tex, metallic, smoothness);
+            if (emissionBoost > 0.001f)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetTexture("_EmissionMap", tex);
+                m.SetColor(EmissionColorId, new Color(emissionBoost, emissionBoost, emissionBoost));
+            }
+            return m;
+        }
+
+        private static GameObject FrontQuad(string name, Transform parent, Vector3 localPos, Vector2 size, Material mat, Vector3 extraEuler = default)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            // Unity Quad faces -Z by default; rotate 180° around Y so it faces +Z forward with upright UVs
+            go.transform.localRotation = Quaternion.Euler(extraEuler.x, 180f + extraEuler.y, extraEuler.z);
+            go.transform.localScale = new Vector3(size.x, size.y, 1f);
+            var col = go.GetComponent<Collider>();
+            if (col != null) Object.Destroy(col);
+            var r = go.GetComponent<Renderer>();
+            if (r != null)
+            {
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = true;
+            }
+            return go;
+        }
 
         private static void EnsureMaterials()
         {
@@ -53,9 +105,14 @@ namespace ComputerRoom.Devices
             _grommetRubber   = MakeLit(new Color(0.05f, 0.05f, 0.055f),   0.04f, 0.12f);
             _brocadeRed      = MakeLit(new Color(0.82f, 0.16f, 0.14f),    0.18f, 0.50f);
             _trackPointRed   = MakeLit(new Color(0.86f, 0.12f, 0.12f),    0.05f, 0.35f);
-            _pduRedGlow      = MakeEmissive(new Color(0.95f, 0.18f, 0.12f), new Color(2.0f, 0.25f, 0.15f));
-            _ds8000TopBadge  = MakeTexturedLit(CreateDs8000TopBadgeTexture(), 0.18f, 0.40f);
-            _ibmSilverBadge  = MakeTexturedLit(CreateIbmSilverBadgeTexture(), 0.70f, 0.68f);
+            _pduRedGlow        = MakeEmissive(new Color(0.95f, 0.18f, 0.12f), new Color(2.0f, 0.25f, 0.15f));
+            _ds8000TopBadge    = MakeTexturedLit(CreateDs8000TopBadgeTexture(), 0.18f, 0.40f);
+            _ibmSilverBadge    = MakeTexturedLit(CreateIbmSilverBadgeTexture(), 0.70f, 0.68f);
+            _ds8000PhotoFront  = MakePhotoMaterial("ds8000_front", 0.22f, 0.48f, 0.16f);
+            _brocadePhotoFront = MakePhotoMaterial("brocade_x6_front", 0.55f, 0.58f, 0.08f);
+            _ciscoPhotoFront   = MakePhotoMaterial("cisco_switches_front", 0.28f, 0.46f, 0.08f);
+            _zDoorRightDetail  = MakePhotoMaterial("zenterprise_door_right", 0.24f, 0.42f, 0f);
+            _lcd3494Screen     = MakePhotoMaterial("ibm3494_lcd_screen", 0.05f, 0.55f, 0.85f);
         }
 
         private static Material MakeLit(Color col, float metallic, float smoothness)
@@ -193,8 +250,23 @@ namespace ComputerRoom.Devices
                 greenBarRenderers.Add(seg.GetComponent<Renderer>());
             }
 
-            // Brushed silver IBM badge on upper-right of right door
-            Box("IbmBadge", root.transform, new Vector3(rightX + 0.16f, 1.84f, 0.663f), new Vector3(0.16f, 0.065f, 0.008f), _ibmSilverBadge);
+            // High-res powder-coated acoustic door surface & authentic 8-bar IBM logo on right door
+            if (_zDoorRightDetail != null)
+            {
+                FrontQuad("RightDoorHiResSkin", root.transform, new Vector3(rightX, 1.00f, 0.663f), new Vector2(0.56f, 1.86f), _zDoorRightDetail);
+                // Re-expose the recessed green LED channel cleanly in front of the skin
+                Box("RightChannelRim", root.transform, new Vector3(rightX, 0.96f, 0.666f), new Vector3(0.085f, 1.40f, 0.008f), _grommetRubber);
+                foreach (var r in greenBarRenderers)
+                {
+                    if (r != null)
+                        r.transform.localPosition = new Vector3(rightX, r.transform.localPosition.y, 0.673f);
+                }
+            }
+            else
+            {
+                // Fallback brushed silver IBM badge on upper-right of right door
+                Box("IbmBadge", root.transform, new Vector3(rightX + 0.16f, 1.84f, 0.663f), new Vector3(0.16f, 0.065f, 0.008f), _ibmSilverBadge);
+            }
 
             // Raised-floor under-frame FICON cable grommet at rear
             Box("RearFloorGrommet", root.transform, new Vector3(0f, 0.006f, -0.78f), new Vector3(0.55f, 0.012f, 0.22f), _grommetRubber);
@@ -219,38 +291,50 @@ namespace ComputerRoom.Devices
             Box("LeftRail",  root.transform, new Vector3(-0.395f, 0.99f, 0.455f), new Vector3(0.05f, 1.88f, 0.06f), _anthracite);
             Box("RightRail", root.transform, new Vector3( 0.395f, 0.99f, 0.455f), new Vector3(0.05f, 1.88f, 0.06f), _anthracite);
 
-            // Electric-blue internal vertical backlight strips (right service channel + subtle left edge)
-            var blueLedMat = MakeEmissive(new Color(0.16f, 0.42f, 1.0f), new Color(0.30f, 0.75f, 2.8f));
-            for (int i = 0; i < 4; i++)
+            // High-res photorealistic DS8000 front facade (512x1536 mipmapped) + live I/O-reactive blue LED channel
+            if (_ds8000PhotoFront != null)
             {
-                float y = 0.28f + i * 0.46f;
-                var rStrip = Box($"BlueGlowRight_{i}", root.transform,
-                    new Vector3(0.32f, y, 0.462f),
-                    new Vector3(0.065f, 0.40f, 0.012f), blueLedMat);
-                blueGlowRenderers.Add(rStrip.GetComponent<Renderer>());
+                FrontQuad("Ds8000PhotoFacade", root.transform, new Vector3(0f, 0.99f, 0.486f), new Vector2(0.83f, 1.88f), _ds8000PhotoFront);
+                // Live pulsing electric-blue accent strips aligned right along the exposed right service channel
+                var blueLedMat = MakeEmissive(new Color(0.16f, 0.42f, 1.0f), new Color(0.30f, 0.75f, 2.8f));
+                for (int i = 0; i < 4; i++)
+                {
+                    float y = 0.28f + i * 0.46f;
+                    var rStrip = Box($"BlueGlowRight_{i}", root.transform,
+                        new Vector3(0.345f, y, 0.492f),
+                        new Vector3(0.022f, 0.36f, 0.010f), blueLedMat);
+                    blueGlowRenderers.Add(rStrip.GetComponent<Renderer>());
+                }
             }
-            var leftGlow = Box("BlueGlowLeft", root.transform,
-                new Vector3(-0.34f, 0.85f, 0.455f),
-                new Vector3(0.03f, 1.45f, 0.01f), blueLedMat);
-            blueGlowRenderers.Add(leftGlow.GetComponent<Renderer>());
-
-            // 4 stacked 2x2 quad-bezel sculpted matte-black door modules (offset slightly left to expose blue channel)
-            float modX = -0.045f;
-            for (int m = 0; m < 4; m++)
+            else
             {
-                float baseY = 0.27f + m * 0.465f;
-                // 4 chamfered sub-tiles per quad module
-                Box($"Quad_{m}_TL", root.transform, new Vector3(modX - 0.145f, baseY + 0.105f, 0.482f), new Vector3(0.282f, 0.205f, 0.032f), _anthracite);
-                Box($"Quad_{m}_TR", root.transform, new Vector3(modX + 0.145f, baseY + 0.105f, 0.485f), new Vector3(0.282f, 0.205f, 0.036f), _charcoalBezel);
-                Box($"Quad_{m}_BL", root.transform, new Vector3(modX - 0.145f, baseY - 0.105f, 0.485f), new Vector3(0.282f, 0.205f, 0.036f), _charcoalBezel);
-                Box($"Quad_{m}_BR", root.transform, new Vector3(modX + 0.145f, baseY - 0.105f, 0.480f), new Vector3(0.282f, 0.205f, 0.028f), _anthracite);
+                // Procedural fallback if high-res texture is absent
+                var blueLedMat = MakeEmissive(new Color(0.16f, 0.42f, 1.0f), new Color(0.30f, 0.75f, 2.8f));
+                for (int i = 0; i < 4; i++)
+                {
+                    float y = 0.28f + i * 0.46f;
+                    var rStrip = Box($"BlueGlowRight_{i}", root.transform,
+                        new Vector3(0.32f, y, 0.462f),
+                        new Vector3(0.065f, 0.40f, 0.012f), blueLedMat);
+                    blueGlowRenderers.Add(rStrip.GetComponent<Renderer>());
+                }
+                var leftGlow = Box("BlueGlowLeft", root.transform,
+                    new Vector3(-0.34f, 0.85f, 0.455f),
+                    new Vector3(0.03f, 1.45f, 0.01f), blueLedMat);
+                blueGlowRenderers.Add(leftGlow.GetComponent<Renderer>());
+
+                float modX = -0.045f;
+                for (int m = 0; m < 4; m++)
+                {
+                    float baseY = 0.27f + m * 0.465f;
+                    Box($"Quad_{m}_TL", root.transform, new Vector3(modX - 0.145f, baseY + 0.105f, 0.482f), new Vector3(0.282f, 0.205f, 0.032f), _anthracite);
+                    Box($"Quad_{m}_TR", root.transform, new Vector3(modX + 0.145f, baseY + 0.105f, 0.485f), new Vector3(0.282f, 0.205f, 0.036f), _charcoalBezel);
+                    Box($"Quad_{m}_BL", root.transform, new Vector3(modX - 0.145f, baseY - 0.105f, 0.485f), new Vector3(0.282f, 0.205f, 0.036f), _charcoalBezel);
+                    Box($"Quad_{m}_BR", root.transform, new Vector3(modX + 0.145f, baseY - 0.105f, 0.480f), new Vector3(0.282f, 0.205f, 0.028f), _anthracite);
+                }
+                Box("Ds8000FrontLabel", root.transform, new Vector3(modX, 1.665f, 0.506f), new Vector3(0.56f, 0.41f, 0.005f), _ds8000TopBadge);
+                Box("DoorLatch", root.transform, new Vector3(0.32f, 1.05f, 0.485f), new Vector3(0.045f, 0.11f, 0.025f), _matteBlack);
             }
-
-            // Crisp white "DS8000" + silver "IBM" silkscreen plate on top module (m = 3)
-            Box("Ds8000FrontLabel", root.transform, new Vector3(modX, 1.665f, 0.506f), new Vector3(0.56f, 0.41f, 0.005f), _ds8000TopBadge);
-
-            // Right-side black door handle latch
-            Box("DoorLatch", root.transform, new Vector3(0.32f, 1.05f, 0.485f), new Vector3(0.045f, 0.11f, 0.025f), _matteBlack);
 
             return root;
         }
@@ -286,8 +370,10 @@ namespace ComputerRoom.Devices
             Cyl("LcdHinge", root.transform, new Vector3(lx, 1.24f, 0.24f), new Vector3(0.055f, 0.16f, 0.055f), _pearlGrey, new Vector3(0f, 0f, 90f));
             Box("LcdBezel", root.transform, new Vector3(lx, 1.40f, 0.24f), new Vector3(0.36f, 0.27f, 0.045f), _pearlGrey, new Vector3(-8f, 0f, 0f));
 
-            var lcdMat = MakeEmissive(new Color(0.08f, 0.16f, 0.24f), new Color(0.22f, 0.45f, 0.65f));
-            var lcdGo = Box("LcdScreen", root.transform, new Vector3(lx, 1.40f, 0.264f), new Vector3(0.29f, 0.20f, 0.008f), lcdMat, new Vector3(-8f, 0f, 0f));
+            var lcdMat = _lcd3494Screen != null
+                ? _lcd3494Screen
+                : MakeEmissive(new Color(0.08f, 0.16f, 0.24f), new Color(0.22f, 0.45f, 0.65f));
+            var lcdGo = FrontQuad("LcdScreen", root.transform, new Vector3(lx, 1.40f, 0.268f), new Vector2(0.29f, 0.20f), lcdMat, new Vector3(8f, 0f, 0f));
             lcdScreenRenderer = lcdGo.GetComponent<Renderer>();
 
             // Compact IBM TrackPoint keyboard on the recessed shelf
@@ -334,48 +420,51 @@ namespace ComputerRoom.Devices
             Build42URackShell(root.transform);
 
             // 14U Brushed-Aluminum Brocade X6-8 Chassis (y = 0.74m .. 1.66m)
-            Box("X6_Body",      root.transform, new Vector3(0f, 1.20f, 0.02f), new Vector3(0.64f, 0.92f, 0.84f), _brushedAluminum);
-            Box("X6_TopBezel",  root.transform, new Vector3(0f, 1.59f, 0.45f), new Vector3(0.64f, 0.13f, 0.03f), _brushedAluminum);
-            Box("X6_VentLeft",  root.transform, new Vector3(-0.18f, 1.59f, 0.464f), new Vector3(0.20f, 0.075f, 0.01f), _matteBlack);
-            Box("X6_VentRight", root.transform, new Vector3( 0.18f, 1.59f, 0.464f), new Vector3(0.20f, 0.075f, 0.01f), _matteBlack);
-            Box("X6_Logo",      root.transform, new Vector3(0f, 1.59f, 0.466f), new Vector3(0.055f, 0.045f, 0.01f), _brocadeRed);
-
-            // 12 Vertical Blades (CP + 8x SFP+ FICON + 2x Core Routing)
+            Box("X6_Body", root.transform, new Vector3(0f, 1.20f, 0.02f), new Vector3(0.64f, 0.92f, 0.84f), _brushedAluminum);
             var ledMat = MakeEmissive(new Color(0.18f, 0.95f, 0.35f), new Color(0.25f, 2.0f, 0.45f));
-            for (int b = 0; b < 12; b++)
+
+            if (_brocadePhotoFront != null)
             {
-                float bx = -0.275f + b * 0.050f;
-                bool isCore = (b == 5 || b == 6);
-                bool isCp = (b == 0);
-                Box($"Blade_{b}", root.transform,
-                    new Vector3(bx, 1.15f, 0.448f),
-                    new Vector3(0.042f, 0.72f, 0.025f),
-                    isCp ? _rackSteel : _brushedAluminum);
-
-                // Dark SFP+ / QSFP+ port cages on each blade
-                Box($"PortBay_{b}", root.transform,
-                    new Vector3(bx, 1.15f, 0.462f),
-                    new Vector3(0.024f, isCore ? 0.44f : 0.62f, 0.010f), _matteBlack);
-
-                if (isCore)
+                // High-res 1024x1024 Brocade X6-8 front face + live blinking 3D FICON port LED overlays
+                FrontQuad("X6_HiResFace", root.transform, new Vector3(0f, 1.20f, 0.448f), new Vector2(0.64f, 0.91f), _brocadePhotoFront);
+                for (int b = 1; b < 12; b++)
                 {
-                    // Blue & yellow port-group tags on Core Routing blades
-                    Box($"CoreTagTop_{b}", root.transform, new Vector3(bx, 1.44f, 0.464f), new Vector3(0.028f, 0.045f, 0.008f), _cableBlue);
-                    Box($"CoreTagYel_{b}", root.transform, new Vector3(bx, 1.38f, 0.464f), new Vector3(0.028f, 0.045f, 0.008f), _cableYellow);
-                }
-
-                // 2 animated LED clusters per port blade
-                if (!isCp)
-                {
-                    var l1 = Box($"FiconLedA_{b}", root.transform, new Vector3(bx - 0.014f, 1.32f, 0.466f), new Vector3(0.008f, 0.045f, 0.008f), ledMat);
-                    var l2 = Box($"FiconLedB_{b}", root.transform, new Vector3(bx - 0.014f, 1.00f, 0.466f), new Vector3(0.008f, 0.045f, 0.008f), ledMat);
+                    float bx = -0.275f + b * 0.050f;
+                    var l1 = Box($"FiconLedA_{b}", root.transform, new Vector3(bx - 0.012f, 1.32f, 0.454f), new Vector3(0.007f, 0.036f, 0.006f), ledMat);
+                    var l2 = Box($"FiconLedB_{b}", root.transform, new Vector3(bx - 0.012f, 1.00f, 0.454f), new Vector3(0.007f, 0.036f, 0.006f), ledMat);
                     portLedRenderers.Add(l1.GetComponent<Renderer>());
                     portLedRenderers.Add(l2.GetComponent<Renderer>());
                 }
             }
+            else
+            {
+                Box("X6_TopBezel",  root.transform, new Vector3(0f, 1.59f, 0.45f), new Vector3(0.64f, 0.13f, 0.03f), _brushedAluminum);
+                Box("X6_VentLeft",  root.transform, new Vector3(-0.18f, 1.59f, 0.464f), new Vector3(0.20f, 0.075f, 0.01f), _matteBlack);
+                Box("X6_VentRight", root.transform, new Vector3( 0.18f, 1.59f, 0.464f), new Vector3(0.20f, 0.075f, 0.01f), _matteBlack);
+                Box("X6_Logo",      root.transform, new Vector3(0f, 1.59f, 0.466f), new Vector3(0.055f, 0.045f, 0.01f), _brocadeRed);
 
-            // Bottom silver cable bar + 10 blue flip-up fiber combs
-            Box("X6_BotBar", root.transform, new Vector3(0f, 0.755f, 0.455f), new Vector3(0.64f, 0.065f, 0.03f), _brushedAluminum);
+                for (int b = 0; b < 12; b++)
+                {
+                    float bx = -0.275f + b * 0.050f;
+                    bool isCore = (b == 5 || b == 6);
+                    bool isCp = (b == 0);
+                    Box($"Blade_{b}", root.transform, new Vector3(bx, 1.15f, 0.448f), new Vector3(0.042f, 0.72f, 0.025f), isCp ? _rackSteel : _brushedAluminum);
+                    Box($"PortBay_{b}", root.transform, new Vector3(bx, 1.15f, 0.462f), new Vector3(0.024f, isCore ? 0.44f : 0.62f, 0.010f), _matteBlack);
+                    if (isCore)
+                    {
+                        Box($"CoreTagTop_{b}", root.transform, new Vector3(bx, 1.44f, 0.464f), new Vector3(0.028f, 0.045f, 0.008f), _cableBlue);
+                        Box($"CoreTagYel_{b}", root.transform, new Vector3(bx, 1.38f, 0.464f), new Vector3(0.028f, 0.045f, 0.008f), _cableYellow);
+                    }
+                    if (!isCp)
+                    {
+                        var l1 = Box($"FiconLedA_{b}", root.transform, new Vector3(bx - 0.014f, 1.32f, 0.466f), new Vector3(0.008f, 0.045f, 0.008f), ledMat);
+                        var l2 = Box($"FiconLedB_{b}", root.transform, new Vector3(bx - 0.014f, 1.00f, 0.466f), new Vector3(0.008f, 0.045f, 0.008f), ledMat);
+                        portLedRenderers.Add(l1.GetComponent<Renderer>());
+                        portLedRenderers.Add(l2.GetComponent<Renderer>());
+                    }
+                }
+                Box("X6_BotBar", root.transform, new Vector3(0f, 0.755f, 0.455f), new Vector3(0.64f, 0.065f, 0.03f), _brushedAluminum);
+            }
             for (int c = 0; c < 10; c++)
             {
                 float cx = -0.27f + c * 0.060f;
@@ -414,50 +503,54 @@ namespace ComputerRoom.Devices
 
             var ledMat = MakeEmissive(new Color(0.18f, 0.95f, 0.35f), new Color(0.25f, 2.0f, 0.45f));
 
-            // 6x 1U Managed Switches (3 top matte-black + 3 lower Cisco Catalyst slate-teal) + cable managers
-            Material[] cordPalette = { _cableBlue, _cableBlue, _cableYellow, _cableGreen, _cableBlue, _cableYellow };
-            for (int s = 0; s < 6; s++)
+            if (_ciscoPhotoFront != null)
             {
-                float y = 1.66f - s * 0.18f;
-                bool isTeal = s >= 3;
-                Material chassisMat = isTeal ? _ciscoTeal : _anthracite;
+                // High-res 1024x1024 Cisco switch stack with blue/yellow/green Velcro-managed patch cords
+                Box("SwitchStackCore", root.transform, new Vector3(0f, 1.24f, 0.04f), new Vector3(0.64f, 1.26f, 0.78f), _matteBlack);
+                FrontQuad("CiscoHiResStack", root.transform, new Vector3(0f, 1.24f, 0.440f), new Vector2(0.66f, 1.26f), _ciscoPhotoFront);
 
-                // 1U Switch body
-                Box($"Switch_{s}", root.transform, new Vector3(0f, y, 0.04f), new Vector3(0.64f, 0.072f, 0.78f), chassisMat);
-                // 24+24 RJ45 port banks (dark metallic recessed blocks)
-                Box($"PortsL_{s}", root.transform, new Vector3(-0.08f, y, 0.436f), new Vector3(0.20f, 0.040f, 0.014f), _matteBlack);
-                Box($"PortsR_{s}", root.transform, new Vector3( 0.14f, y, 0.436f), new Vector3(0.20f, 0.040f, 0.014f), _matteBlack);
-                // Right-hand SFP uplink cages
-                Box($"SfpBay_{s}", root.transform, new Vector3( 0.275f, y, 0.436f), new Vector3(0.055f, 0.042f, 0.014f), _rackSteel);
-
-                if (isTeal)
+                // Animated blinking port LEDs aligned across the 7 switch rows
+                for (int s = 0; s < 7; s++)
                 {
-                    // Classic Cisco yellow port-number header strips
-                    Box($"YelStripL_{s}", root.transform, new Vector3(-0.08f, y + 0.026f, 0.437f), new Vector3(0.20f, 0.008f, 0.008f), _cableYellow);
-                    Box($"YelStripR_{s}", root.transform, new Vector3( 0.14f, y + 0.026f, 0.437f), new Vector3(0.20f, 0.008f, 0.008f), _cableYellow);
+                    float y = 1.78f - s * 0.175f;
+                    for (int l = 0; l < 5; l++)
+                    {
+                        float lx = -0.17f + l * 0.088f;
+                        var led = Box($"SwLed_{s}_{l}", root.transform,
+                            new Vector3(lx, y, 0.446f),
+                            new Vector3(0.009f, 0.008f, 0.006f), ledMat);
+                        portLedRenderers.Add(led.GetComponent<Renderer>());
+                    }
                 }
-
-                // 6 animated port/status LEDs per switch
-                for (int l = 0; l < 6; l++)
+            }
+            else
+            {
+                // Procedural fallback if high-res texture is absent
+                Material[] cordPalette = { _cableBlue, _cableBlue, _cableYellow, _cableGreen, _cableBlue, _cableYellow };
+                for (int s = 0; s < 6; s++)
                 {
-                    float lx = (l == 0) ? -0.27f : (-0.16f + (l - 1) * 0.085f);
-                    var led = Box($"SwLed_{s}_{l}", root.transform,
-                        new Vector3(lx, y + 0.018f, 0.440f),
-                        new Vector3(0.012f, 0.009f, 0.008f), ledMat);
-                    portLedRenderers.Add(led.GetComponent<Renderer>());
-                }
-
-                // 1U Horizontal Cable Manager directly below each switch with Velcro-bundled patch cords
-                float cmY = y - 0.082f;
-                Box($"CableMgr_{s}", root.transform, new Vector3(0f, cmY, 0.44f), new Vector3(0.64f, 0.048f, 0.05f), _matteBlack);
-                Material cordMat = cordPalette[s % cordPalette.Length];
-                Box($"PatchBundle_{s}", root.transform, new Vector3(0f, cmY, 0.472f), new Vector3(0.64f, 0.022f, 0.022f), cordMat);
-                // Short vertical patch jumpers from switch ports into cable manager + Velcro straps
-                for (int j = -2; j <= 2; j++)
-                {
-                    float jx = j * 0.11f;
-                    Box($"PatchJump_{s}_{j + 2}", root.transform, new Vector3(jx, y - 0.042f, 0.462f), new Vector3(0.014f, 0.075f, 0.014f), cordMat);
-                    Box($"Velcro_{s}_{j + 2}",    root.transform, new Vector3(jx + 0.04f, cmY, 0.476f), new Vector3(0.018f, 0.030f, 0.026f), _grommetRubber);
+                    float y = 1.66f - s * 0.18f;
+                    bool isTeal = s >= 3;
+                    Material chassisMat = isTeal ? _ciscoTeal : _anthracite;
+                    Box($"Switch_{s}", root.transform, new Vector3(0f, y, 0.04f), new Vector3(0.64f, 0.072f, 0.78f), chassisMat);
+                    Box($"PortsL_{s}", root.transform, new Vector3(-0.08f, y, 0.436f), new Vector3(0.20f, 0.040f, 0.014f), _matteBlack);
+                    Box($"PortsR_{s}", root.transform, new Vector3( 0.14f, y, 0.436f), new Vector3(0.20f, 0.040f, 0.014f), _matteBlack);
+                    Box($"SfpBay_{s}", root.transform, new Vector3( 0.275f, y, 0.436f), new Vector3(0.055f, 0.042f, 0.014f), _rackSteel);
+                    if (isTeal)
+                    {
+                        Box($"YelStripL_{s}", root.transform, new Vector3(-0.08f, y + 0.026f, 0.437f), new Vector3(0.20f, 0.008f, 0.008f), _cableYellow);
+                        Box($"YelStripR_{s}", root.transform, new Vector3( 0.14f, y + 0.026f, 0.437f), new Vector3(0.20f, 0.008f, 0.008f), _cableYellow);
+                    }
+                    for (int l = 0; l < 6; l++)
+                    {
+                        float lx = (l == 0) ? -0.27f : (-0.16f + (l - 1) * 0.085f);
+                        var led = Box($"SwLed_{s}_{l}", root.transform, new Vector3(lx, y + 0.018f, 0.440f), new Vector3(0.012f, 0.009f, 0.008f), ledMat);
+                        portLedRenderers.Add(led.GetComponent<Renderer>());
+                    }
+                    float cmY = y - 0.082f;
+                    Box($"CableMgr_{s}", root.transform, new Vector3(0f, cmY, 0.44f), new Vector3(0.64f, 0.048f, 0.05f), _matteBlack);
+                    Material cordMat = cordPalette[s % cordPalette.Length];
+                    Box($"PatchBundle_{s}", root.transform, new Vector3(0f, cmY, 0.472f), new Vector3(0.64f, 0.022f, 0.022f), cordMat);
                 }
             }
 
