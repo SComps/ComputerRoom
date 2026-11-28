@@ -22,17 +22,56 @@ namespace ComputerRoom.Devices
         private int _lastTotalIo = -1;
         private float _activityTimer;
         private AudioSource _rattleSource;
+        private GameObject _ds8000VisualRoot;
+        private List<Renderer> _ds8000BlueGlowRenderers;
+        private MaterialPropertyBlock _mpb;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        public bool IsModernDs8000 { get; private set; }
+
+        public void SetModernDs8000Visual(bool useDs8000)
+        {
+            if (IsModernDs8000 == useDs8000 && (!useDs8000 || _ds8000VisualRoot != null))
+                return;
+
+            IsModernDs8000 = useDs8000;
+            if (useDs8000 && _ds8000VisualRoot == null)
+            {
+                _ds8000VisualRoot = ModernZModelBuilder.BuildDs8000Visual(transform, out _ds8000BlueGlowRenderers);
+                _mpb = new MaterialPropertyBlock();
+            }
+
+            if (VisualRoot != null)
+                VisualRoot.gameObject.SetActive(!useDs8000);
+            if (_ds8000VisualRoot != null)
+                _ds8000VisualRoot.SetActive(useDs8000);
+
+            if (useDs8000 && _rattleSource != null && _rattleSource.isPlaying)
+                _rattleSource.Stop();
+
+            RefreshDymoLabel();
+        }
 
         private void Awake()
         {
             _rattleSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.DasdRattle, 0.28f, 8.5f);
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.36f, 1.305f, 0.468f);
+        protected override Vector3 DymoLabelLocalPosition => IsModernDs8000
+            ? new Vector3(-0.045f, 1.91f, 0.506f)
+            : new Vector3(0.36f, 1.305f, 0.468f);
         protected override string DymoLabelText
         {
             get
             {
+                if (IsModernDs8000)
+                {
+                    if (BoundVolumes == null || BoundVolumes.Count == 0)
+                        return "DS8000  3390";
+                    return BoundVolumes.Count == 1
+                        ? $"DS8000 {BoundVolumes[0].CuuAddress}"
+                        : $"DS8000 {BoundVolumes[0].CuuAddress}-{BoundVolumes[BoundVolumes.Count - 1].CuuAddress}";
+                }
                 if (BoundVolumes == null || BoundVolumes.Count == 0)
                     return $"{CuuAddress}  {DeviceModel}";
                 if (BoundVolumes.Count == 1)
@@ -45,6 +84,12 @@ namespace ComputerRoom.Devices
         {
             get
             {
+                if (IsModernDs8000)
+                {
+                    if (BoundVolumes == null || BoundVolumes.Count == 0)
+                        return "IBM DS8000 Storage Frame";
+                    return $"IBM DS8000 ({BoundVolumes.Count}x 3390: {BoundVolumes[0].CuuAddress}-{BoundVolumes[BoundVolumes.Count - 1].CuuAddress})";
+                }
                 if (BoundVolumes == null || BoundVolumes.Count == 0)
                     return $"{UnitDisplayName} [{CuuAddress}]";
                 if (BoundVolumes.Count == 1)
@@ -152,11 +197,31 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
-            if (ActivityLedRenderer == null)
-                return;
-
             if (_activityTimer > 0f)
                 _activityTimer -= Time.deltaTime;
+
+            if (IsModernDs8000 && _ds8000BlueGlowRenderers != null && _ds8000BlueGlowRenderers.Count > 0)
+            {
+                if (_mpb == null) _mpb = new MaterialPropertyBlock();
+                bool active = _activityTimer > 0f;
+                float t = Time.time;
+                for (int i = 0; i < _ds8000BlueGlowRenderers.Count; i++)
+                {
+                    var r = _ds8000BlueGlowRenderers[i];
+                    if (r == null) continue;
+                    float wave = 0.5f + 0.5f * Mathf.Sin(t * (active ? 10f : 1.8f) + i * 0.9f);
+                    Color blueCol = active ? new Color(0.24f, 0.56f, 1.0f) : new Color(0.14f, 0.36f, 0.95f);
+                    float blueIntensity = active ? Mathf.Lerp(2.2f, 4.0f, wave) : Mathf.Lerp(1.1f, 1.7f, wave);
+                    r.GetPropertyBlock(_mpb);
+                    _mpb.SetColor(BaseColorId, blueCol);
+                    _mpb.SetColor(EmissionColorId, blueCol * blueIntensity);
+                    r.SetPropertyBlock(_mpb);
+                }
+                return;
+            }
+
+            if (ActivityLedRenderer == null)
+                return;
 
             if (_rattleSource != null)
             {

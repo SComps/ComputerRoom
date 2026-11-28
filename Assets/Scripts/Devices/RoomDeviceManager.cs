@@ -29,6 +29,10 @@ namespace ComputerRoom.Devices
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
         public List<Terminal3279Unit> Terminals = new List<Terminal3279Unit>();
         public List<DasdUnit> DasdUnits = new List<DasdUnit>();
+        public TapeLibrary3494Unit TapeLibrary3494;
+        public ModernNetworkRackUnit FiconDirectorRack;
+        public ModernNetworkRackUnit EthernetSwitchRack;
+        public bool IsModernZMode { get; private set; }
 
         [Header("Dynamic Expansion Prefabs")]
         public GameObject DasdCabinetPrefab;
@@ -600,9 +604,17 @@ namespace ComputerRoom.Devices
             if (snapshot == null)
                 return;
 
-            if (Mainframe != null && !string.IsNullOrEmpty(snapshot.ArchMode))
+            string eraPref = Config?.HardwareEra ?? "Auto";
+            bool useModernZ = string.Equals(eraPref, "zEnterprise", StringComparison.OrdinalIgnoreCase) ||
+                              (string.Equals(eraPref, "Auto", StringComparison.OrdinalIgnoreCase) &&
+                               string.Equals(snapshot.ArchMode, "z/Arch", StringComparison.OrdinalIgnoreCase));
+            IsModernZMode = useModernZ;
+
+            if (Mainframe != null)
             {
-                Mainframe.ActiveArchMode = snapshot.ArchMode;
+                if (!string.IsNullOrEmpty(snapshot.ArchMode))
+                    Mainframe.ActiveArchMode = snapshot.ArchMode;
+                Mainframe.SetModernZEnterpriseVisual(useModernZ);
                 Mainframe.RefreshDymoLabel();
             }
 
@@ -630,6 +642,9 @@ namespace ComputerRoom.Devices
                 }
             }
 
+            var allTermsForConsoleCheck = snapshot.GetByCategory(HerculesDeviceCategory.Terminal3270);
+            var claimedConsoleCuus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             if (MvsConsoleTerminal != null)
             {
                 HerculesDeviceInfo mvsCon = null;
@@ -643,6 +658,44 @@ namespace ComputerRoom.Devices
                         break;
                     }
                 }
+
+                // z/OS ADCD support: when no 0010/GROUP=CONSOLE exists, ungrouped 3270s (e.g. 0060-0062)
+                // serve as MCS consoles. The host tmux session typically holds 0060 (IsOpen=true), so
+                // pick the first remaining free ungrouped 3270 (e.g. 0061) and try varying it as master console.
+                if (mvsCon == null)
+                {
+                    bool hasGroupedTerms = false;
+                    var ungrouped3270s = new List<HerculesDeviceInfo>();
+                    foreach (var t in allTermsForConsoleCheck)
+                    {
+                        bool isTcam = string.Equals(t.TerminalGroup, "TCAM", StringComparison.OrdinalIgnoreCase) ||
+                                      (!string.IsNullOrEmpty(t.RawLine) && t.RawLine.IndexOf("TCAM", StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (isTcam) continue;
+                        if (string.IsNullOrWhiteSpace(t.TerminalGroup))
+                            ungrouped3270s.Add(t);
+                        else
+                            hasGroupedTerms = true;
+                    }
+
+                    if (ungrouped3270s.Count > 0 && (useModernZ || hasGroupedTerms))
+                    {
+                        foreach (var u in ungrouped3270s)
+                            claimedConsoleCuus.Add(u.CuuAddress);
+
+                        // Prefer the first unconnected console terminal (skipping e.g. 0060 held by host tmux)
+                        foreach (var u in ungrouped3270s)
+                        {
+                            if (!u.IsOpen)
+                            {
+                                mvsCon = u;
+                                break;
+                            }
+                        }
+                        if (mvsCon == null)
+                            mvsCon = ungrouped3270s[ungrouped3270s.Count - 1];
+                    }
+                }
+
                 if (mvsCon != null)
                 {
                     MvsConsoleTerminal.gameObject.SetActive(true);
@@ -792,6 +845,7 @@ namespace ComputerRoom.Devices
             }
 
             // Bind separate 3505 Card Reader & 3525 Card Punch cabinets
+            // In Modern Z Data Center mode, card reader & punch are hidden unless Hercules explicitly defines them
             var readers = snapshot.GetByCategory(HerculesDeviceCategory.CardReader);
             var punches = snapshot.GetByCategory(HerculesDeviceCategory.CardPunch);
             if (CardUnit != null)
@@ -800,7 +854,8 @@ namespace ComputerRoom.Devices
                 CardUnit.BoundPunches = punches;
                 if (readers.Count > 0) CardUnit.ReaderCuu = readers[0].CuuAddress;
                 if (punches.Count > 0) CardUnit.PunchCuu = punches[0].CuuAddress;
-                CardUnit.gameObject.SetActive(readers.Count > 0 || showUnboundShowcase || (readers.Count == 0 && punches.Count == 0));
+                bool showCardReader = readers.Count > 0 || (!useModernZ && (showUnboundShowcase || (readers.Count == 0 && punches.Count == 0)));
+                CardUnit.gameObject.SetActive(showCardReader);
                 CardUnit.RefreshDymoLabel();
             }
             if (CardPunchUnit != null)
@@ -809,12 +864,77 @@ namespace ComputerRoom.Devices
                 CardPunchUnit.BoundPunches = punches;
                 if (readers.Count > 0) CardPunchUnit.ReaderCuu = readers[0].CuuAddress;
                 if (punches.Count > 0) CardPunchUnit.PunchCuu = punches[0].CuuAddress;
-                CardPunchUnit.gameObject.SetActive(punches.Count > 0 || showUnboundShowcase || (readers.Count == 0 && punches.Count == 0));
+                bool showCardPunch = punches.Count > 0 || (!useModernZ && (showUnboundShowcase || (readers.Count == 0 && punches.Count == 0)));
+                CardPunchUnit.gameObject.SetActive(showCardPunch);
                 CardPunchUnit.RefreshDymoLabel();
             }
 
-            // Bind Tape Drives (dynamically spawning parallel East-wing banks of 8 drives when Hercules defines > 8)
-            var tapes = snapshot.GetByCategory(HerculesDeviceCategory.TapeDrive);
+            // Bind Tape Drives: in Modern Z mode, 3590/3490/3480 cartridge drives live inside the IBM 3494 Tape Library
+            var allTapes = snapshot.GetByCategory(HerculesDeviceCategory.TapeDrive);
+            var tapes = new List<HerculesDeviceInfo>();
+            var library3590Drives = new List<HerculesDeviceInfo>();
+            foreach (var td in allTapes)
+            {
+                string dt = (td.DeviceType ?? "").ToUpperInvariant();
+                if (useModernZ && (dt.StartsWith("3590") || dt.StartsWith("3490") || dt.StartsWith("3480")))
+                    library3590Drives.Add(td);
+                else
+                    tapes.Add(td);
+            }
+
+            if (useModernZ && library3590Drives.Count > 0)
+            {
+                if (TapeLibrary3494 == null)
+                {
+                    var libGo = new GameObject("IBM_3494_TapeLibrary");
+                    libGo.transform.position = new Vector3(5.65f, 0f, 2.2f);
+                    libGo.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                    TapeLibrary3494 = libGo.AddComponent<TapeLibrary3494Unit>();
+                    TapeLibrary3494.UnitId = "TAPE-LIB-3494";
+                    TapeLibrary3494.InitializeVisual();
+                }
+                TapeLibrary3494.AutoMountEnabled = Config == null || Config.AutoMount3494Tapes;
+                TapeLibrary3494.gameObject.SetActive(true);
+                TapeLibrary3494.BindInternalDrives(library3590Drives);
+            }
+            else if (TapeLibrary3494 != null)
+            {
+                TapeLibrary3494.gameObject.SetActive(false);
+            }
+
+            // Modern Z Data Center 42U Network & FICON Director Racks (Brocade X6-8 + Cisco Catalyst Switch Rack)
+            var netDevices = snapshot.GetByCategory(HerculesDeviceCategory.Network);
+            var dasdCountForFabric = snapshot.GetByCategory(HerculesDeviceCategory.Dasd).Count;
+            if (useModernZ)
+            {
+                if (FiconDirectorRack == null)
+                {
+                    var ficonGo = new GameObject("Brocade_X6_FICON_Director");
+                    ficonGo.transform.position = new Vector3(2.95f, 0f, 3.90f);
+                    ficonGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                    FiconDirectorRack = ficonGo.AddComponent<ModernNetworkRackUnit>();
+                    FiconDirectorRack.UnitId = "FICON-SAN512B";
+                    FiconDirectorRack.InitializeVisual(isFiconDirector: true);
+                }
+                if (EthernetSwitchRack == null)
+                {
+                    var swGo = new GameObject("Cisco_Catalyst_SwitchRack");
+                    swGo.transform.position = new Vector3(3.85f, 0f, 3.90f);
+                    swGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                    EthernetSwitchRack = swGo.AddComponent<ModernNetworkRackUnit>();
+                    EthernetSwitchRack.UnitId = "NET-SWITCH-RACK";
+                    EthernetSwitchRack.InitializeVisual(isFiconDirector: false);
+                }
+                FiconDirectorRack.gameObject.SetActive(true);
+                EthernetSwitchRack.gameObject.SetActive(true);
+                FiconDirectorRack.UpdateLiveTelemetry(netDevices, dasdCountForFabric, allTapes.Count, false);
+                EthernetSwitchRack.UpdateLiveTelemetry(netDevices, dasdCountForFabric, allTapes.Count, false);
+            }
+            else
+            {
+                if (FiconDirectorRack != null) FiconDirectorRack.gameObject.SetActive(false);
+                if (EthernetSwitchRack != null) EthernetSwitchRack.gameObject.SetActive(false);
+            }
             if (TapeDrives.Count > 0 && TapeDrives[0] != null)
             {
                 int targetTapes = Mathf.Min(tapes.Count, 32);
@@ -857,11 +977,13 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            // Bind 3279 Terminals (exclude TCAM group terminals — only bind standard VTAM/TSO 3270 displays)
+            // Bind 3279 Terminals (exclude TCAM group terminals and ungrouped z/OS MCS console 3270s)
             var allTerms = snapshot.GetByCategory(HerculesDeviceCategory.Terminal3270);
             var terms = new List<HerculesDeviceInfo>(allTerms.Count);
             foreach (var t in allTerms)
             {
+                if (claimedConsoleCuus.Contains(t.CuuAddress))
+                    continue;
                 bool isTcam = string.Equals(t.TerminalGroup, "TCAM", StringComparison.OrdinalIgnoreCase) ||
                               (!string.IsNullOrEmpty(t.RawLine) && t.RawLine.IndexOf("TCAM", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (!isTcam)
@@ -933,12 +1055,15 @@ namespace ComputerRoom.Devices
             foreach (var modelKey in modelOrder)
             {
                 var vols = byModel[modelKey];
-                for (int j = 0; j < vols.Count; j += 2)
+                bool isDs8000Model = useModernZ && (modelKey.StartsWith("3390") || modelKey.StartsWith("9345"));
+                int perCabinet = isDs8000Model ? Mathf.Max(8, Mathf.CeilToInt(vols.Count / 6f)) : 2;
+                for (int j = 0; j < vols.Count; j += perCabinet)
                 {
-                    var pair = new List<HerculesDeviceInfo> { vols[j] };
-                    if (j + 1 < vols.Count)
-                        pair.Add(vols[j + 1]);
-                    cabinetGroups.Add(pair);
+                    int take = Mathf.Min(perCabinet, vols.Count - j);
+                    var group = new List<HerculesDeviceInfo>(take);
+                    for (int k = 0; k < take; k++)
+                        group.Add(vols[j + k]);
+                    cabinetGroups.Add(group);
                 }
             }
 
@@ -1021,10 +1146,16 @@ namespace ComputerRoom.Devices
                 if (i < cabinetGroups.Count)
                 {
                     unit.gameObject.SetActive(true);
-                    unit.BindVolumes(cabinetGroups[i]);
+                    var grp = cabinetGroups[i];
+                    bool isDs8000 = useModernZ && grp.Count > 0 &&
+                                    ((grp[0].DeviceType ?? "").StartsWith("3390", StringComparison.OrdinalIgnoreCase) ||
+                                     (grp[0].DeviceType ?? "").StartsWith("9345", StringComparison.OrdinalIgnoreCase));
+                    unit.SetModernDs8000Visual(isDs8000);
+                    unit.BindVolumes(grp);
                 }
                 else
                 {
+                    unit.SetModernDs8000Visual(false);
                     unit.gameObject.SetActive(showUnboundShowcase);
                 }
             }
@@ -1095,7 +1226,9 @@ namespace ComputerRoom.Devices
 
         private async Task VaryMasterConsoleAfterIplAsync()
         {
-            await Task.Delay(18000);
+            // For an already-running z/Arch (z/OS ADCD) host, attempt to vary the remaining console quickly;
+            // for freshly IPL'd S/370 TK5, wait 18s for MVS IPL to finish.
+            await Task.Delay(IsModernZMode ? 2500 : 18000);
             if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
                 return;
 

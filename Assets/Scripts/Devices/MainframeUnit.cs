@@ -36,6 +36,28 @@ namespace ComputerRoom.Devices
         private float _heartbeatTimer;
         private float _heartbeatBurst;
         private AudioSource _humSource;
+        private GameObject _zEnterpriseVisualRoot;
+        private List<Renderer> _zGreenBarRenderers;
+        public bool IsModernZEnterprise { get; private set; }
+
+        public void SetModernZEnterpriseVisual(bool useZEnterprise)
+        {
+            if (IsModernZEnterprise == useZEnterprise && (!useZEnterprise || _zEnterpriseVisualRoot != null))
+                return;
+
+            IsModernZEnterprise = useZEnterprise;
+            if (useZEnterprise && _zEnterpriseVisualRoot == null)
+            {
+                _zEnterpriseVisualRoot = ModernZModelBuilder.BuildZEnterpriseVisual(transform, out _zGreenBarRenderers);
+            }
+
+            if (VisualRoot != null)
+                VisualRoot.gameObject.SetActive(!useZEnterprise);
+            if (_zEnterpriseVisualRoot != null)
+                _zEnterpriseVisualRoot.SetActive(useZEnterprise);
+
+            RefreshDymoLabel();
+        }
 
         private void Awake()
         {
@@ -57,12 +79,18 @@ namespace ComputerRoom.Devices
                 _humSource.volume = 0.12f * RoomAudioMix.AmbientFansVolume;
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(-1.22f, 1.78f, 0.515f);
-        protected override string DymoLabelText => $"CPU0  {ActiveArchMode.ToUpperInvariant()}";
+        protected override Vector3 DymoLabelLocalPosition => IsModernZEnterprise
+            ? new Vector3(-0.49f, 1.84f, 0.666f)
+            : new Vector3(-1.22f, 1.78f, 0.515f);
+        protected override string DymoLabelText => IsModernZEnterprise
+            ? $"zEC12  {ActiveArchMode.ToUpperInvariant()}"
+            : $"CPU0  {ActiveArchMode.ToUpperInvariant()}";
 
-        public override string DisplayName => EraProfile != null
-            ? $"{EraProfile.DisplayName} ({ActiveArchMode})"
-            : $"IBM System/370 ({ActiveArchMode})";
+        public override string DisplayName => IsModernZEnterprise
+            ? $"IBM zEnterprise ({ActiveArchMode})"
+            : (EraProfile != null
+                ? $"{EraProfile.DisplayName} ({ActiveArchMode})"
+                : $"IBM System/370 ({ActiveArchMode})");
 
         public override string StatusSummary =>
             IsRunning
@@ -129,6 +157,31 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
+            if (IsModernZEnterprise && _zGreenBarRenderers != null && _zGreenBarRenderers.Count > 0)
+            {
+                if (_mpb == null) _mpb = new MaterialPropertyBlock();
+                if (_ioActivityRemaining > 0f)
+                    _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - Time.deltaTime);
+
+                bool busy = _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
+                float t = Time.time;
+                for (int i = 0; i < _zGreenBarRenderers.Count; i++)
+                {
+                    var r = _zGreenBarRenderers[i];
+                    if (r == null) continue;
+                    float wave = 0.5f + 0.5f * Mathf.Sin(t * (busy ? 5.5f : 1.6f) - i * 0.55f);
+                    float intensity = IsRunning
+                        ? (busy ? Mathf.Lerp(1.5f, 3.2f, wave) : Mathf.Lerp(0.95f, 1.55f, wave))
+                        : 0.2f;
+                    Color c = IsRunning ? new Color(0.14f, 0.96f, 0.30f) : new Color(0.45f, 0.35f, 0.12f);
+                    r.GetPropertyBlock(_mpb);
+                    _mpb.SetColor(BaseColorId, c);
+                    _mpb.SetColor(EmissionColorId, c * intensity);
+                    r.SetPropertyBlock(_mpb);
+                }
+                return;
+            }
+
             if (BlinkenLights == null || BlinkenLights.Count == 0)
                 return;
 

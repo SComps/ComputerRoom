@@ -705,6 +705,10 @@ namespace ComputerRoom.UI
                 DrawPrinter1403Body(printer);
             else if (unit is DasdUnit dasd)
                 DrawDasdBody(dasd);
+            else if (unit is TapeLibrary3494Unit tapeLib)
+                DrawTapeLibrary3494Body(tapeLib);
+            else if (unit is ModernNetworkRackUnit netRack)
+                DrawModernNetworkRackBody(netRack);
             else if (unit is ExitDoorUnit)
                 DrawExitDoorBody();
             else if (unit is OperatorRunbookUnit)
@@ -1244,13 +1248,21 @@ namespace ComputerRoom.UI
             GUILayout.EndHorizontal();
         }
 
+        private Vector2 _dasdScroll;
+        private Vector2 _lib3494Scroll;
+        private Vector2 _netRackScroll;
+        private int _selected3494DriveIdx;
+
         private void DrawDasdBody(DasdUnit dasd)
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Query MVS DASD (/d u,dasd,online)", GUILayout.Width(240)))
+            if (GUILayout.Button("Query DASD (/d u,dasd,online)", GUILayout.Width(220)))
                 _ = SendMainframeCmdAsync("/d u,dasd,online");
             if (GUILayout.Button("Refresh Devices from Hercules", GUILayout.Width(210)))
                 _ = SyncHerculesNowAsync();
+            GUILayout.FlexibleSpace();
+            if (dasd.IsModernDs8000)
+                GUILayout.Label($"IBM DS8000 Logical Volumes: {dasd.BoundVolumes?.Count ?? 0}", _subHeaderStyle);
             GUILayout.EndHorizontal();
 
             GUILayout.Space(8);
@@ -1260,16 +1272,138 @@ namespace ComputerRoom.UI
                 return;
             }
 
+            _dasdScroll = GUILayout.BeginScrollView(_dasdScroll, GUILayout.ExpandHeight(true));
             foreach (var v in dasd.BoundVolumes)
             {
                 GUILayout.BeginVertical(GUI.skin.box);
-                GUILayout.Label($"Spindle CUU: {v.CuuAddress}   |   Model: IBM {v.DeviceType}   |   State: {(v.IsOpen ? "ONLINE / OPEN" : "OFFLINE")}", _subHeaderStyle);
-                GUILayout.Label($"Backing Volume Image: {v.AttachedResource}");
-                GUILayout.Label($"Total I/O Count: {v.IoCount:N0}");
-                GUILayout.Label($"Hercules devlist: {v.RawLine}");
+                string cuText = string.IsNullOrEmpty(v.ControlUnit) ? "" : $"   |   CU: {v.ControlUnit}";
+                GUILayout.Label($"CUU: {v.CuuAddress}   |   Model: IBM {v.DeviceType}{cuText}   |   State: {(v.IsOpen ? "ONLINE / OPEN" : "OFFLINE")}", _subHeaderStyle);
+                GUILayout.Label($"Volume Image: {v.AttachedResource}   |   I/O: {v.IoCount:N0}");
                 GUILayout.EndVertical();
-                GUILayout.Space(4);
+                GUILayout.Space(3);
             }
+            GUILayout.EndScrollView();
+        }
+
+        private void DrawTapeLibrary3494Body(TapeLibrary3494Unit lib)
+        {
+            GUILayout.BeginHorizontal();
+            bool newAuto = GUILayout.Toggle(lib.AutoMountEnabled, " Auto-Mount on IEF233A / IEC501A (devinit subsystem)", GUILayout.Width(370));
+            if (newAuto != lib.AutoMountEnabled)
+            {
+                lib.AutoMountEnabled = newAuto;
+                if (RoomDeviceManager.Instance?.Config != null)
+                    RoomDeviceManager.Instance.Config.AutoMount3494Tapes = newAuto;
+                lib.AppendLog($"Auto-Mount {(newAuto ? "ENABLED" : "DISABLED")} by operator.");
+            }
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Refresh Vault & Drives", GUILayout.Width(175)))
+            {
+                _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
+                _ = SyncHerculesNowAsync();
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            _lib3494Scroll = GUILayout.BeginScrollView(_lib3494Scroll, GUILayout.ExpandHeight(true));
+
+            GUILayout.Label($"Internal 3590 / Cartridge Drives ({lib.InternalDrives.Count})", _subHeaderStyle);
+            if (lib.InternalDrives.Count == 0)
+            {
+                GUILayout.Label("No 3590/3490/3480 drives currently defined in Hercules.");
+            }
+            else
+            {
+                if (_selected3494DriveIdx >= lib.InternalDrives.Count) _selected3494DriveIdx = 0;
+                for (int i = 0; i < lib.InternalDrives.Count; i++)
+                {
+                    var d = lib.InternalDrives[i];
+                    GUILayout.BeginHorizontal(GUI.skin.box);
+                    bool sel = i == _selected3494DriveIdx;
+                    if (GUILayout.Button(sel ? $"▶ {d.CuuAddress} ({d.DeviceType})" : $"  {d.CuuAddress} ({d.DeviceType})", GUILayout.Width(160)))
+                        _selected3494DriveIdx = i;
+                    GUILayout.Label(d.HasMediaMounted ? $"Mounted: {System.IO.Path.GetFileName(d.AttachedResource)} (IO {d.IoCount:N0})" : "Empty / Ready");
+                    GUILayout.FlexibleSpace();
+                    if (d.HasMediaMounted && GUILayout.Button("Dismount", GUILayout.Width(90)))
+                        _ = MountOrDismount3494Async(lib, d.CuuAddress, null);
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            GUILayout.Space(8);
+            string targetCuu = lib.InternalDrives.Count > 0 ? lib.InternalDrives[Mathf.Clamp(_selected3494DriveIdx, 0, lib.InternalDrives.Count - 1)].CuuAddress : "0580";
+            GUILayout.Label($"Cartridge Vault (.aws / .het) — Click Load to mount into drive {targetCuu}", _subHeaderStyle);
+            if (_tapeFiles == null || _tapeFiles.Count == 0)
+                _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
+
+            if (_tapeFiles.Count == 0)
+            {
+                GUILayout.Label($"No .aws/.het cartridges found in {RoomDeviceManager.Instance?.Config?.TapeDirectory}");
+            }
+            else
+            {
+                foreach (var tf in _tapeFiles)
+                {
+                    GUILayout.BeginHorizontal(GUI.skin.box);
+                    string volTag = string.IsNullOrEmpty(tf.VolumeLabel) ? "(unlabeled)" : $"VOL1={tf.VolumeLabel}";
+                    GUILayout.Label($"{tf.FileName}   [{volTag}]   ({tf.SizeBytes / 1024.0:F0} KB)");
+                    GUILayout.FlexibleSpace();
+                    if (lib.InternalDrives.Count > 0 && GUILayout.Button($"Load -> {targetCuu}", GUILayout.Width(115)))
+                        _ = MountOrDismount3494Async(lib, targetCuu, tf.FullPath);
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            GUILayout.Space(8);
+            GUILayout.Label("Library Manager Activity Log", _subHeaderStyle);
+            GUILayout.BeginVertical(GUI.skin.box);
+            for (int i = lib.ActivityLog.Count - 1; i >= 0; i--)
+                GUILayout.Label(lib.ActivityLog[i]);
+            GUILayout.EndVertical();
+
+            GUILayout.EndScrollView();
+        }
+
+        private async System.Threading.Tasks.Task MountOrDismount3494Async(TapeLibrary3494Unit lib, string cuu, string filePath)
+        {
+            _actionFeedback = string.IsNullOrEmpty(filePath)
+                ? await lib.DismountDriveAsync(cuu)
+                : await lib.MountCartridgeAsync(cuu, filePath);
+        }
+
+        private void DrawModernNetworkRackBody(ModernNetworkRackUnit rack)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(rack.IsFiconDirector
+                ? $"Brocade X6-8 / IBM SAN512B FICON Director — {rack.ActiveDasdPaths} DASD Paths • {rack.ActiveTapePaths} Tape Paths"
+                : "Cisco Catalyst Enterprise Switch Rack — 6x Managed 48-Port Switches + Dual PDUs", _subHeaderStyle);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Refresh Telemetry", GUILayout.Width(145)))
+                _ = SyncHerculesNowAsync();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8);
+            _netRackScroll = GUILayout.BeginScrollView(_netRackScroll, GUILayout.ExpandHeight(true));
+
+            GUILayout.Label("Active Hercules QETH / OSA-Express Network Links", _subHeaderStyle);
+            if (rack.BoundNetworkDevices == null || rack.BoundNetworkDevices.Count == 0)
+            {
+                GUILayout.Label("No QETH / OSA / LCS network devices reported by Hercules devlist.");
+            }
+            else
+            {
+                foreach (var n in rack.BoundNetworkDevices)
+                {
+                    GUILayout.BeginVertical(GUI.skin.box);
+                    GUILayout.Label($"CUU: {n.CuuAddress}   |   Type: {n.DeviceType}   |   State: {(n.IsOpen ? "OPEN / ACTIVE" : "IDLE")}", _subHeaderStyle);
+                    GUILayout.Label($"Interface: {n.AttachedResource}   |   TX: {n.TxPackets:N0}   |   RX: {n.RxPackets:N0}   |   I/O: {n.IoCount:N0}");
+                    GUILayout.Label($"Raw: {n.RawLine}");
+                    GUILayout.EndVertical();
+                    GUILayout.Space(3);
+                }
+            }
+
+            GUILayout.EndScrollView();
         }
 
         private void DrawExitDoorBody()
@@ -2525,6 +2659,21 @@ namespace ComputerRoom.UI
                 _editConfig.ExternalTerminalArgs = LabeledField("External Term Args:", _editConfig.ExternalTerminalArgs);
 
                 GUILayout.Space(6);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Data Center Era:", GUILayout.Width(175));
+                string curEra = string.IsNullOrWhiteSpace(_editConfig.HardwareEra) ? "Auto" : _editConfig.HardwareEra;
+                string[] eraKeys = { "Auto", "System370", "zEnterprise" };
+                string[] eraLabels = { "Auto (by Arch)", "Classic S/370", "Modern zEnterprise" };
+                for (int ei = 0; ei < eraKeys.Length; ei++)
+                {
+                    bool sel = string.Equals(curEra, eraKeys[ei], StringComparison.OrdinalIgnoreCase);
+                    GUI.backgroundColor = sel ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                    if (GUILayout.Button(eraLabels[ei], GUILayout.Height(24)))
+                        _editConfig.HardwareEra = eraKeys[ei];
+                }
+                GUI.backgroundColor = Color.white;
+                GUILayout.EndHorizontal();
+                _editConfig.AutoMount3494Tapes = GUILayout.Toggle(_editConfig.AutoMount3494Tapes, " Auto-mount 3590 tapes in IBM 3494 Library on IEF233A / IEC501A");
                 _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 terminals on startup (live 3D CRT screens)");
                 _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
                 _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");

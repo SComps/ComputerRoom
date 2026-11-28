@@ -135,10 +135,32 @@ namespace ComputerRoom.Core
             var tokens = remainder.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (tokens.Length > 0)
             {
-                dev.AttachedResource = tokens[0];
-                if (dev.IsSockDev && int.TryParse(tokens[0], out var port))
-                    dev.SockDevPort = port;
+                // Skip CCKD64/CCKD32 marker tokens like "*64*" or "*32*" so AttachedResource gets the actual filename
+                int resIdx = 0;
+                while (resIdx < tokens.Length &&
+                       (tokens[resIdx] == "*64*" || tokens[resIdx] == "*32*"))
+                {
+                    resIdx++;
+                }
+                if (resIdx < tokens.Length)
+                {
+                    dev.AttachedResource = tokens[resIdx];
+                    if (dev.IsSockDev && int.TryParse(tokens[resIdx], out var port))
+                        dev.SockDevPort = port;
+                }
             }
+
+            var cuMatch = Regex.Match(remainder, @"\[cu\s+([^\]]+)\]", RegexOptions.IgnoreCase);
+            if (cuMatch.Success)
+                dev.ControlUnit = cuMatch.Groups[1].Value.Trim();
+
+            var txMatch = Regex.Match(remainder, @"\btx\[(\d+)\]", RegexOptions.IgnoreCase);
+            if (txMatch.Success && int.TryParse(txMatch.Groups[1].Value, out var tx))
+                dev.TxPackets = tx;
+
+            var rxMatch = Regex.Match(remainder, @"\brx\[(\d+)\]", RegexOptions.IgnoreCase);
+            if (rxMatch.Success && int.TryParse(rxMatch.Groups[1].Value, out var rx))
+                dev.RxPackets = rx;
 
             var groupMatch = Regex.Match(remainder, @"GROUP=([^\s]+)", RegexOptions.IgnoreCase);
             if (groupMatch.Success)
@@ -200,6 +222,9 @@ namespace ComputerRoom.Core
                 devType.StartsWith("3380") || devType.StartsWith("3390") || devType.StartsWith("9345") ||
                 devType.StartsWith("3310") || devType.StartsWith("3370"))
                 return HerculesDeviceCategory.Dasd;
+
+            if (devType.StartsWith("QETH") || devType.StartsWith("OSA") || devType.StartsWith("LCS"))
+                return HerculesDeviceCategory.Network;
 
             return HerculesDeviceCategory.Other;
         }

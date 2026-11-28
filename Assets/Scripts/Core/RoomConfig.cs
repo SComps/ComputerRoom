@@ -148,6 +148,8 @@ namespace ComputerRoom.Core
         public float AudioMasterVolume = 1.0f;
         public float AudioPrintersVolume = 1.0f;
         public float AudioAmbientFansVolume = 1.0f;
+        public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
+        public bool AutoMount3494Tapes = true;
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -212,6 +214,8 @@ namespace ComputerRoom.Core
                 MainframeOs = "MVS38J";
             if (string.IsNullOrWhiteSpace(PdfPaperShading))
                 PdfPaperShading = "Green";
+            if (string.IsNullOrWhiteSpace(HardwareEra))
+                HardwareEra = "Auto";
             if (PdfLinesPerPage <= 0)
                 PdfLinesPerPage = 66;
             if (string.IsNullOrWhiteSpace(ManualsDirectory))

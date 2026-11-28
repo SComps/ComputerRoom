@@ -12,6 +12,7 @@ namespace ComputerRoom.Core
         Terminal3270,
         Printer,
         Dasd,
+        Network,
         Other
     }
 
@@ -23,6 +24,7 @@ namespace ComputerRoom.Core
         public string DeviceType = "";
         public HerculesDeviceCategory Category = HerculesDeviceCategory.Other;
         public string AttachedResource = "*";
+        public string ControlUnit = "";
         public string StatusNote = "";
         public string RawLine = "";
         public bool IsOpen;
@@ -32,6 +34,8 @@ namespace ComputerRoom.Core
         public string TerminalGroup = "";
         public string CardEncodingMode = "ascii";
         public int IoCount;
+        public int TxPackets;
+        public int RxPackets;
 
         public bool HasMediaMounted =>
             !string.IsNullOrWhiteSpace(AttachedResource) &&

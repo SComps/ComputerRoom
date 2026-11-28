@@ -169,14 +169,23 @@ namespace ComputerRoom.Devices
         {
             if (IsMvsConsole)
             {
-                if (info != null && info.Category != HerculesDeviceCategory.Console)
-                    return; // Never bind a TSO/user terminal to the MVS Master Console
+                bool isUngrouped3270Console = info != null &&
+                    info.Category == HerculesDeviceCategory.Terminal3270 &&
+                    string.IsNullOrWhiteSpace(info.TerminalGroup);
 
-                // Preserve Hercules-configured GROUP (e.g. CONSOLE), or empty LU if 0010 uses a dedicated port without GROUP=
+                if (info != null && info.Category != HerculesDeviceCategory.Console && !isUngrouped3270Console)
+                    return; // Never bind a grouped TSO/user terminal to the Master Console
+
+                // Preserve Hercules-configured GROUP (e.g. CONSOLE), or empty LU for ungrouped z/OS ADCD consoles (e.g. 0060-0062)
                 if (info != null && !string.IsNullOrWhiteSpace(info.TerminalGroup))
                 {
                     LuName = info.TerminalGroup.Trim();
                     TerminalGroup = LuName;
+                }
+                else if (isUngrouped3270Console)
+                {
+                    LuName = "";
+                    TerminalGroup = "MCS";
                 }
                 else if (info != null && info.TerminalPort > 0 &&
                          RoomDeviceManager.Instance?.LatestSnapshot != null &&
