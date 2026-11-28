@@ -115,6 +115,64 @@ namespace ComputerRoom.Core
             return "S/370";
         }
 
+        /// <summary>
+        /// Parses Hercules `uptime` output such as:
+        ///   "HHC02206I Uptime 3 weeks, 2 days, 23:35:07"
+        ///   "HHC02206I Uptime 00:14:22"
+        /// </summary>
+        public static bool ParseUptime(string rawResponse, out TimeSpan uptime)
+        {
+            uptime = TimeSpan.Zero;
+            var text = ExtractPreText(rawResponse);
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            var lineMatch = Regex.Match(text, @"Uptime\s+(.+)", RegexOptions.IgnoreCase);
+            if (!lineMatch.Success)
+                return false;
+
+            string body = lineMatch.Groups[1].Value.Trim();
+            int nl = body.IndexOfAny(new[] { '\r', '\n' });
+            if (nl >= 0) body = body.Substring(0, nl).Trim();
+
+            double totalSeconds = 0;
+            bool matchedAny = false;
+
+            var y = Regex.Match(body, @"(\d+)\s*year", RegexOptions.IgnoreCase);
+            if (y.Success && int.TryParse(y.Groups[1].Value, out int yrs)) { totalSeconds += yrs * 365.0 * 86400.0; matchedAny = true; }
+
+            var w = Regex.Match(body, @"(\d+)\s*week", RegexOptions.IgnoreCase);
+            if (w.Success && int.TryParse(w.Groups[1].Value, out int wks)) { totalSeconds += wks * 7.0 * 86400.0; matchedAny = true; }
+
+            var d = Regex.Match(body, @"(\d+)\s*day", RegexOptions.IgnoreCase);
+            if (d.Success && int.TryParse(d.Groups[1].Value, out int days)) { totalSeconds += days * 86400.0; matchedAny = true; }
+
+            var hms = Regex.Match(body, @"(\d{1,2}):(\d{2}):(\d{2})");
+            if (hms.Success &&
+                int.TryParse(hms.Groups[1].Value, out int hh) &&
+                int.TryParse(hms.Groups[2].Value, out int mm) &&
+                int.TryParse(hms.Groups[3].Value, out int ss))
+            {
+                totalSeconds += hh * 3600.0 + mm * 60.0 + ss;
+                matchedAny = true;
+            }
+            else
+            {
+                var hm = Regex.Match(body, @"(\d+)\s*hour", RegexOptions.IgnoreCase);
+                if (hm.Success && int.TryParse(hm.Groups[1].Value, out int hrs)) { totalSeconds += hrs * 3600.0; matchedAny = true; }
+                var minm = Regex.Match(body, @"(\d+)\s*min", RegexOptions.IgnoreCase);
+                if (minm.Success && int.TryParse(minm.Groups[1].Value, out int mins)) { totalSeconds += mins * 60.0; matchedAny = true; }
+                var secm = Regex.Match(body, @"(\d+)\s*sec", RegexOptions.IgnoreCase);
+                if (secm.Success && int.TryParse(secm.Groups[1].Value, out int secs)) { totalSeconds += secs; matchedAny = true; }
+            }
+
+            if (!matchedAny)
+                return false;
+
+            uptime = TimeSpan.FromSeconds(totalSeconds);
+            return true;
+        }
+
         private static void ParseRemainder(HerculesDeviceInfo dev, string remainder)
         {
             if (string.IsNullOrWhiteSpace(remainder))

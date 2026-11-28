@@ -32,7 +32,9 @@ namespace ComputerRoom.Devices
         public TapeLibrary3494Unit TapeLibrary3494;
         public ModernNetworkRackUnit FiconDirectorRack;
         public ModernNetworkRackUnit EthernetSwitchRack;
+        public IplUptimeSign UptimeSign;
         public bool IsModernZMode { get; private set; }
+        private string _uptimeSyncedUrl = "";
 
         [Header("Dynamic Expansion Prefabs")]
         public GameObject DasdCabinetPrefab;
@@ -616,6 +618,25 @@ namespace ComputerRoom.Devices
                     Mainframe.ActiveArchMode = snapshot.ArchMode;
                 Mainframe.SetModernZEnterpriseVisual(useModernZ);
                 Mainframe.RefreshDymoLabel();
+            }
+
+            // Mount the wall-mounted Digital LED "SINCE LAST IPL" uptime sign on the North wall right of the wall clock
+            float northWallZ = (RoomScaler != null ? RoomScaler.CurrentDepth * 0.5f : 9.5f) - 0.06f;
+            if (UptimeSign == null)
+            {
+                UptimeSign = IplUptimeSign.CreateOnWall(transform.parent, new Vector3(2.45f, 2.58f, northWallZ), 180f);
+            }
+            else
+            {
+                UptimeSign.transform.position = new Vector3(2.45f, 2.58f, northWallZ);
+            }
+
+            // Query Hercules `uptime` ONLY once on startup/connect for this host, then tick locally
+            if (snapshot.Connected && !snapshot.IsSimulated && Client != null &&
+                !string.Equals(_uptimeSyncedUrl, snapshot.SourceUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                _uptimeSyncedUrl = snapshot.SourceUrl ?? "";
+                _ = SyncHerculesUptimeOnceAsync();
             }
 
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
@@ -1222,6 +1243,23 @@ namespace ComputerRoom.Devices
                     await Task.Delay(150);
                 }
             }
+        }
+
+        private async Task SyncHerculesUptimeOnceAsync()
+        {
+            if (Client == null || Client.IsSimulated || UptimeSign == null)
+                return;
+            try
+            {
+                var res = await Client.SendCommandAsync("uptime");
+                if (res != null && res.Success &&
+                    HerculesDevlistParser.ParseUptime(res.Output, out TimeSpan uptime))
+                {
+                    if (UptimeSign != null)
+                        UptimeSign.SetSyncedUptime(uptime);
+                }
+            }
+            catch { }
         }
 
         private async Task VaryMasterConsoleAfterIplAsync()
