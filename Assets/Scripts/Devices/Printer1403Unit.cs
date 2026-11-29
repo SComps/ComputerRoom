@@ -57,6 +57,16 @@ namespace ComputerRoom.Devices
         private readonly System.Text.StringBuilder _pending3287PdfChunk = new System.Text.StringBuilder(4096);
         public int Total3287LinesReceived { get; private set; }
 
+        // Built-in raw TCP sockdev receiver (only used when sockdev has NO external client like Flashback connected)
+        private System.Net.Sockets.TcpClient _sockDevClient;
+        private System.Threading.CancellationTokenSource _sockDevCts;
+        private bool _isConnectingSockDev;
+        private readonly object _sockDevLock = new object();
+        private int _pendingSockDevLines;
+        private readonly System.Text.StringBuilder _pendingSockDevChunk = new System.Text.StringBuilder(4096);
+        public bool IsBuiltInSockDevConnected => _sockDevClient != null && _sockDevClient.Connected;
+        public string SockDevStatusText { get; private set; } = "Disconnected";
+
         public bool Is3287Connected => _pr3287Session != null && _pr3287Session.IsConnected;
         public string Pr3287StatusText => _pr3287Session != null ? _pr3287Session.StatusMessage : "Disconnected";
 
@@ -441,7 +451,7 @@ namespace ComputerRoom.Devices
 
         private void FlushPendingPdfJob()
         {
-            if (_pendingPdfJobBuffer.Length == 0 || IsSockDevPrinter)
+            if (_pendingPdfJobBuffer.Length == 0 || (IsSockDevPrinter && !IsBuiltInSockDevConnected))
                 return;
 
             string rawDoc = _pendingPdfJobBuffer.ToString();
@@ -658,10 +668,105 @@ namespace ComputerRoom.Devices
             }
         }
 
-        private void OnApplicationQuit() => DisconnectBuiltIn3287();
+        public async Task<bool> ConnectBuiltInSockDevAsync()
+        {
+            if (IsClusterPrinter3287 || !IsSockDevPrinter || _isConnectingSockDev || IsBuiltInSockDevConnected)
+                return IsBuiltInSockDevConnected;
+
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.Config == null || mgr.Client == null || mgr.Client.IsSimulated)
+                return false;
+
+            int port = BoundDeviceInfo != null ? BoundDeviceInfo.SockDevPort : 0;
+            if (port <= 0)
+                return false;
+
+            string host = mgr.Config.GetHerculesHost();
+            _isConnectingSockDev = true;
+            SockDevStatusText = $"Connecting to {host}:{port}...";
+            try
+            {
+                DisconnectBuiltInSockDev();
+                var cts = new System.Threading.CancellationTokenSource();
+                var client = new System.Net.Sockets.TcpClient();
+                var connectTask = client.ConnectAsync(host, port);
+                var timeoutTask = Task.Delay(3500, cts.Token);
+                var done = await Task.WhenAny(connectTask, timeoutTask);
+                if (done != connectTask || !client.Connected)
+                {
+                    client.Dispose();
+                    SockDevStatusText = $"Could not connect to {host}:{port}";
+                    return false;
+                }
+
+                _sockDevClient = client;
+                _sockDevCts = cts;
+                SockDevStatusText = $"Connected to {host}:{port}";
+                _ = Task.Run(() => ReadSockDevLoopAsync(client, cts.Token));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SockDevStatusText = $"Connect failed: {ex.Message}";
+                return false;
+            }
+            finally
+            {
+                _isConnectingSockDev = false;
+            }
+        }
+
+        public void DisconnectBuiltInSockDev()
+        {
+            try { _sockDevCts?.Cancel(); } catch { }
+            try { _sockDevClient?.Close(); } catch { }
+            try { _sockDevClient?.Dispose(); } catch { }
+            _sockDevClient = null;
+            _sockDevCts = null;
+            SockDevStatusText = "Disconnected";
+        }
+
+        private async Task ReadSockDevLoopAsync(System.Net.Sockets.TcpClient client, System.Threading.CancellationToken ct)
+        {
+            var buf = new byte[8192];
+            var latin1 = System.Text.Encoding.GetEncoding(28591);
+            try
+            {
+                var stream = client.GetStream();
+                while (!ct.IsCancellationRequested && client.Connected)
+                {
+                    int n = await stream.ReadAsync(buf, 0, buf.Length, ct);
+                    if (n <= 0) break;
+
+                    int lines = 0;
+                    for (int i = 0; i < n; i++)
+                        if (buf[i] == (byte)'\n') lines++;
+                    if (lines <= 0) lines = Math.Max(1, n / 85);
+
+                    string text = latin1.GetString(buf, 0, n);
+                    lock (_sockDevLock)
+                    {
+                        _pendingSockDevLines += lines;
+                        _pendingSockDevChunk.Append(text);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                SockDevStatusText = "Disconnected";
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            DisconnectBuiltIn3287();
+            DisconnectBuiltInSockDev();
+        }
 
         private void OnDestroy()
         {
+            DisconnectBuiltInSockDev();
             if (_pr3287Session != null)
             {
                 _pr3287Session.PrintDataReceived -= Handle3287PrintData;
@@ -697,6 +802,37 @@ namespace ComputerRoom.Devices
                 if (cfg != null && cfg.AutoGeneratePrinterPdfs)
                 {
                     _pendingPdfJobBuffer.Append(pending3287Text);
+                    _lastSpoolAppendTime = Time.unscaledTime;
+                }
+            }
+
+            // Drain incoming built-in sockdev TCP print stream (when no external Flashback server owns the port)
+            int newSockLines = 0;
+            string pendingSockText = null;
+            lock (_sockDevLock)
+            {
+                if (_pendingSockDevLines > 0)
+                {
+                    newSockLines = _pendingSockDevLines;
+                    _pendingSockDevLines = 0;
+                }
+                if (_pendingSockDevChunk.Length > 0)
+                {
+                    pendingSockText = _pendingSockDevChunk.ToString();
+                    _pendingSockDevChunk.Clear();
+                }
+            }
+            if (newSockLines > 0)
+            {
+                EnqueueLinesToPrint(newSockLines);
+                ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
+            }
+            if (!string.IsNullOrEmpty(pendingSockText) && IsSockDevPrinter && IsBuiltInSockDevConnected)
+            {
+                var cfg = RoomDeviceManager.Instance?.Config;
+                if (cfg != null && cfg.AutoGeneratePrinterPdfs)
+                {
+                    _pendingPdfJobBuffer.Append(pendingSockText);
                     _lastSpoolAppendTime = Time.unscaledTime;
                 }
             }

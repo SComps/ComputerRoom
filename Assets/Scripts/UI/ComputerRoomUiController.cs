@@ -964,6 +964,52 @@ namespace ComputerRoom.UI
             GUILayout.Label("Tip: Prefix MVS operator commands with '/' (e.g., /d a,l or /d t) when using 3215-C syscons.");
         }
 
+        // In-room Flashback HTTP spool browser state (for sockdev printers)
+        private List<FlashbackSpoolEntry> _flashbackEntries = new List<FlashbackSpoolEntry>();
+        private string _flashbackCurrentUrl = "";
+        private string _flashbackRootUrl = "";
+        private string _flashbackStatusMsg = "";
+        private string _flashbackSelectedPdfLocalPath = "";
+        private int _flashbackSelectedIdx = -1;
+        private bool _flashbackLoading;
+
+        private async System.Threading.Tasks.Task LoadFlashbackListingAsync(string url, bool isRoot = false)
+        {
+            if (isRoot)
+                _flashbackRootUrl = url;
+            _flashbackCurrentUrl = url;
+            _flashbackLoading = true;
+            _flashbackStatusMsg = $"Loading {url}...";
+            _flashbackSelectedIdx = -1;
+            var (entries, err) = await FlashbackSpoolClient.FetchListingAsync(url);
+            _flashbackLoading = false;
+            if (!string.IsNullOrEmpty(err))
+            {
+                _flashbackEntries.Clear();
+                _flashbackStatusMsg = err;
+            }
+            else
+            {
+                _flashbackEntries = entries;
+                _flashbackStatusMsg = $"{entries.Count} item(s)";
+            }
+        }
+
+        private async System.Threading.Tasks.Task OpenFlashbackPdfAsync(FlashbackSpoolEntry entry)
+        {
+            _flashbackStatusMsg = $"Downloading {entry.Name}...";
+            var (localPath, err) = await FlashbackSpoolClient.DownloadPdfToCacheAsync(entry.Url, entry.Name);
+            if (!string.IsNullOrEmpty(err))
+            {
+                _flashbackStatusMsg = err;
+                _actionFeedback = err;
+                return;
+            }
+            _flashbackSelectedPdfLocalPath = localPath;
+            _flashbackStatusMsg = $"Viewing {entry.Name}";
+            OpenPdfInBuiltInViewer(localPath);
+        }
+
         private void DrawPrinter1403Body(Printer1403Unit printer)
         {
             if (printer.IsClusterPrinter3287)
@@ -975,27 +1021,116 @@ namespace ComputerRoom.UI
             var cfg = RoomDeviceManager.Instance?.Config;
             var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
 
-            // SockDev printers (handled by Flashback or other external spooler) — bypass built-in file/PDF spooler
+            // 1. SockDev printer handling
             if (printer.IsSockDevPrinter)
             {
                 int port = printer.BoundDeviceInfo != null ? printer.BoundDeviceInfo.SockDevPort : 0;
                 string portLabel = port > 0 ? $"TCP port {port}" : "sockdev";
-                GUILayout.BeginVertical(_hudBadgeStyle);
-                GUILayout.Label($"External SockDev Printer ({portLabel})", _subHeaderStyle);
-                GUILayout.Label("This printer is configured as a Hercules sockdev device. Built-in spool watching and PDF generation are disabled because Flashback or your remote printer software handles its output.");
+
+                // 1a. Flashback Web URL configured -> full in-room Flashback Spool Browser + built-in PDFium viewer!
                 if (!string.IsNullOrWhiteSpace(flashbackUrl))
                 {
-                    GUILayout.Space(6);
-                    GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-                    if (GUILayout.Button($"Open Flashback Web Portal ({flashbackUrl})", GUILayout.Width(340), GUILayout.Height(30)))
+                    if (!_flashbackLoading && !string.Equals(_flashbackRootUrl, flashbackUrl, StringComparison.OrdinalIgnoreCase))
+                        _ = LoadFlashbackListingAsync(flashbackUrl, isRoot: true);
+
+                    GUILayout.BeginHorizontal();
+                    if (!string.Equals(_flashbackCurrentUrl, _flashbackRootUrl, StringComparison.OrdinalIgnoreCase) &&
+                        GUILayout.Button("← Users", GUILayout.Width(80), GUILayout.Height(24)))
                     {
-                        Application.OpenURL(flashbackUrl);
-                        _actionFeedback = $"Opened Flashback printer portal: {flashbackUrl}";
+                        _ = LoadFlashbackListingAsync(_flashbackRootUrl, isRoot: true);
                     }
-                    GUI.backgroundColor = Color.white;
+                    if (GUILayout.Button("Refresh Flashback", GUILayout.Width(135), GUILayout.Height(24)))
+                        _ = LoadFlashbackListingAsync(string.IsNullOrEmpty(_flashbackCurrentUrl) ? flashbackUrl : _flashbackCurrentUrl);
+                    if (GUILayout.Button("Open in Browser", GUILayout.Width(125), GUILayout.Height(24)))
+                        Application.OpenURL(string.IsNullOrEmpty(_flashbackCurrentUrl) ? flashbackUrl : _flashbackCurrentUrl);
+                    GUILayout.FlexibleSpace();
+                    GUILayout.Label($"Flashback ({portLabel}) • {_flashbackStatusMsg}");
+                    GUILayout.EndHorizontal();
+
+                    GUILayout.Space(4);
+                    GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
+                    _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(285));
+                    if (_flashbackLoading)
+                    {
+                        GUILayout.Label("Loading Flashback spool...");
+                    }
+                    else if (_flashbackEntries.Count == 0)
+                    {
+                        GUILayout.Label("(no folders or PDFs found)");
+                    }
+                    else
+                    {
+                        for (int i = 0; i < _flashbackEntries.Count; i++)
+                        {
+                            var entry = _flashbackEntries[i];
+                            string prefix = entry.IsFolder ? "[DIR] " : (i == _flashbackSelectedIdx ? "▶ " : "  ");
+                            string label = string.IsNullOrEmpty(entry.Meta) ? $"{prefix}{entry.Name}" : $"{prefix}{entry.Name}\n   {entry.Meta}";
+                            if (GUILayout.Button(label, GUI.skin.label))
+                            {
+                                if (entry.IsFolder)
+                                {
+                                    _ = LoadFlashbackListingAsync(entry.Url, isRoot: false);
+                                }
+                                else
+                                {
+                                    _flashbackSelectedIdx = i;
+                                    _ = OpenFlashbackPdfAsync(entry);
+                                }
+                            }
+                        }
+                    }
+                    GUILayout.EndScrollView();
+
+                    if (!string.IsNullOrEmpty(_flashbackSelectedPdfLocalPath) && File.Exists(_flashbackSelectedPdfLocalPath))
+                    {
+                        DrawBuiltInPdfViewerPane(_flashbackSelectedPdfLocalPath, "Select a PDF from the Flashback list on the left.");
+                    }
+                    else
+                    {
+                        GUILayout.BeginVertical(GUI.skin.box, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                        GUILayout.Label("Flashback Spool Management (In-Room PDF Viewer)", _subHeaderStyle);
+                        GUILayout.Space(6);
+                        GUILayout.Label("Select a user folder on the left, then click any PDF job to view it right here inside Computer Room.");
+                        GUILayout.EndVertical();
+                    }
+                    GUILayout.EndHorizontal();
+                    return;
+                }
+
+                // 1b. No Flashback URL: either an external client owns sockdev, or Computer Room can connect directly!
+                bool externalClientConnected = !printer.IsBuiltInSockDevConnected &&
+                    printer.BoundDeviceInfo != null && printer.BoundDeviceInfo.IsOpen;
+
+                GUILayout.BeginVertical(_hudBadgeStyle);
+                GUILayout.Label($"Hercules SockDev Printer ({portLabel})", _subHeaderStyle);
+                if (externalClientConnected)
+                {
+                    GUILayout.Label("An external client (such as Flashback) is already connected to this sockdev port. Configure 'Flashback Web URL' in F10 Settings to browse its PDFs right inside this room.");
+                }
+                else
+                {
+                    GUILayout.Label($"Built-In SockDev Receiver: {printer.SockDevStatusText}");
+                    GUILayout.BeginHorizontal();
+                    if (!printer.IsBuiltInSockDevConnected)
+                    {
+                        GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
+                        if (GUILayout.Button($"Connect Built-In SockDev ({portLabel})", GUILayout.Width(260), GUILayout.Height(28)))
+                            _ = printer.ConnectBuiltInSockDevAsync();
+                        GUI.backgroundColor = Color.white;
+                    }
+                    else
+                    {
+                        GUI.backgroundColor = new Color(0.78f, 0.28f, 0.25f);
+                        if (GUILayout.Button("Disconnect SockDev", GUILayout.Width(170), GUILayout.Height(28)))
+                            printer.DisconnectBuiltInSockDev();
+                        GUI.backgroundColor = Color.white;
+                    }
+                    GUILayout.EndHorizontal();
                 }
                 GUILayout.EndVertical();
-                return;
+
+                if (!printer.IsBuiltInSockDevConnected)
+                    return;
             }
 
             // Flashback External PDF Printer Web Portal (only show row if configured)
@@ -1035,7 +1170,11 @@ namespace ComputerRoom.UI
             _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(270));
             if (_printoutFiles.Count == 0)
             {
-                GUILayout.Label("(no local printout files found)");
+                bool remoteNoLocalDir = cfg != null && cfg.IsRemoteProfile &&
+                    (string.IsNullOrWhiteSpace(cfg.PrinterOutputDirectory) || !Directory.Exists(cfg.PrinterOutputDirectory));
+                GUILayout.Label(remoteNoLocalDir
+                    ? "Spool files are on the remote Hercules host and not locally accessible.\n\nPoint Printer Output Dir (F10) to a shared folder, or use a sockdev / Flashback printer to view output in-room."
+                    : "(no local printout files found)");
             }
             else
             {
