@@ -1152,18 +1152,45 @@ namespace ComputerRoom.UI
             }
         }
 
+        // On-the-fly Tape Creation (Local pure-C# AWS or Remote Hercules `sh hetinit`) — works on 3420 & 3494
+        private bool _showCreateTapePanel;
+        private bool _tapeUseRemoteHetinit;
+        private bool _tapeUnlabeledNl;
+        private bool _tapeDisableCompression; // hetinit -d
+        private string _tapeNewVolser = "TAPE01";
+        private string _tapeNewOwner = "HERCULES";
+        private string _tapeNewFileName = "TAPE01.aws";
+        private bool _tapeAutoMountAfterCreate = true;
+        private bool _tapeCreateInProgress;
+
         private void DrawTapeDriveBody(TapeDriveUnit tape)
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(170)))
+            if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(160)))
                 RefreshTapeList();
-            if (GUILayout.Button("Mount Selected Tape", GUILayout.Width(160)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
+            if (GUILayout.Button("Mount Selected", GUILayout.Width(125)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
                 _ = MountSelectedTapeAsync(tape, _tapeFiles[_selectedTapeIndex]);
-            if (GUILayout.Button("Dismount / Unload", GUILayout.Width(150)))
+            if (GUILayout.Button("Dismount", GUILayout.Width(90)))
                 _ = DismountTapeAsync(tape);
+
+            GUI.backgroundColor = _showCreateTapePanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
+            if (GUILayout.Button(_showCreateTapePanel ? "Hide Create Tape" : "+ Create New Tape...", GUILayout.Width(165)))
+            {
+                _showCreateTapePanel = !_showCreateTapePanel;
+                if (_showCreateTapePanel)
+                    _tapeUseRemoteHetinit = RoomDeviceManager.Instance?.Config?.IsRemoteProfile ?? false;
+            }
+            GUI.backgroundColor = Color.white;
+
             GUILayout.FlexibleSpace();
             GUILayout.Label($"Dir: {RoomDeviceManager.Instance?.Config.TapeDirectory}");
             GUILayout.EndHorizontal();
+
+            if (_showCreateTapePanel)
+            {
+                GUILayout.Space(6);
+                DrawCreateTapePanel(tape.CuuAddress, library3494: null);
+            }
 
             GUILayout.Space(4);
             _tapeScroll = GUILayout.BeginScrollView(_tapeScroll, GUILayout.ExpandHeight(true));
@@ -1183,6 +1210,188 @@ namespace ComputerRoom.UI
                 }
             }
             GUILayout.EndScrollView();
+        }
+
+        private void DrawCreateTapePanel(string targetCuu, TapeLibrary3494Unit library3494)
+        {
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("Create New Tape Cartridge / Reel On-The-Fly", _subHeaderStyle);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Creation Mode:", GUILayout.Width(115));
+            GUI.backgroundColor = !_tapeUseRemoteHetinit ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+            if (GUILayout.Button("Local (.aws — built-in, no SHCMDOPT)", GUILayout.Height(22)))
+            {
+                _tapeUseRemoteHetinit = false;
+                if (_tapeNewFileName.EndsWith(".het", StringComparison.OrdinalIgnoreCase))
+                    _tapeNewFileName = Path.ChangeExtension(_tapeNewFileName, ".aws");
+            }
+            GUI.backgroundColor = _tapeUseRemoteHetinit ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+            if (GUILayout.Button("Remote Host (sh hetinit)", GUILayout.Height(22)))
+            {
+                _tapeUseRemoteHetinit = true;
+                if (!_tapeNewFileName.Contains("/") && !_tapeNewFileName.Contains("\\"))
+                    _tapeNewFileName = $"tapes/{_tapeNewFileName}";
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            string prevVol = _tapeNewVolser;
+            GUILayout.Label("VOLSER (1-6):", GUILayout.Width(95));
+            GUI.enabled = !_tapeUnlabeledNl;
+            _tapeNewVolser = GUILayout.TextField(_tapeNewVolser ?? "", 6, GUILayout.Width(90)).ToUpperInvariant();
+            GUILayout.Space(8);
+            GUILayout.Label("Owner:", GUILayout.Width(50));
+            _tapeNewOwner = GUILayout.TextField(_tapeNewOwner ?? "", 10, GUILayout.Width(105)).ToUpperInvariant();
+            GUI.enabled = true;
+            if (!_tapeUnlabeledNl && prevVol != _tapeNewVolser && !string.IsNullOrEmpty(_tapeNewVolser))
+            {
+                string ext = (_tapeUseRemoteHetinit && !_tapeDisableCompression) ? ".het" : ".aws";
+                _tapeNewFileName = _tapeUseRemoteHetinit ? $"tapes/{_tapeNewVolser}{ext}" : $"{_tapeNewVolser}{ext}";
+            }
+            GUILayout.EndHorizontal();
+
+            _tapeNewFileName = LabeledField(_tapeUseRemoteHetinit ? "Host Output Path:" : "Tape Filename:", _tapeNewFileName);
+
+            GUILayout.BeginHorizontal();
+            _tapeUnlabeledNl = GUILayout.Toggle(_tapeUnlabeledNl, " Unlabeled / NL (-n)", GUILayout.Width(155));
+            if (_tapeUseRemoteHetinit)
+                _tapeDisableCompression = GUILayout.Toggle(_tapeDisableCompression, " Uncompressed (-d)", GUILayout.Width(160));
+            _tapeAutoMountAfterCreate = GUILayout.Toggle(_tapeAutoMountAfterCreate, $" Auto-Mount on {targetCuu}", GUILayout.Width(185));
+            GUILayout.EndHorizontal();
+
+            if (_tapeUseRemoteHetinit)
+            {
+                string preview = BuildHetinitCommand();
+                GUILayout.Label($"Command: {preview}", _printerMonoStyle);
+            }
+
+            GUILayout.Space(4);
+            GUI.enabled = !_tapeCreateInProgress;
+            GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
+            string createBtnLabel = _tapeCreateInProgress
+                ? "Creating Tape..."
+                : (_tapeAutoMountAfterCreate ? $"Create & Mount on {targetCuu}" : "Create Tape File");
+            if (GUILayout.Button(createBtnLabel, GUILayout.Width(220), GUILayout.Height(26)))
+                _ = ExecuteCreateTapeAsync(targetCuu, library3494);
+            GUI.backgroundColor = Color.white;
+            GUI.enabled = true;
+            GUILayout.EndVertical();
+        }
+
+        private string BuildHetinitCommand()
+        {
+            string file = (_tapeNewFileName ?? "TAPE01.het").Trim();
+            if (string.IsNullOrEmpty(file)) file = "TAPE01.het";
+            string quoted = file.Contains(" ") ? $"\"{file}\"" : file;
+            var sb = new System.Text.StringBuilder("sh hetinit");
+            if (_tapeDisableCompression) sb.Append(" -d");
+            sb.Append(_tapeUnlabeledNl ? " -n" : " -i");
+            sb.Append(' ').Append(quoted);
+            if (!_tapeUnlabeledNl)
+            {
+                string vol = (_tapeNewVolser ?? "TAPE01").Trim().ToUpperInvariant();
+                if (!string.IsNullOrEmpty(vol))
+                {
+                    sb.Append(' ').Append(vol);
+                    string own = (_tapeNewOwner ?? "").Trim().ToUpperInvariant();
+                    if (!string.IsNullOrEmpty(own))
+                        sb.Append(' ').Append(own);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private async System.Threading.Tasks.Task ExecuteCreateTapeAsync(string targetCuu, TapeLibrary3494Unit library3494)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null) return;
+
+            _tapeCreateInProgress = true;
+            try
+            {
+                if (_tapeUseRemoteHetinit)
+                {
+                    if (mgr.Client == null || mgr.Client.IsSimulated)
+                    {
+                        _actionFeedback = "Connect to a live Hercules instance to run remote 'sh hetinit'.";
+                        return;
+                    }
+                    string cmd = BuildHetinitCommand();
+                    _actionFeedback = $"Running {cmd}...";
+                    var res = await mgr.Client.SendCommandAsync(cmd);
+                    if (!res.Success)
+                    {
+                        _actionFeedback = $"hetinit failed: {res.ErrorMessage}";
+                        return;
+                    }
+                    string outText = res.Output ?? "";
+                    if (outText.IndexOf("SHCMDOPT", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        outText.IndexOf("HHC01602E", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        outText.IndexOf("disabled", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _actionFeedback = "Hercules blocked 'sh hetinit' (SHCMDOPT is disabled). Add 'SHCMDOPT ENABLE' to hercules.cnf.";
+                        return;
+                    }
+
+                    string remoteFile = (_tapeNewFileName ?? "").Trim();
+                    if (_tapeAutoMountAfterCreate && !string.IsNullOrWhiteSpace(targetCuu))
+                    {
+                        if (library3494 != null)
+                            _actionFeedback = await library3494.MountCartridgeAsync(targetCuu, remoteFile);
+                        else
+                        {
+                            var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, remoteFile);
+                            _actionFeedback = mRes.Success ? $"Created & mounted {remoteFile} on {targetCuu}." : $"Created, but mount failed: {mRes.ErrorMessage}";
+                            _ = SyncHerculesNowAsync();
+                        }
+                    }
+                    else
+                    {
+                        _actionFeedback = $"Created remote tape {remoteFile} via hetinit.";
+                    }
+                }
+                else
+                {
+                    string tapeDir = mgr.Config?.TapeDirectory;
+                    if (string.IsNullOrWhiteSpace(tapeDir))
+                        tapeDir = Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "Tapes");
+
+                    string fname = Path.GetFileName((_tapeNewFileName ?? "TAPE01.aws").Trim());
+                    if (string.IsNullOrWhiteSpace(fname)) fname = "TAPE01.aws";
+                    if (!fname.EndsWith(".aws", StringComparison.OrdinalIgnoreCase) && !fname.EndsWith(".het", StringComparison.OrdinalIgnoreCase))
+                        fname += ".aws";
+                    string fullPath = Path.Combine(tapeDir, fname);
+
+                    if (!TapeLibraryService.CreateLocalAwsTape(fullPath, _tapeNewVolser, _tapeNewOwner, _tapeUnlabeledNl, out string err))
+                    {
+                        _actionFeedback = $"Failed to create local tape: {err}";
+                        return;
+                    }
+
+                    RefreshTapeList();
+                    if (_tapeAutoMountAfterCreate && !string.IsNullOrWhiteSpace(targetCuu) && mgr.Client != null)
+                    {
+                        if (library3494 != null)
+                            _actionFeedback = await library3494.MountCartridgeAsync(targetCuu, fullPath);
+                        else
+                        {
+                            var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, fullPath);
+                            _actionFeedback = mRes.Success ? $"Created & mounted {fname} on {targetCuu}." : $"Created {fname}, but mount failed: {mRes.ErrorMessage}";
+                            _ = SyncHerculesNowAsync();
+                        }
+                    }
+                    else
+                    {
+                        _actionFeedback = $"Created local tape {fullPath}";
+                    }
+                }
+            }
+            finally
+            {
+                _tapeCreateInProgress = false;
+            }
         }
 
         private void DrawCardUnitBody(CardReaderPunchUnit card)
@@ -1557,12 +1766,29 @@ namespace ComputerRoom.UI
                 lib.AppendLog($"Auto-Mount {(newAuto ? "ENABLED" : "DISABLED")} by operator.");
             }
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Refresh Vault & Drives", GUILayout.Width(175)))
+            GUI.backgroundColor = _showCreateTapePanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
+            if (GUILayout.Button(_showCreateTapePanel ? "Hide Create Tape" : "+ Create New Tape...", GUILayout.Width(160)))
+            {
+                _showCreateTapePanel = !_showCreateTapePanel;
+                if (_showCreateTapePanel)
+                    _tapeUseRemoteHetinit = RoomDeviceManager.Instance?.Config?.IsRemoteProfile ?? false;
+            }
+            GUI.backgroundColor = Color.white;
+            if (GUILayout.Button("Refresh Vault", GUILayout.Width(115)))
             {
                 _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
                 _ = SyncHerculesNowAsync();
             }
             GUILayout.EndHorizontal();
+
+            if (_showCreateTapePanel)
+            {
+                GUILayout.Space(6);
+                string selCuu = lib.InternalDrives.Count > 0
+                    ? lib.InternalDrives[Mathf.Clamp(_selected3494DriveIdx, 0, lib.InternalDrives.Count - 1)].CuuAddress
+                    : "0580";
+                DrawCreateTapePanel(selCuu, library3494: lib);
+            }
 
             GUILayout.Space(6);
             _lib3494Scroll = GUILayout.BeginScrollView(_lib3494Scroll, GUILayout.ExpandHeight(true));

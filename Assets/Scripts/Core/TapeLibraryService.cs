@@ -83,6 +83,88 @@ namespace ComputerRoom.Core
             return await client.SendCommandAsync(cmd, ct);
         }
 
+        /// <summary>
+        /// Creates a valid IBM AWS tape image (.aws) locally in pure C# — zero external tools required.
+        /// When unlabeled (NL) is false, writes an authentic 80-byte EBCDIC VOL1 + HDR1 IEHINITT-style
+        /// standard label followed by tape marks.
+        /// </summary>
+        public static bool CreateLocalAwsTape(string fullPath, string volser, string owner, bool unlabeledNl, out string error)
+        {
+            error = null;
+            try
+            {
+                string dir = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                using (var fs = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    ushort prevLen = 0;
+                    if (!unlabeledNl)
+                    {
+                        string v = (volser ?? "SCR001").Trim().ToUpperInvariant();
+                        if (v.Length > 6) v = v.Substring(0, 6);
+                        v = v.PadRight(6, ' ');
+
+                        string own = (owner ?? "HERCULES").Trim().ToUpperInvariant();
+                        if (own.Length > 10) own = own.Substring(0, 10);
+                        own = own.PadRight(10, ' ');
+
+                        // Standard 80-byte IBM VOL1 record: cols 1-4 "VOL1", 5-10 volser, 11-41 spaces, 42-51 owner, 52-80 spaces
+                        string vol1Ascii = "VOL1" + v + new string(' ', 31) + own + new string(' ', 29);
+                        byte[] vol1Ebcdic = EbcdicConverter.AsciiToEbcdic(vol1Ascii);
+                        WriteAwsBlock(fs, vol1Ebcdic, prevLen);
+                        prevLen = (ushort)vol1Ebcdic.Length;
+
+                        // Standard 80-byte IBM HDR1 empty label
+                        string hdr1Ascii = ("HDR1" + new string('0', 17) + v + "00010001       00000 00000 000000").PadRight(80, ' ');
+                        byte[] hdr1Ebcdic = EbcdicConverter.AsciiToEbcdic(hdr1Ascii);
+                        WriteAwsBlock(fs, hdr1Ebcdic, prevLen);
+                        prevLen = (ushort)hdr1Ebcdic.Length;
+                    }
+
+                    // Write two AWS tape marks (EOV/empty tape)
+                    WriteAwsTapeMark(fs, prevLen);
+                    WriteAwsTapeMark(fs, 0);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private static void WriteAwsBlock(Stream s, byte[] data, ushort prevLen)
+        {
+            ushort curLen = (ushort)data.Length;
+            byte[] hdr =
+            {
+                (byte)(curLen & 0xFF),
+                (byte)((curLen >> 8) & 0xFF),
+                (byte)(prevLen & 0xFF),
+                (byte)((prevLen >> 8) & 0xFF),
+                0xA0, // Begin + End of record
+                0x00
+            };
+            s.Write(hdr, 0, 6);
+            s.Write(data, 0, data.Length);
+        }
+
+        private static void WriteAwsTapeMark(Stream s, ushort prevLen)
+        {
+            byte[] hdr =
+            {
+                0x00, 0x00,
+                (byte)(prevLen & 0xFF),
+                (byte)((prevLen >> 8) & 0xFF),
+                0x40, // Tape mark flag
+                0x00
+            };
+            s.Write(hdr, 0, 6);
+        }
+
         public static string TryReadVolumeLabel(string filePath)
         {
             try
