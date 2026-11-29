@@ -198,6 +198,9 @@ namespace ComputerRoom.UI
             _panelOpenedAt = Time.unscaledTime;
             ComputerRoomUiState.SetPanelOpen(true);
 
+            if (unit is OperatorConsoleUnit || (unit is Terminal3279Unit tCon && tCon.IsMvsConsole))
+                RoomDeviceManager.Instance?.AlertSystem?.AcknowledgeAndClear();
+
             if (unit is TapeDriveUnit)
                 RefreshTapeList();
             else if (unit is CardReaderPunchUnit cardUnit)
@@ -729,6 +732,8 @@ namespace ComputerRoom.UI
                 DrawTapeLibrary3494Body(tapeLib);
             else if (unit is ModernNetworkRackUnit netRack)
                 DrawModernNetworkRackBody(netRack);
+            else if (unit is OperatorAlertSystem alertSys)
+                DrawOperatorAlertBody(alertSys);
             else if (unit is ExitDoorUnit)
                 DrawExitDoorBody();
             else if (unit is OperatorRunbookUnit)
@@ -1997,6 +2002,54 @@ namespace ComputerRoom.UI
             _actionFeedback = string.IsNullOrEmpty(filePath)
                 ? await lib.DismountDriveAsync(cuu)
                 : await lib.MountCartridgeAsync(cuu, filePath);
+        }
+
+        private Vector2 _alertScroll;
+
+        private void DrawOperatorAlertBody(OperatorAlertSystem alert)
+        {
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
+            if (GUILayout.Button("Acknowledge & Clear Alerts", GUILayout.Width(210), GUILayout.Height(28)))
+            {
+                alert.AcknowledgeAndClear();
+                _actionFeedback = "All operator alerts acknowledged and beacons cleared.";
+            }
+            GUI.backgroundColor = new Color(0.90f, 0.65f, 0.14f);
+            if (GUILayout.Button("Test Amber Beacon & Beep", GUILayout.Width(195), GUILayout.Height(28)))
+            {
+                alert.TriggerTestAlert(critical: false);
+                _actionFeedback = "Triggered Amber Attention Beacon + 3279 Console Beep.";
+            }
+            GUI.backgroundColor = new Color(0.86f, 0.24f, 0.20f);
+            if (GUILayout.Button("Test Red Beacon & Chime", GUILayout.Width(190), GUILayout.Height(28)))
+            {
+                alert.TriggerTestAlert(critical: true);
+                _actionFeedback = "Triggered Red Critical Beacon + Alarm Chime.";
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8);
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label($"Current State: {alert.ActiveSeverity.ToString().ToUpperInvariant()}   |   Latest: {alert.LatestAlertMessage}", _subHeaderStyle);
+            GUILayout.Label($"Tiles:  WTOR={(alert.WtorActive ? "LIT" : "off")}  •  TAPE MOUNT={(alert.TapeMountActive ? "LIT" : "off")}  •  PRINTER={(alert.PrinterActive ? "LIT" : "off")}  •  CRITICAL={(alert.CriticalActive ? "LIT" : "off")}");
+            GUILayout.Label("Opening either the Master Console or Hercules Console automatically acknowledges active alerts.");
+            GUILayout.EndVertical();
+
+            GUILayout.Space(8);
+            GUILayout.Label("Recent Alert History", _subHeaderStyle);
+            _alertScroll = GUILayout.BeginScrollView(_alertScroll, GUI.skin.box, GUILayout.ExpandHeight(true));
+            if (alert.AlertHistory.Count == 0)
+            {
+                GUILayout.Label("(no alerts recorded yet this session)");
+            }
+            else
+            {
+                for (int i = alert.AlertHistory.Count - 1; i >= 0; i--)
+                    GUILayout.Label(alert.AlertHistory[i]);
+            }
+            GUILayout.EndScrollView();
         }
 
         private void DrawModernNetworkRackBody(ModernNetworkRackUnit rack)

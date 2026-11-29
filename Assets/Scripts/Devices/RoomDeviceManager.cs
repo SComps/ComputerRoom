@@ -33,6 +33,7 @@ namespace ComputerRoom.Devices
         public ModernNetworkRackUnit FiconDirectorRack;
         public ModernNetworkRackUnit EthernetSwitchRack;
         public IplUptimeSign UptimeSign;
+        public OperatorAlertSystem AlertSystem;
         public bool IsModernZMode { get; private set; }
         private string _uptimeSyncedUrl = "";
         private string _shCmdOptCheckedUrl = "";
@@ -656,6 +657,16 @@ namespace ComputerRoom.Devices
             else
             {
                 UptimeSign.transform.position = new Vector3(-2.35f, 2.60f, northWallZ);
+            }
+
+            // Mount the Backlit Wall Annunciator + Twin Overhead Rotating Beacons symmetrically right of the wall clock
+            if (AlertSystem == null)
+            {
+                AlertSystem = OperatorAlertSystem.CreateOnNorthWall(transform.parent, new Vector3(2.35f, 2.60f, northWallZ), 180f);
+            }
+            else
+            {
+                AlertSystem.transform.position = new Vector3(2.35f, 2.60f, northWallZ);
             }
 
             // Query Hercules `uptime` ONLY once on startup/connect for this host, then tick locally

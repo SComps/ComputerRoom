@@ -20,6 +20,8 @@ namespace ComputerRoom.Devices
         private static AudioClip _tapeWhisper;
         private static AudioClip _cardFeed;
         private static AudioClip _cracBlower;
+        private static AudioClip _consoleBeep;
+        private static AudioClip _criticalAlarmChime;
 
         public static AudioClip MainframeHum => _mainframeHum ??= BuildMainframeHum();
         public static AudioClip DasdRattle => _dasdRattle ??= BuildDasdRattle();
@@ -29,6 +31,8 @@ namespace ComputerRoom.Devices
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
         public static AudioClip CardFeed => _cardFeed ??= BuildCardFeed();
         public static AudioClip CracBlower => _cracBlower ??= BuildCracBlower();
+        public static AudioClip ConsoleBeep => _consoleBeep ??= BuildConsoleBeep();
+        public static AudioClip CriticalAlarmChime => _criticalAlarmChime ??= BuildCriticalAlarmChime();
 
         public static AudioSource CreateSpatialLoop(GameObject host, AudioClip clip, float maxVolume, float maxDistance = 9f)
         {
@@ -265,6 +269,52 @@ namespace ComputerRoom.Devices
             }
 
             var clip = AudioClip.Create("Printer3287Line", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildConsoleBeep()
+        {
+            // Authentic IBM 3278/3279 MCS console audible alarm: crisp 1000Hz double-chirp (~210ms)
+            int len = Mathf.RoundToInt(SampleRate * 0.22f);
+            var data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                bool pulse1 = t < 0.085f;
+                bool pulse2 = t >= 0.115f && t < 0.205f;
+                if (!pulse1 && !pulse2) continue;
+
+                float localT = pulse1 ? t : (t - 0.115f);
+                float env = localT < 0.004f ? (localT / 0.004f)
+                          : (localT > 0.075f ? Mathf.Max(0f, (0.085f - localT) / 0.010f) : 1f);
+                float tone = Mathf.Sin(2f * Mathf.PI * 1020f * t) * 0.72f
+                           + Mathf.Sin(2f * Mathf.PI * 2040f * t) * 0.20f;
+                data[i] = tone * env * 0.42f;
+            }
+            var clip = AudioClip.Create("ConsoleBeep", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildCriticalAlarmChime()
+        {
+            // Distinct two-tone data-center critical alert chime (880Hz -> 660Hz, ~520ms)
+            int len = Mathf.RoundToInt(SampleRate * 0.52f);
+            var data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                float freq = t < 0.24f ? 880f : 660f;
+                float localT = t < 0.24f ? t : (t - 0.24f);
+                float dur = t < 0.24f ? 0.24f : 0.28f;
+                float env = localT < 0.006f ? (localT / 0.006f) : Mathf.Exp(-localT * 5.2f);
+                if (localT > dur - 0.015f) env *= Mathf.Max(0f, (dur - localT) / 0.015f);
+                float tone = Mathf.Sin(2f * Mathf.PI * freq * t) * 0.75f
+                           + Mathf.Sin(2f * Mathf.PI * freq * 2f * t) * 0.18f;
+                data[i] = tone * env * 0.52f;
+            }
+            var clip = AudioClip.Create("CriticalAlarmChime", len, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
