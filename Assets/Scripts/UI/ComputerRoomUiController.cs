@@ -228,6 +228,10 @@ namespace ComputerRoom.UI
 
         private void ToggleSettings()
         {
+            // Never steal F10 while a 3279 terminal screen is open — F10 must pass through as PF10!
+            if (_activeDevice is Terminal3279Unit)
+                return;
+
             if (_showSettings)
             {
                 CloseAllPanels();
@@ -2375,9 +2379,7 @@ namespace ComputerRoom.UI
                 case KeyCode.F7: session.SendPf(7 + pfShiftOffset); e.Use(); return;
                 case KeyCode.F8: session.SendPf(8 + pfShiftOffset); e.Use(); return;
                 case KeyCode.F9: session.SendPf(9 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F10:
-                    if (e.shift) { session.SendPf(22); e.Use(); return; }
-                    break;
+                case KeyCode.F10: session.SendPf(10 + pfShiftOffset); e.Use(); return;
                 case KeyCode.F11: session.SendPf(11 + pfShiftOffset); e.Use(); return;
                 case KeyCode.F12: session.SendPf(12 + pfShiftOffset); e.Use(); return;
             }
