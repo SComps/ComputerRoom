@@ -172,6 +172,14 @@ namespace ComputerRoom.Player
                 return;
             }
 
+            // Open Exit Confirmation prompt while roaming (F12 or Xbox View / Select)
+            if ((kb != null && kb.f12Key.wasPressedThisFrame) ||
+                (pad != null && pad.selectButton.wasPressedThisFrame))
+            {
+                ComputerRoomUiState.RequestExitPrompt();
+                return;
+            }
+
             // Cursor lock toggle with Escape / Left-Click away from the top HUD bar
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 SetCursorLock(!_cursorLocked);

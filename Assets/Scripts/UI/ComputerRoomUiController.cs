@@ -150,6 +150,7 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.SettingsToggleRequested += ToggleSettings;
             ComputerRoomUiState.ConfirmRequested += HandlePanelConfirmRequested;
             ComputerRoomUiState.GamepadExitRequested += HandleGamepadExitRequested;
+            ComputerRoomUiState.ExitPromptRequested += HandleExitPromptRequested;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
@@ -180,6 +181,7 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.SettingsToggleRequested -= ToggleSettings;
             ComputerRoomUiState.ConfirmRequested -= HandlePanelConfirmRequested;
             ComputerRoomUiState.GamepadExitRequested -= HandleGamepadExitRequested;
+            ComputerRoomUiState.ExitPromptRequested -= HandleExitPromptRequested;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged -= HandleStatusChanged;
@@ -613,10 +615,11 @@ namespace ComputerRoom.UI
 
             if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
             {
-                var exitRect = new Rect(Screen.width - 174, 14, 160, 34);
+                var exitRect = new Rect(Screen.width - 194, 14, 180, 34);
                 GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
-                if (GUI.Button(exitRect, "Exit Computer Room"))
-                    ExitSimulationOnly();
+                string hudExitLabel = hasPad ? "Exit (F12 / View)" : "Exit (F12)";
+                if (GUI.Button(exitRect, hudExitLabel))
+                    HandleExitPromptRequested();
                 GUI.backgroundColor = Color.white;
             }
         }
@@ -2032,6 +2035,22 @@ namespace ComputerRoom.UI
         }
 
         private float _panelOpenedAt;
+
+        private void HandleExitPromptRequested()
+        {
+            if (_showSettings || _activeDevice != null)
+                return;
+
+            var exitDoor = FindAnyObjectByType<ExitDoorUnit>();
+            if (exitDoor != null)
+            {
+                exitDoor.OnInteract();
+            }
+            else
+            {
+                ExitSimulationOnly();
+            }
+        }
 
         private void HandlePanelConfirmRequested()
         {
