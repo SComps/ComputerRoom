@@ -20,6 +20,8 @@ namespace ComputerRoom.Core
         public static event Action<bool> PanelStateChanged;
         public static event Action CloseRequested;
         public static event Action SettingsToggleRequested;
+        public static event Action ConfirmRequested;
+        public static event Action GamepadExitRequested;
 
         public static void SetPanelOpen(bool open)
         {
@@ -31,5 +33,7 @@ namespace ComputerRoom.Core
 
         public static void RequestClosePanel() => CloseRequested?.Invoke();
         public static void RequestToggleSettings() => SettingsToggleRequested?.Invoke();
+        public static void RequestConfirm() => ConfirmRequested?.Invoke();
+        public static void RequestGamepadExit() => GamepadExitRequested?.Invoke();
     }
 }

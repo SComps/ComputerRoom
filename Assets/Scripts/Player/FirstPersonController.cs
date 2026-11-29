@@ -152,13 +152,22 @@ namespace ComputerRoom.Player
                 return;
             }
 
-            // Close open panel (Escape or Xbox B)
+            // Close open panel (Escape or Xbox B) / Confirm Exit dialog (Enter or Xbox A) / Gamepad Exit (Xbox X)
             if (ComputerRoomUiState.IsPanelOpen)
             {
                 if ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
                     (pad != null && pad.buttonEast.wasPressedThisFrame))
                 {
                     ComputerRoomUiState.RequestClosePanel();
+                }
+                else if ((kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
+                         (pad != null && pad.buttonSouth.wasPressedThisFrame))
+                {
+                    ComputerRoomUiState.RequestConfirm();
+                }
+                else if (pad != null && pad.buttonWest.wasPressedThisFrame)
+                {
+                    ComputerRoomUiState.RequestGamepadExit();
                 }
                 return;
             }

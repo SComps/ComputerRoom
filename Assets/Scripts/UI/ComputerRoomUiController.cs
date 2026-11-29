@@ -143,6 +143,8 @@ namespace ComputerRoom.UI
             BaseDeviceUnit.DeviceInteracted += HandleDeviceInteracted;
             ComputerRoomUiState.CloseRequested += CloseAllPanels;
             ComputerRoomUiState.SettingsToggleRequested += ToggleSettings;
+            ComputerRoomUiState.ConfirmRequested += HandlePanelConfirmRequested;
+            ComputerRoomUiState.GamepadExitRequested += HandleGamepadExitRequested;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
@@ -171,6 +173,8 @@ namespace ComputerRoom.UI
             BaseDeviceUnit.DeviceInteracted -= HandleDeviceInteracted;
             ComputerRoomUiState.CloseRequested -= CloseAllPanels;
             ComputerRoomUiState.SettingsToggleRequested -= ToggleSettings;
+            ComputerRoomUiState.ConfirmRequested -= HandlePanelConfirmRequested;
+            ComputerRoomUiState.GamepadExitRequested -= HandleGamepadExitRequested;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged -= HandleStatusChanged;
@@ -184,6 +188,7 @@ namespace ComputerRoom.UI
             _confirmMvsShutdown = false;
             _activeDevice = unit;
             _actionFeedback = "";
+            _panelOpenedAt = Time.unscaledTime;
             ComputerRoomUiState.SetPanelOpen(true);
 
             if (unit is TapeDriveUnit)
@@ -240,6 +245,7 @@ namespace ComputerRoom.UI
 
             _activeDevice = null;
             _showSettings = true;
+            _panelOpenedAt = Time.unscaledTime;
             _actionFeedback = "";
             var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
             _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
@@ -1414,8 +1420,42 @@ namespace ComputerRoom.UI
             GUILayout.EndScrollView();
         }
 
+        private float _panelOpenedAt;
+
+        private void HandlePanelConfirmRequested()
+        {
+            // Small grace window so the same A/E press that opened the Exit Door doesn't immediately exit
+            if (Time.unscaledTime - _panelOpenedAt < 0.25f)
+                return;
+
+            if (_activeDevice is ExitDoorUnit)
+            {
+                ExitSimulationOnly();
+            }
+        }
+
+        private void HandleGamepadExitRequested()
+        {
+            if (Time.unscaledTime - _panelOpenedAt < 0.25f)
+                return;
+
+            bool startupModalOpen = RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.StartupFailed;
+            if (_activeDevice is ExitDoorUnit || _showSettings || startupModalOpen)
+            {
+                ExitSimulationOnly();
+            }
+        }
+
         private void DrawExitDoorBody()
         {
+            GamepadPromptHelper.GetControllerLabels(out string confirmBtn, out string closeBtn, out _, out bool hasPad);
+            string exitLabel = hasPad
+                ? $"Leave Computer Room (Enter / {confirmBtn})"
+                : "Leave Computer Room (Enter)";
+            string stayLabel = hasPad
+                ? $"Stay in Computer Room (Esc / {closeBtn})"
+                : "Stay in Computer Room (Esc)";
+
             GUILayout.Space(24);
             GUILayout.Label("Leave the IBM System/370 Computer Room?", _headerStyle);
             GUILayout.Space(10);
@@ -1425,11 +1465,11 @@ namespace ComputerRoom.UI
 
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
-            if (GUILayout.Button("Leave Computer Room (Exit Program)", GUILayout.Width(280), GUILayout.Height(40)))
+            if (GUILayout.Button(exitLabel, GUILayout.Width(310), GUILayout.Height(40)))
                 ExitSimulationOnly();
             GUI.backgroundColor = Color.white;
             GUILayout.Space(12);
-            if (GUILayout.Button("Stay in Computer Room", GUILayout.Width(200), GUILayout.Height(40)))
+            if (GUILayout.Button(stayLabel, GUILayout.Width(250), GUILayout.Height(40)))
                 CloseAllPanels();
             GUILayout.EndHorizontal();
         }
@@ -2769,7 +2809,9 @@ namespace ComputerRoom.UI
             if (GUILayout.Button("Cancel", GUILayout.Width(80), GUILayout.Height(34)))
                 CloseAllPanels();
             GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
-            if (GUILayout.Button("Exit Computer Room", GUILayout.Width(150), GUILayout.Height(34)))
+            GamepadPromptHelper.GetControllerLabels(out _, out _, out _, out bool settingsHasPad);
+            string settingsExitLabel = settingsHasPad ? "Exit Computer Room (X)" : "Exit Computer Room";
+            if (GUILayout.Button(settingsExitLabel, GUILayout.Width(settingsHasPad ? 175 : 150), GUILayout.Height(34)))
                 ExitSimulationOnly();
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
