@@ -40,7 +40,7 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 
 # Auto-derive version + build number from Unity bundleVersion and git commit count when not explicitly provided
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $baseVer = "1.0.0"
+    $baseVer = "1.1.0"
     $projSettings = Join-Path $ProjectRoot "ProjectSettings\ProjectSettings.asset"
     if (Test-Path $projSettings) {
         $verLine = Select-String -Path $projSettings -Pattern '^\s*bundleVersion:\s*(.+)$' | Select-Object -First 1

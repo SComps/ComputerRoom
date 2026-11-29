@@ -54,7 +54,7 @@ $LockFile    = Join-Path $ProjectRoot "Temp\UnityLockfile"
 
 # Derive exact version once so all filenames and SHA256SUMS match 100%
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $baseVer = "1.0.0"
+    $baseVer = "1.1.0"
     $projSettings = Join-Path $ProjectRoot "ProjectSettings\ProjectSettings.asset"
     if (Test-Path $projSettings) {
         $verLine = Select-String -Path $projSettings -Pattern '^\s*bundleVersion:\s*(.+)$' | Select-Object -First 1
