@@ -104,6 +104,7 @@ namespace ComputerRoom.Player
         // 3D Direct-Type Terminal Focus Mode (smooth camera lean-in to curved 3279 CRT without 2D popup)
         private bool _in3DFocus;
         private bool _returningFrom3DFocus;
+        private int _focusEnteredFrame = -1;
         private Vector3 _defaultCamLocalPos = new Vector3(0f, 1.62f, 0f);
         private Vector3 _focusWorldPos;
         private Quaternion _focusWorldRot;
@@ -134,6 +135,7 @@ namespace ComputerRoom.Player
             _focusWorldRot = Quaternion.LookRotation((screenTransform.position - _focusWorldPos).normalized, Vector3.up);
             _in3DFocus = true;
             _returningFrom3DFocus = false;
+            _focusEnteredFrame = Time.frameCount;
         }
 
         public void Exit3DTerminalFocus()
@@ -187,8 +189,9 @@ namespace ComputerRoom.Player
                         _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, FocusTargetFov, t);
                 }
 
-                if ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
-                    (pad != null && (pad.buttonEast.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame)))
+                if (Time.frameCount > _focusEnteredFrame &&
+                    ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
+                     (pad != null && (pad.buttonEast.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame))))
                 {
                     ComputerRoomUiState.RequestClosePanel();
                 }
