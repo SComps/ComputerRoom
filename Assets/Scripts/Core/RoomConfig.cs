@@ -153,6 +153,7 @@ namespace ComputerRoom.Core
         public string ProfileName = "Default";
         public bool IsRemoteProfile = false;
         public string ScpPrefix = "/"; // "/" (TK5 / VM / common custom) or "." (Hercules default / z/OS)
+        public bool AllowEnableShCmdOpt = false; // Opt-in: automatically run `shcmdopt enable` on connect if disabled
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {

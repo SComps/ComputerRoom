@@ -3224,6 +3224,7 @@ namespace ComputerRoom.UI
                 }
                 GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
+                _editConfig.AllowEnableShCmdOpt = GUILayout.Toggle(_editConfig.AllowEnableShCmdOpt, " Allow enabling Hercules SHCMDOPT on connect (for remote dasdinit64 / hetinit)");
                 _editConfig.AutoMount3494Tapes = GUILayout.Toggle(_editConfig.AutoMount3494Tapes, " Auto-mount 3590 tapes in IBM 3494 Library on IEF233A / IEC501A");
                 _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 terminals on startup (live 3D CRT screens)");
                 _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");

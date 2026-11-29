@@ -35,6 +35,7 @@ namespace ComputerRoom.Devices
         public IplUptimeSign UptimeSign;
         public bool IsModernZMode { get; private set; }
         private string _uptimeSyncedUrl = "";
+        private string _shCmdOptCheckedUrl = "";
 
         [Header("Dynamic Expansion Prefabs")]
         public GameObject DasdCabinetPrefab;
@@ -604,6 +605,7 @@ namespace ComputerRoom.Devices
             RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
             _uptimeSyncedUrl = "";
+            _shCmdOptCheckedUrl = "";
             RebuildServices();
         }
 
@@ -654,6 +656,15 @@ namespace ComputerRoom.Devices
             {
                 _uptimeSyncedUrl = snapshot.SourceUrl ?? "";
                 _ = SyncHerculesUptimeOnceAsync();
+            }
+
+            // If user opted into AllowEnableShCmdOpt for this profile, check once on connect and enable if disabled
+            if (snapshot.Connected && !snapshot.IsSimulated && Client != null &&
+                Config != null && Config.AllowEnableShCmdOpt &&
+                !string.Equals(_shCmdOptCheckedUrl, snapshot.SourceUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                _shCmdOptCheckedUrl = snapshot.SourceUrl ?? "";
+                _ = EnsureShCmdOptEnabledOnceAsync();
             }
 
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
@@ -1274,6 +1285,22 @@ namespace ComputerRoom.Devices
                 {
                     if (UptimeSign != null)
                         UptimeSign.SetSyncedUptime(uptime);
+                }
+            }
+            catch { }
+        }
+
+        private async Task EnsureShCmdOptEnabledOnceAsync()
+        {
+            if (Client == null || Client.IsSimulated)
+                return;
+            try
+            {
+                var check = await Client.SendCommandAsync("shcmdopt");
+                if (check != null && check.Success && !string.IsNullOrEmpty(check.Output) &&
+                    check.Output.IndexOf("DISABLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    await Client.SendCommandAsync("shcmdopt enable");
                 }
             }
             catch { }
