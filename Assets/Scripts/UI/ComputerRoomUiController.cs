@@ -143,6 +143,7 @@ namespace ComputerRoom.UI
         private Texture2D _panelBgTex;
         private Texture2D _whiteTex;
         private Terminal3279Unit _focused3DTerminal;
+        private FirstPersonController _fpsController;
         private float _uiScale = 1f;
         private float UiWidth => Screen.width / _uiScale;
         private float UiHeight => Screen.height / _uiScale;
@@ -163,6 +164,7 @@ namespace ComputerRoom.UI
 
         private void Start()
         {
+            _fpsController = FindAnyObjectByType<FirstPersonController>();
             if (RoomDeviceManager.Instance != null)
             {
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
@@ -264,9 +266,10 @@ namespace ComputerRoom.UI
             if (!term.IsBuiltInConnected)
                 _ = ConnectJ3270Async(term);
 
-            var fps = FindAnyObjectByType<FirstPersonController>();
+            if (_fpsController == null)
+                _fpsController = FindAnyObjectByType<FirstPersonController>();
             Transform targetScreen = term.ScreenRenderer != null ? term.ScreenRenderer.transform : term.transform;
-            fps?.Enter3DTerminalFocus(targetScreen);
+            _fpsController?.Enter3DTerminalFocus(targetScreen);
             ComputerRoomUiState.Set3DTerminalFocused(true);
         }
 
@@ -304,7 +307,9 @@ namespace ComputerRoom.UI
             if (_focused3DTerminal != null)
             {
                 _focused3DTerminal = null;
-                FindAnyObjectByType<FirstPersonController>()?.Exit3DTerminalFocus();
+                if (_fpsController == null)
+                    _fpsController = FindAnyObjectByType<FirstPersonController>();
+                _fpsController?.Exit3DTerminalFocus();
                 ComputerRoomUiState.Set3DTerminalFocused(false);
             }
             _activeDevice = null;

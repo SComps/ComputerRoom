@@ -762,14 +762,26 @@ namespace j3270
 
         public Cell3270[] SnapshotCells(out int cursorPos, out bool locked, out bool insertMode)
         {
+            Cell3270[] copy = null;
+            SnapshotCells(ref copy, out cursorPos, out locked, out insertMode);
+            return copy;
+        }
+
+        /// <summary>
+        /// Zero-allocation snapshot into a caller-owned reusable buffer (resizes only if screen geometry changes).
+        /// </summary>
+        public int SnapshotCells(ref Cell3270[] destination, out int cursorPos, out bool locked, out bool insertMode)
+        {
             lock (_sync)
             {
-                var copy = new Cell3270[_cells.Length];
-                Array.Copy(_cells, copy, _cells.Length);
+                int len = _cells.Length;
+                if (destination == null || destination.Length != len)
+                    destination = new Cell3270[len];
+                Array.Copy(_cells, destination, len);
                 cursorPos = CursorPos;
                 locked = KeyboardLocked;
                 insertMode = InsertMode;
-                return copy;
+                return len;
             }
         }
 

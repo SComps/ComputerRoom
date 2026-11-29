@@ -364,36 +364,67 @@ namespace ComputerRoom.Devices
 
         public void DisconnectBuiltInJ3270()
         {
-            TransferMasterConsoleBackTo0009();
-            if (BuiltInSession != null && BuiltInSession.IsConnected)
+            var session = BuiltInSession;
+            bool needTransfer = ShouldTransferMasterConsoleTo0009(session);
+            if (session != null && session.IsConnected)
                 _lastDisconnectTime = Time.unscaledTime;
-            BuiltInSession?.Disconnect();
+
+            if (needTransfer)
+            {
+                _holdsMasterConsole = false;
+                // Detach from UI immediately and hand off 0009 asynchronously (no main-thread Thread.Sleep hitch!)
+                BuiltInSession = null;
+                _ = TransferMasterConsoleAndDisconnectAsync(session);
+            }
+            else
+            {
+                session?.Disconnect();
+            }
+
             RestoreOriginalScreen();
         }
 
-        private void TransferMasterConsoleBackTo0009()
+        private bool ShouldTransferMasterConsoleTo0009(J3270Session session)
         {
-            if (!IsMvsConsole || !_holdsMasterConsole)
-                return;
-            _holdsMasterConsole = false;
+            if (!IsMvsConsole || !_holdsMasterConsole || session == null || !session.IsConnected)
+                return false;
+            // z/OS (Modern Z) has no 0009 console and rejects the obsolete MVS 3.8j "mstcons" keyword
+            if (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode)
+                return false;
+            return true;
+        }
 
-            if (BuiltInSession == null || !BuiltInSession.IsConnected)
-                return;
-
+        private static void SendTransferMasterConsoleTo0009(J3270Session session)
+        {
             try
             {
                 // Since 0010 currently holds MSTCONS, issue "v 009,mstcons" directly from 0010
                 // before closing the socket so 0009 regains MASTER authority (for TK5 shutdown / QUIESCE).
-                BuiltInSession.Screen.ResetKeyboardLock();
-                BuiltInSession.Screen.Home();
-                BuiltInSession.Screen.EraseEof();
+                session.Screen.ResetKeyboardLock();
+                session.Screen.Home();
+                session.Screen.EraseEof();
                 const string cmd = "v 009,mstcons";
                 for (int i = 0; i < cmd.Length; i++)
-                    BuiltInSession.Screen.TypeAsciiChar(cmd[i]);
-                BuiltInSession.SendEnter();
-                System.Threading.Thread.Sleep(150);
+                    session.Screen.TypeAsciiChar(cmd[i]);
+                session.SendEnter();
             }
             catch { }
+        }
+
+        private static async Task TransferMasterConsoleAndDisconnectAsync(J3270Session session)
+        {
+            SendTransferMasterConsoleTo0009(session);
+            await Task.Delay(150);
+            try { session.Disconnect(); } catch { }
+            try { session.Dispose(); } catch { }
+        }
+
+        private void TransferMasterConsoleBackTo0009Immediate()
+        {
+            if (!ShouldTransferMasterConsoleTo0009(BuiltInSession))
+                return;
+            _holdsMasterConsole = false;
+            SendTransferMasterConsoleTo0009(BuiltInSession);
         }
 
         private static async Task<bool> IsHerculesDeviceOpenNowAsync(string targetCuu)
@@ -534,28 +565,50 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private Texture2D _appliedLiveTex;
+        private bool _crtMaterialConfigured;
+        private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
+        private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
+        private static readonly int SpecularHighlightsId = Shader.PropertyToID("_SpecularHighlights");
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        private void ConfigureAntiGlareCrtMaterialOnce()
+        {
+            if (_crtMaterialConfigured || _screenMaterialInstance == null)
+                return;
+            _crtMaterialConfigured = true;
+
+            // Anti-glare matte CRT surface so overhead fluorescent troffers never wash out the display
+            if (_screenMaterialInstance.HasProperty(SmoothnessId))
+                _screenMaterialInstance.SetFloat(SmoothnessId, 0.05f);
+            if (_screenMaterialInstance.HasProperty(MetallicId))
+                _screenMaterialInstance.SetFloat(MetallicId, 0f);
+            if (_screenMaterialInstance.HasProperty(SpecularHighlightsId))
+                _screenMaterialInstance.SetFloat(SpecularHighlightsId, 0f);
+            _screenMaterialInstance.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            _screenMaterialInstance.EnableKeyword("_EMISSION");
+        }
+
         private void ApplyLiveTexture(Texture2D tex)
         {
             EnsureScreenRenderer();
             if (_screenMaterialInstance == null)
                 return;
 
-            // Anti-glare matte CRT surface so overhead fluorescent troffers never wash out the display
-            if (_screenMaterialInstance.HasProperty("_Smoothness"))
-                _screenMaterialInstance.SetFloat("_Smoothness", 0.05f);
-            if (_screenMaterialInstance.HasProperty("_Metallic"))
-                _screenMaterialInstance.SetFloat("_Metallic", 0f);
-            if (_screenMaterialInstance.HasProperty("_SpecularHighlights"))
-                _screenMaterialInstance.SetFloat("_SpecularHighlights", 0f);
-            _screenMaterialInstance.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            ConfigureAntiGlareCrtMaterialOnce();
 
-            if (_screenMaterialInstance.HasProperty("_BaseMap"))
-                _screenMaterialInstance.SetTexture("_BaseMap", tex);
-            if (_screenMaterialInstance.HasProperty("_EmissionMap"))
+            if (ReferenceEquals(_appliedLiveTex, tex))
+                return;
+            _appliedLiveTex = tex;
+
+            if (_screenMaterialInstance.HasProperty(BaseMapId))
+                _screenMaterialInstance.SetTexture(BaseMapId, tex);
+            if (_screenMaterialInstance.HasProperty(EmissionMapId))
             {
-                _screenMaterialInstance.EnableKeyword("_EMISSION");
-                _screenMaterialInstance.SetTexture("_EmissionMap", tex);
-                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.95f);
+                _screenMaterialInstance.SetTexture(EmissionMapId, tex);
+                _screenMaterialInstance.SetColor(EmissionColorId, Color.white * 0.95f);
             }
             if (_phosphorGlowLight != null)
                 _phosphorGlowLight.intensity = 0.22f;
@@ -567,23 +620,17 @@ namespace ComputerRoom.Devices
             if (_screenMaterialInstance == null)
                 return;
 
+            ConfigureAntiGlareCrtMaterialOnce();
+            _appliedLiveTex = null;
+
             var blankTex = ProceduralDeviceArt.GetBlank3279ScreenTexture();
 
-            if (_screenMaterialInstance.HasProperty("_Smoothness"))
-                _screenMaterialInstance.SetFloat("_Smoothness", 0.05f);
-            if (_screenMaterialInstance.HasProperty("_Metallic"))
-                _screenMaterialInstance.SetFloat("_Metallic", 0f);
-            if (_screenMaterialInstance.HasProperty("_SpecularHighlights"))
-                _screenMaterialInstance.SetFloat("_SpecularHighlights", 0f);
-            _screenMaterialInstance.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-
-            if (_screenMaterialInstance.HasProperty("_BaseMap"))
-                _screenMaterialInstance.SetTexture("_BaseMap", blankTex);
-            if (_screenMaterialInstance.HasProperty("_EmissionMap"))
+            if (_screenMaterialInstance.HasProperty(BaseMapId))
+                _screenMaterialInstance.SetTexture(BaseMapId, blankTex);
+            if (_screenMaterialInstance.HasProperty(EmissionMapId))
             {
-                _screenMaterialInstance.EnableKeyword("_EMISSION");
-                _screenMaterialInstance.SetTexture("_EmissionMap", blankTex);
-                _screenMaterialInstance.SetColor("_EmissionColor", Color.white * 0.25f);
+                _screenMaterialInstance.SetTexture(EmissionMapId, blankTex);
+                _screenMaterialInstance.SetColor(EmissionColorId, Color.white * 0.25f);
             }
             if (_phosphorGlowLight != null)
                 _phosphorGlowLight.intensity = 0.03f;
@@ -596,12 +643,12 @@ namespace ComputerRoom.Devices
 
         private void OnApplicationQuit()
         {
-            TransferMasterConsoleBackTo0009();
+            TransferMasterConsoleBackTo0009Immediate();
         }
 
         private void OnDestroy()
         {
-            TransferMasterConsoleBackTo0009();
+            TransferMasterConsoleBackTo0009Immediate();
             BuiltInSession?.Dispose();
             BuiltInSession = null;
             _crtRenderer?.Dispose();

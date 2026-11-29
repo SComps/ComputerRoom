@@ -29,6 +29,13 @@ namespace j3270
         private int _texW;
         private int _texH;
         private Color32[] _pixels;
+        private Cell3270[] _cellSnapshot;
+        private string _cachedModelStr = "IBM-3279 (24x80)";
+        private readonly StringBuilder _oiaSb = new StringBuilder(128);
+        private string _lastPlainTextRef;
+        private string[] _cachedPlainTextLines;
+        private static readonly string[] PlainTextSeparators = { "\r\n", "\n" };
+        private static readonly string[] WaitingPlainTextLines = { "Waiting for Hercules console syslog..." };
 
         private static readonly Color32 BgColor = new Color32(6, 10, 8, 255);
         private static readonly Color32 OiaBarColor = new Color32(28, 75, 130, 255);
@@ -54,6 +61,7 @@ namespace j3270
 
             _screenRows = rows;
             _screenCols = cols;
+            _cachedModelStr = $"IBM-3279 ({rows}x{cols})";
             _texW = cols * CellW;
             _texH = (rows + 1) * CellH; // +1 row for OIA status line
             _pixels = new Color32[_texW * _texH];
@@ -124,8 +132,9 @@ namespace j3270
                 }
             }
 
-            var cells = session.Screen.SnapshotCells(out int cursorPos, out bool locked, out bool insertMode);
-            if (cells.Length < rows * cols)
+            int cellCount = session.Screen.SnapshotCells(ref _cellSnapshot, out int cursorPos, out bool locked, out bool insertMode);
+            var cells = _cellSnapshot;
+            if (cells == null || cellCount < rows * cols)
                 return;
 
             byte activeFa = 0;
@@ -288,16 +297,26 @@ namespace j3270
                 }
             }
 
-            // OIA status line separator (row = rows)
+            // OIA status line separator (row = rows) — zero-allocation StringBuilder formatting
             int oiaY = rows * CellH;
             FillRect(0, oiaY, _texW, 2, OiaBarColor);
             int curRow = (cursorPos / cols) + 1;
             int curCol = (cursorPos % cols) + 1;
-            string lockStr = locked ? "X SYSTEM" : "READY   ";
-            string modeStr = session.IsTn3270E ? "TN3270E" : "TN3270 ";
-            string modelStr = $"IBM-3279 ({rows}x{cols})";
-            string status = $" 4A  {modelStr}  {modeStr}  {lockStr}  {session.ConnectedHost}:{session.ConnectedPort}   {curRow:00}/{curCol:00}";
-            DrawString(status, 0, oiaY + 2, new Color32(100, 210, 255, 255), false);
+            _oiaSb.Clear();
+            _oiaSb.Append(" 4A  ");
+            _oiaSb.Append(_cachedModelStr);
+            _oiaSb.Append(session.IsTn3270E ? "  TN3270E  " : "  TN3270   ");
+            _oiaSb.Append(locked ? "X SYSTEM  " : "READY     ");
+            _oiaSb.Append(session.ConnectedHost);
+            _oiaSb.Append(':');
+            _oiaSb.Append(session.ConnectedPort);
+            _oiaSb.Append("   ");
+            if (curRow < 10) _oiaSb.Append('0');
+            _oiaSb.Append(curRow);
+            _oiaSb.Append('/');
+            if (curCol < 10) _oiaSb.Append('0');
+            _oiaSb.Append(curCol);
+            DrawStringBuilder(_oiaSb, 0, oiaY + 2, new Color32(100, 210, 255, 255), false);
             if (insertMode)
             {
                 int insX = Math.Max(0, _texW - 6 * CellW);
@@ -345,9 +364,21 @@ namespace j3270
             var amber = new Color32(255, 210, 72, 255);
             var cyan = new Color32(100, 210, 255, 255);
 
-            var rawLines = string.IsNullOrEmpty(bodyText)
-                ? new[] { "Waiting for Hercules console syslog..." }
-                : bodyText.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+            string[] rawLines;
+            if (string.IsNullOrEmpty(bodyText))
+            {
+                rawLines = WaitingPlainTextLines;
+            }
+            else if (ReferenceEquals(bodyText, _lastPlainTextRef) && _cachedPlainTextLines != null)
+            {
+                rawLines = _cachedPlainTextLines;
+            }
+            else
+            {
+                _lastPlainTextRef = bodyText;
+                _cachedPlainTextLines = bodyText.Split(PlainTextSeparators, StringSplitOptions.None);
+                rawLines = _cachedPlainTextLines;
+            }
 
             int start = Math.Max(0, rawLines.Length - 24);
             int row = 0;
@@ -453,6 +484,23 @@ namespace j3270
             foreach (char ch in text)
             {
                 if (x + CellW > _texW) break;
+                if (ch > ' ')
+                {
+                    if (!TryDrawBoxDrawingChar(ch, x, startY, color))
+                        DrawGlyph(ch, x, startY, color, bold);
+                }
+                x += CellW;
+            }
+        }
+
+        private void DrawStringBuilder(StringBuilder sb, int startX, int startY, Color32 color, bool bold)
+        {
+            int x = startX;
+            int len = sb.Length;
+            for (int i = 0; i < len; i++)
+            {
+                if (x + CellW > _texW) break;
+                char ch = sb[i];
                 if (ch > ' ')
                 {
                     if (!TryDrawBoxDrawingChar(ch, x, startY, color))

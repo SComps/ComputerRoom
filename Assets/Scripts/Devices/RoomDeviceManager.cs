@@ -463,6 +463,18 @@ namespace ComputerRoom.Devices
             _ = PollLiveTelemetryAsync();
         }
 
+        private async Task<string> SafeGetSyslogTailAsync()
+        {
+            try
+            {
+                return Client != null ? await Client.GetSyslogAsync(4) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private async Task PollLiveTelemetryAsync()
         {
             if (_isPollingTelemetry || Client == null || Client.IsSimulated)
@@ -471,7 +483,12 @@ namespace ComputerRoom.Devices
             _isPollingTelemetry = true;
             try
             {
-                var telemetry = await Client.GetSilentTelemetryAsync();
+                // Run silent telemetry and syslog tail concurrently so remote Hercules hosts take 1 RTT instead of 2
+                var telemetryTask = Client.GetSilentTelemetryAsync();
+                var syslogTask = SafeGetSyslogTailAsync();
+                await Task.WhenAll(telemetryTask, syslogTask);
+
+                var telemetry = telemetryTask.Result;
                 if (!telemetry.Success)
                     return;
 
@@ -500,17 +517,13 @@ namespace ComputerRoom.Devices
 
                 // Detect any new MVS/Hercules console output as real system activity (catches fast sub-millisecond MVS bursts)
                 bool syslogChanged = false;
-                try
+                string tail = syslogTask.Result;
+                if (!string.IsNullOrEmpty(tail))
                 {
-                    var tail = await Client.GetSyslogAsync(4);
-                    if (!string.IsNullOrEmpty(tail))
-                    {
-                        if (!string.IsNullOrEmpty(_lastSyslogTail) && tail != _lastSyslogTail)
-                            syslogChanged = true;
-                        _lastSyslogTail = tail;
-                    }
+                    if (!string.IsNullOrEmpty(_lastSyslogTail) && tail != _lastSyslogTail)
+                        syslogChanged = true;
+                    _lastSyslogTail = tail;
                 }
-                catch { }
 
                 if (Mainframe != null)
                     Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy || syslogChanged);
