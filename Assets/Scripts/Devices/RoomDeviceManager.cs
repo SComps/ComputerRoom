@@ -1329,12 +1329,12 @@ namespace ComputerRoom.Devices
 
         private async Task VaryMasterConsoleAfterIplAsync()
         {
-            // MVS 3.8j uses `/v <cuu>,console` and `/v <cuu>,mstcons` (obsolete syntax on z/OS, which uses CONSOLxx / V CN(...))
             var activeOs = MainframeOsProfiles.Parse(Config?.MainframeOs).Os;
-            if (activeOs != MainframeOsType.Mvs38j || IsModernZMode)
+            if (activeOs != MainframeOsType.Mvs38j && activeOs != MainframeOsType.Zos)
                 return;
 
-            await Task.Delay(18000);
+            bool isZos = activeOs == MainframeOsType.Zos || IsModernZMode;
+            await Task.Delay(isZos ? 2000 : 18000);
             if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
                 return;
 
@@ -1360,15 +1360,21 @@ namespace ComputerRoom.Devices
             string shortCuu = cuu.TrimStart('0');
             if (shortCuu.Length < 3) shortCuu = shortCuu.PadLeft(3, '0');
             await Client.SendCommandAsync($"/v {shortCuu},console");
-            await Task.Delay(350);
-            await Client.SendCommandAsync($"/v {shortCuu},mstcons");
+            if (!isZos)
+            {
+                await Task.Delay(350);
+                await Client.SendCommandAsync($"/v {shortCuu},mstcons");
+            }
             await Task.Delay(500);
             if (MvsConsoleTerminal != null && MvsConsoleTerminal.IsBuiltInConnected)
             {
                 MvsConsoleTerminal.BuiltInSession?.SendEnter();
             }
-            await Task.Delay(400);
-            await Client.SendCommandAsync("/d t");
+            if (!isZos)
+            {
+                await Task.Delay(400);
+                await Client.SendCommandAsync("/d t");
+            }
         }
 
         public void ShutdownAllSessions()

@@ -308,8 +308,9 @@ namespace ComputerRoom.Devices
                     if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
                     {
                         var activeOs = MainframeOsProfiles.Parse(RoomDeviceManager.Instance?.Config?.MainframeOs).Os;
-                        bool isMvs38j = activeOs == MainframeOsType.Mvs38j &&
-                                        !(RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode);
+                        bool isMvsFamily = activeOs == MainframeOsType.Mvs38j || activeOs == MainframeOsType.Zos;
+                        bool isZos = activeOs == MainframeOsType.Zos ||
+                                     (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode);
 
                         // 1. Wait for Telnet negotiation & first 3270 record
                         int waitedMs = 0;
@@ -319,30 +320,34 @@ namespace ComputerRoom.Devices
                             waitedMs += 100;
                         }
 
-                        if (isMvs38j)
+                        if (isMvsFamily)
                         {
-                            // 2. Post-check: verify via Hercules' silent device list that 0010 actually became open.
-                            //    If 0010 is NOT open, disconnect immediately and do NOT issue /v 010!
-                            bool confirmed0010 = await VerifyHerculesDeviceOpenAsync(targetCuu, 3000);
-                            if (!confirmed0010)
+                            // 2. Post-check: verify via Hercules' silent device list that the console CUU actually became open.
+                            bool confirmedOpen = await VerifyHerculesDeviceOpenAsync(targetCuu, 3000);
+                            if (!confirmedOpen)
                             {
                                 BuiltInSession.Disconnect();
                                 RestoreOriginalScreen();
-                                return $"ERROR: Hercules did not attach device {targetCuu} (LU=CONSOLE) — disconnected to prevent using another device.";
+                                return $"ERROR: Hercules did not attach device {targetCuu} — disconnected to prevent using another device.";
                             }
 
-                            // 3. ONLY after 0010 is confirmed attached in Hercules, vary 010 online and assign Master Console
-                            //    authority from 0009 (never pass auth=all, which demotes 010 from MASTER and blocks QUIESCE).
+                            // 3. Vary the console online automatically (both MVS 3.8j and z/OS support `v <cuu>,console`;
+                            //    only MVS 3.8j uses `v <cuu>,mstcons`).
                             string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
                             await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
-                            await Task.Delay(350);
-                            await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
+                            if (!isZos)
+                            {
+                                await Task.Delay(350);
+                                await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
+                            }
                             _holdsMasterConsole = true;
                             await Task.Delay(400);
-                            // Send ENTER key from the 0010 terminal to activate DIDOCS display
                             BuiltInSession?.SendEnter();
-                            await Task.Delay(400);
-                            await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                            if (!isZos)
+                            {
+                                await Task.Delay(400);
+                                await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                            }
                         }
                     }
 
