@@ -639,15 +639,16 @@ namespace ComputerRoom.Devices
                 Mainframe.RefreshDymoLabel();
             }
 
-            // Mount the wall-mounted Digital LED "SINCE LAST IPL" uptime sign on the North wall right of the wall clock
+            // Mount the wall-mounted Digital LED "SINCE LAST IPL" uptime sign on the North wall left of the wall clock
+            // (so the tall zEnterprise CPU on the right never obscures the digits from the operator console desk)
             float northWallZ = (RoomScaler != null ? RoomScaler.CurrentDepth * 0.5f : 9.5f) - 0.06f;
             if (UptimeSign == null)
             {
-                UptimeSign = IplUptimeSign.CreateOnWall(transform.parent, new Vector3(2.45f, 2.58f, northWallZ), 180f);
+                UptimeSign = IplUptimeSign.CreateOnWall(transform.parent, new Vector3(-2.35f, 2.60f, northWallZ), 180f);
             }
             else
             {
-                UptimeSign.transform.position = new Vector3(2.45f, 2.58f, northWallZ);
+                UptimeSign.transform.position = new Vector3(-2.35f, 2.60f, northWallZ);
             }
 
             // Query Hercules `uptime` ONLY once on startup/connect for this host, then tick locally
@@ -1328,14 +1329,12 @@ namespace ComputerRoom.Devices
 
         private async Task VaryMasterConsoleAfterIplAsync()
         {
-            // Only MVS / z/OS support varying a 3270 as Master Console (VM/370, VM/SP, z/VM do not)
+            // MVS 3.8j uses `/v <cuu>,console` and `/v <cuu>,mstcons` (obsolete syntax on z/OS, which uses CONSOLxx / V CN(...))
             var activeOs = MainframeOsProfiles.Parse(Config?.MainframeOs).Os;
-            if (activeOs != MainframeOsType.Mvs38j && activeOs != MainframeOsType.Zos)
+            if (activeOs != MainframeOsType.Mvs38j || IsModernZMode)
                 return;
 
-            // For an already-running z/Arch (z/OS ADCD) host, attempt to vary the remaining console quickly;
-            // for freshly IPL'd S/370 TK5, wait 18s for MVS IPL to finish.
-            await Task.Delay(IsModernZMode ? 2500 : 18000);
+            await Task.Delay(18000);
             if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
                 return;
 

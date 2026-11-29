@@ -308,7 +308,8 @@ namespace ComputerRoom.Devices
                     if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
                     {
                         var activeOs = MainframeOsProfiles.Parse(RoomDeviceManager.Instance?.Config?.MainframeOs).Os;
-                        bool isMvsFamily = activeOs == MainframeOsType.Mvs38j || activeOs == MainframeOsType.Zos;
+                        bool isMvs38j = activeOs == MainframeOsType.Mvs38j &&
+                                        !(RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode);
 
                         // 1. Wait for Telnet negotiation & first 3270 record
                         int waitedMs = 0;
@@ -318,7 +319,7 @@ namespace ComputerRoom.Devices
                             waitedMs += 100;
                         }
 
-                        if (isMvsFamily)
+                        if (isMvs38j)
                         {
                             // 2. Post-check: verify via Hercules' silent device list that 0010 actually became open.
                             //    If 0010 is NOT open, disconnect immediately and do NOT issue /v 010!
