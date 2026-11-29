@@ -1,5 +1,5 @@
 ; =============================================================================
-; IBM System/370 Computer Room — Inno Setup 6 Windows Installer Script
+; IBM Mainframe Computer Room — Inno Setup 6 Windows Installer Script
 ; Produces a single self-contained ComputerRoom-Setup.exe including:
 ;   - ComputerRoom.exe + Unity 6 runtime
 ;   - Bundled MVS 3.8j TK5 Hercules distribution (mvs-tk5)
@@ -34,19 +34,19 @@
 [Setup]
 #if BundleEdition == "Vm370Ce"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}
-AppName=IBM System/370 Computer Room (VM/370-CE)
+AppName=IBM Mainframe Computer Room (VM/370-CE)
 DefaultDirName={autopf}\ComputerRoom-VM370
-DefaultGroupName=IBM System 370 Computer Room (VM370)
+DefaultGroupName=IBM Mainframe Computer Room (VM370)
 #elif Str(IncludeTk5) != "0"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
-AppName=IBM System/370 Computer Room (MVS TK5)
+AppName=IBM Mainframe Computer Room (MVS TK5)
 DefaultDirName={autopf}\ComputerRoom-TK5
-DefaultGroupName=IBM System 370 Computer Room (TK5)
+DefaultGroupName=IBM Mainframe Computer Room (TK5)
 #else
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}
-AppName=IBM System/370 Computer Room (Viewer Only)
+AppName=IBM Mainframe Computer Room (Viewer Only)
 DefaultDirName={autopf}\ComputerRoom
-DefaultGroupName=IBM System 370 Computer Room
+DefaultGroupName=IBM Mainframe Computer Room
 #endif
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
@@ -89,13 +89,13 @@ Name: "compact"; Description: "Viewer Only (Connect to Your Existing MVS TK5 / V
 
 [Components]
 #if BundleEdition == "Vm370Ce"
-Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
+Name: "core"; Description: "IBM Mainframe Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
 Name: "vm370"; Description: "Bundled VM/370 Community Edition (VM370CE.V1.R1.2 + Hercules HTTP Root)"; Types: full
 #elif Str(IncludeTk5) != "0"
-Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
+Name: "core"; Description: "IBM Mainframe Computer Room (3D Mainframe Viewer)"; Types: full compact custom; Flags: fixed
 Name: "tk5"; Description: "Bundled MVS 3.8j TK5 Mainframe Distribution (Hercules)"; Types: full
 #else
-Name: "core"; Description: "IBM System/370 Computer Room (3D Mainframe Viewer — No Mainframe OS Overwrite)"; Types: compact; Flags: fixed
+Name: "core"; Description: "IBM Mainframe Computer Room (3D Mainframe Viewer — No Mainframe OS Overwrite)"; Types: compact; Flags: fixed
 #endif
 
 [Tasks]
@@ -134,27 +134,27 @@ Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Chec
 
 [Icons]
 #if BundleEdition == "Vm370Ce"
-Name: "{group}\IBM System 370 Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\IBM System 370 Computer Room (VM370 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\IBM Mainframe Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM Mainframe Computer Room (VM370 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM System 370 Computer Room (VM370)"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM System 370 Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall IBM Mainframe Computer Room (VM370)"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IBM Mainframe Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #elif Str(IncludeTk5) != "0"
-Name: "{group}\IBM System 370 Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\IBM System 370 Computer Room (TK5 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\IBM Mainframe Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM Mainframe Computer Room (TK5 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM System 370 Computer Room (TK5)"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM System 370 Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall IBM Mainframe Computer Room (TK5)"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IBM Mainframe Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #else
-Name: "{group}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\IBM System 370 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\IBM Mainframe Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\IBM Mainframe Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM System 370 Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM System 370 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall IBM Mainframe Computer Room"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\IBM Mainframe Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #endif
 
 [Run]
-Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM System/370 Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainframe Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 #if Str(IncludeTk5) != "0"
 [Code]

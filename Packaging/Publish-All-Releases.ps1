@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    One-command release publisher for IBM System/370 Computer Room.
+    One-command release publisher for IBM Mainframe Computer Room.
     Builds and verifies Windows x64 and/or Linux x64 release artifacts + SHA256SUMS:
       Windows (4 files):
         1. ComputerRoom-Windows-Portable-ViewerOnly-<Version>.zip   (No mvs-tk5 — safe for updates & VM/370)
@@ -90,7 +90,7 @@ $doFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Varia
 $doFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host " IBM System/370 Computer Room — Publish Release Artifacts"        -ForegroundColor Cyan
+Write-Host " IBM Mainframe Computer Room — Publish Release Artifacts"        -ForegroundColor Cyan
 Write-Host " Version: $Version  |  Platform: $Platform  |  Variant: $Variant" -ForegroundColor Cyan
 Write-Host "================================================================" -ForegroundColor Cyan
 

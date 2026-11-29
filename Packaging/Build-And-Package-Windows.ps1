@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Builds and packages IBM System/370 Computer Room for Windows x64,
+    Builds and packages IBM Mainframe Computer Room for Windows x64,
     including the bundled MVS 3.8j TK5 distribution, a portable ZIP,
     and an Inno Setup 6 Windows Installer (.exe).
 
@@ -84,7 +84,7 @@ New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " IBM System/370 Computer Room — Windows Build & Packaging"    -ForegroundColor Cyan
+Write-Host " IBM Mainframe Computer Room — Windows Build & Packaging"    -ForegroundColor Cyan
 Write-Host " Version: $Version"                                            -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 

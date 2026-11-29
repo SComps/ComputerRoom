@@ -845,7 +845,10 @@ namespace ComputerRoom.UI
 
         private void DrawMainframeBody(MainframeUnit mf)
         {
-            _mainframeTab = GUILayout.Toolbar(_mainframeTab, new[] { "System/370 Control Panel", "Discovered Hercules Device Inventory" });
+            string mfTabLabel = (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode)
+                ? "IBM zEnterprise Control Panel"
+                : "System/370 Control Panel";
+            _mainframeTab = GUILayout.Toolbar(_mainframeTab, new[] { mfTabLabel, "Discovered Hercules Device Inventory" });
             GUILayout.Space(8);
 
             if (_mainframeTab == 0)
@@ -2247,7 +2250,7 @@ namespace ComputerRoom.UI
                 : "Stay in Computer Room (Esc)";
 
             GUILayout.Space(24);
-            GUILayout.Label("Leave the IBM System/370 Computer Room?", _headerStyle);
+            GUILayout.Label("Leave the IBM Mainframe Computer Room?", _headerStyle);
             GUILayout.Space(10);
             GUILayout.Label("Walking out the Exit Door will cleanly disconnect your local 3270 terminal sessions and close this application.");
             GUILayout.Label("Your Hercules mainframe instance will keep running untouched (and Patch will stay behind to guard the warm cabinets).");
@@ -3328,7 +3331,7 @@ namespace ComputerRoom.UI
             var rect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
-            GUILayout.Label("Welcome to IBM System/370 Computer Room — First-Time Setup", _headerStyle);
+            GUILayout.Label("Welcome to IBM Mainframe Computer Room — First-Time Setup", _headerStyle);
             GUILayout.Space(4);
 
             bool hasTk5 = !string.IsNullOrEmpty(_detectedTk5Dir);

@@ -1,27 +1,27 @@
-# IBM System/370 Computer Room
+# IBM Mainframe Computer Room
 
 **Step back onto the raised floor.**
 
-*IBM System/370 Computer Room* is a live, walkable 3D 1970s mainframe data center for **Windows x64** and **Linux x64** that connects to your **emulated Hercules** System/370 environment — complete with blinking operator consoles, clattering line printers, spinning 9-track tape reels, reference manuals, and a resident computer-room cat.
+*IBM Mainframe Computer Room* is a live, walkable 3D mainframe data center for **Windows x64** and **Linux x64** that connects to your **emulated Hercules** **System/370** or **IBM Z (`z/Arch`)** environment — complete with blinking operator consoles, clattering line printers, spinning tape drives & 3494 libraries, rotating alert beacons, reference manuals, and a resident computer-room cat.
 
-> **Latest Release:** [Download v1.0 on GitHub Releases](https://github.com/SComps/ComputerRoom/releases)
+> **Latest Release:** [Download v1.1 on GitHub Releases](https://github.com/SComps/ComputerRoom/releases)
 
 ---
 
 ## Highlights
 
-- **Interactive Emulated Hardware**  
-  Walk up to live **IBM System/370**, **3279 color terminals**, **3420 tape drives**, **2314 / 3350 / 3380 / 3390 DASD**, **3505 / 3525 card reader & punch**, **1403 / 3211 / 3203 line printers**, and an **IBM 3287** cluster printer — all driven by real-time Hercules telemetry.
-- **Built-In TN3270 / TN3270E Terminals**  
-  Click any 3279 terminal to operate emulated MVS, VM, or remote Hercules hosts right inside the room, with authentic **Model 2–5** geometry, **Insert mode**, **PF / PA / SysReq** keys, per-terminal saved connections, and smooth mouse-wheel camera zoom.
-- **Authentic Printing & Built-In PDF Viewer**  
-  Hear exact line-by-line 1403 chain impacts and 3287 dot-matrix passes, automatically render printouts to **IBM Plex Mono** greenbar, bluebar, or plain-paper **PDFs**, and read them directly in the built-in **PDFium** viewer.
-- **Walkable Reference Manuals Bookshelf**  
-  Browse local `.pdf`, `.txt`, and `.md` mainframe manuals right from the computer room rack (configurable in **F10 Settings**).
-- **1970s Raised-Floor Atmosphere**  
-  Fluorescent troffers, CRAC cooling units, walnut observation hallway, System/370 architecture wall chart, vintage sysprog details — and **Patch**, the computer-room cat (who naps on warm hardware until a 1403 starts hammering).
-- **Independent Audio Mix Controls**  
-  Adjust **Master**, **Printers**, and **AC / Mainframe Fans** volumes independently (or **Mute All**) live from **F10 Settings**.
+- **Classic System/370 & Modern IBM Z Data Center Modes**  
+  Automatically morphs between a 1970s **IBM System/370** raised floor (**3420** tape drives, **2314 / 3350 / 3380 / 3390** DASD, **3505 / 3525** card reader & punch, **1403 / 3211 / 3203** line printers) and a modern **IBM Z (`z/Arch`)** data center (**IBM zEnterprise** dual-frame CPU, **DS8000** storage frames, **IBM 3494** tape library with virtual auto-mount, **Brocade X6-8** FICON Director, and **Cisco Catalyst** switch rack) — or pick your preferred era in **F10 Settings**.
+- **Built-In TN3270 / TN3270E Terminals & 3D Direct-Type Focus**  
+  Click (`E` / Left-Click / `A`) any **3279** terminal for the full 2D console window, or press **`T` / Right-Click / `Y` (Triangle)** to smoothly lean in and type directly onto the curved **3D CRT screen** with zero keybinding conflicts. Supports **Model 2–5** geometry, **Insert mode**, **PF1–PF24 / PA / SysReq**, and automatic MVS / z/OS Master Console activation.
+- **Multi-Profile Manager & Live Hardware Provisioning**  
+  Switch seamlessly between local **TK5**, **VM/370-CE**, and remote **z/OS / Hercules** profiles in **F10 Settings → Profiles**, create & attach new **DASD volumes** (`dasdinit64` / `dasdinit`) and **virtual tapes** (`.aws` / `hetinit`) right from the room, and track uptime on the wall-mounted **`SINCE LAST IPL`** 7-segment LED sign.
+- **Operator Alert System (Rotating Beacons & Annunciator)**  
+  Live Hercules syslog monitoring drives twin overhead **Amber & Red rotating dome beacons**, a backlit 4-tile **Wall Annunciator Panel** (`WTOR REPLY`, `TAPE MOUNT`, `PRINT ATTN`, `CRIT ALARM`), and synthesized **3279 console beeps & critical chimes** — with one-click silence or shut-off controls.
+- **Authentic Printing, Flashback Spool Browser & Built-In PDF Viewer**  
+  Hear exact 1403 chain impacts and 3287 dot-matrix passes, browse remote **Flashback** or `sockdev` print queues in-room, automatically render printouts to **IBM Plex Mono** greenbar, bluebar, or plain-paper **PDFs**, and read them directly in the built-in **PDFium** viewer.
+- **Walkable Reference Manuals & Raised-Floor Atmosphere**  
+  Browse local `.pdf`, `.txt`, and `.md` mainframe manuals on the computer room rack, dial in independent **Master**, **Printers**, and **AC / Fans** volumes, and hang out with **Patch**, the computer-room cat.
 
 ---
 
@@ -48,10 +48,12 @@ Full **Keyboard + Mouse** and **Game Controller** (Xbox, PlayStation, Nintendo S
 | Walk / Sprint | `W` `A` `S` `D` or Arrow Keys (`Shift` to sprint) | Left Stick (click Left Stick to sprint) |
 | Look Around | Mouse | Right Stick |
 | Smooth Zoom / Reset | `Mouse Wheel` / `Middle Click` | — |
-| Interact with Device | `Left Click` or `E` | `A` (Xbox) / `Cross` (PS) / `B` (Switch) |
+| Interact with Device (2D Window) | `Left Click` or `E` | `A` (Xbox) / `Cross` (PS) / `B` (Switch) |
+| Focus 3D Terminal Screen | `Right Click` or `T` | `Y` (Xbox) / `Triangle` (PS) / `X` (Switch) |
 | Quick-Teleport Stations | `1` – `8` | D-Pad |
 | Settings | `F10` | `Menu` / `Options` / `+` / `Start` |
-| Close Panel / Release Cursor | `Esc` | `B` (Xbox) / `Circle` (PS) / `A` (Switch) |
+| Exit Prompt | `F12` | `View` / `Select` / `Share` |
+| Close Panel / Step Back | `Esc` | `B` (Xbox) / `Circle` (PS) / `A` (Switch) |
 
 See the included `USER_GUIDE.md` in each download for full setup, Hercules configuration, and operating instructions.
 

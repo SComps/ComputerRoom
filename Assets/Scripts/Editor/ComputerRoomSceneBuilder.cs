@@ -403,7 +403,7 @@ namespace ComputerRoom.Editor
             fps.CameraTransform = camGo.transform;
             fps.Stations = new List<StationBookmark>
             {
-                new StationBookmark { StationName = "1: IBM System/370", Position = new Vector3(0f, 0.05f, 1.65f), YawDegrees = 0f, PitchDegrees = 4f },
+                new StationBookmark { StationName = "1: IBM Mainframe", Position = new Vector3(0f, 0.05f, 1.65f), YawDegrees = 0f, PitchDegrees = 4f },
                 new StationBookmark { StationName = "2: Operator Console", Position = new Vector3(-1.65f, 0.05f, -0.55f), YawDegrees = -15f, PitchDegrees = 12f },
                 new StationBookmark { StationName = "3: 3420 Tape Drives", Position = new Vector3(2.9f, 0.05f, 0.4f), YawDegrees = 90f, PitchDegrees = 4f },
                 new StationBookmark { StationName = "4: 3505 Reader & 3525 Punch", Position = new Vector3(1.9f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },

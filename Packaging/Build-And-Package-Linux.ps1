@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Builds and packages IBM System/370 Computer Room for Linux x64,
+    Builds and packages IBM Mainframe Computer Room for Linux x64,
     producing portable/installable .tar.gz archives (ViewerOnly without mvs-tk5
     and/or FullWithTk5 including bundled mvs-tk5), complete with LF launcher
     and desktop installer scripts (run-computer-room.sh, install.sh, uninstall.sh).
@@ -80,7 +80,7 @@ $buildFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Va
 $buildFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " IBM System/370 Computer Room — Linux x64 Build & Packaging"  -ForegroundColor Cyan
+Write-Host " IBM Mainframe Computer Room — Linux x64 Build & Packaging"  -ForegroundColor Cyan
 Write-Host " Version: $Version  |  Variant: $Variant"                    -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
@@ -148,21 +148,21 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_DIR="$HOME/ComputerRoom"
 DESKTOP_ID="computer-room"
-APP_TITLE="IBM System/370 Computer Room"
+APP_TITLE="IBM Mainframe Computer Room"
 if [ -d "$SCRIPT_DIR/VM370CE.V1.R1.2" ]; then
     DEFAULT_DIR="$HOME/ComputerRoom-VM370"
     DESKTOP_ID="computer-room-vm370"
-    APP_TITLE="IBM System/370 Computer Room (VM370)"
+    APP_TITLE="IBM Mainframe Computer Room (VM370)"
 elif [ -d "$SCRIPT_DIR/mvs-tk5" ]; then
     DEFAULT_DIR="$HOME/ComputerRoom-TK5"
     DESKTOP_ID="computer-room-tk5"
-    APP_TITLE="IBM System/370 Computer Room (TK5)"
+    APP_TITLE="IBM Mainframe Computer Room (TK5)"
 fi
 INSTALL_DIR="${1:-$DEFAULT_DIR}"
 APP_MENU_DIR="$HOME/.local/share/applications"
 USER_DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null 2>&1 && xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 
-echo "Installing IBM System/370 Computer Room to: $INSTALL_DIR"
+echo "Installing IBM Mainframe Computer Room to: $INSTALL_DIR"
 mkdir -p "$INSTALL_DIR" "$APP_MENU_DIR"
 
 # Copy viewer files (excluding bundled mainframe dirs first so we never overwrite an existing mainframe system)
@@ -207,7 +207,7 @@ fi
 DESKTOP_CONTENT="[Desktop Entry]
 Type=Application
 Name=$APP_TITLE
-Comment=3D IBM System/370 Mainframe Computer Center for Hercules
+Comment=3D IBM Mainframe Computer Center for Hercules (System/370 & IBM Z)
 Exec=$INSTALL_DIR/run-computer-room.sh
 Icon=$INSTALL_DIR/ComputerRoomIcon.png
 Path=$INSTALL_DIR
