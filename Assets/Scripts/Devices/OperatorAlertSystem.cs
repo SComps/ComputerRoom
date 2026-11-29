@@ -301,7 +301,7 @@ namespace ComputerRoom.Devices
             domeMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             domeMat.EnableKeyword("_EMISSION");
             domeMat.renderQueue = (int)RenderQueue.Transparent;
-            domeMat.SetColor(BaseColorId, new Color(beaconColor.r, beaconColor.g, beaconColor.b, 0.28f));
+            domeMat.SetColor(BaseColorId, new Color(beaconColor.r, beaconColor.g, beaconColor.b, 0.52f));
             domeMat.SetColor(EmissionColorId, Color.black);
             domeMat.SetFloat("_Metallic", 0.05f);
             domeMat.SetFloat("_Smoothness", 0.94f);
@@ -486,10 +486,10 @@ namespace ComputerRoom.Devices
 
             if (_amberDomeRenderer != null)
             {
-                Color c = amberOn ? new Color(1.0f, 0.72f, 0.10f, 0.34f) : new Color(0.85f, 0.55f, 0.08f, 0.24f);
+                Color c = amberOn ? new Color(1.0f, 0.76f, 0.06f, 0.58f) : new Color(0.95f, 0.68f, 0.05f, 0.52f);
                 _amberDomeRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
-                _mpb.SetColor(EmissionColorId, amberOn ? new Color(0.85f, 0.52f, 0.04f) : Color.black);
+                _mpb.SetColor(EmissionColorId, amberOn ? new Color(0.95f, 0.60f, 0.04f) : Color.black);
                 _amberDomeRenderer.SetPropertyBlock(_mpb);
             }
             if (_amberBulbRenderer != null)
@@ -507,10 +507,10 @@ namespace ComputerRoom.Devices
 
             if (_redDomeRenderer != null)
             {
-                Color c = redOn ? new Color(1.0f, 0.16f, 0.10f, 0.36f) : new Color(0.80f, 0.14f, 0.10f, 0.24f);
+                Color c = redOn ? new Color(1.0f, 0.14f, 0.08f, 0.58f) : new Color(0.92f, 0.12f, 0.07f, 0.52f);
                 _redDomeRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
-                _mpb.SetColor(EmissionColorId, redOn ? new Color(0.95f, 0.12f, 0.06f) : Color.black);
+                _mpb.SetColor(EmissionColorId, redOn ? new Color(1.0f, 0.14f, 0.06f) : Color.black);
                 _redDomeRenderer.SetPropertyBlock(_mpb);
             }
             if (_redBulbRenderer != null)
