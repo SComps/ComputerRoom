@@ -116,6 +116,47 @@ namespace ComputerRoom.Core
         }
 
         /// <summary>
+        /// Detects Hercules' configured SCP command prefix character from the 0009 (3215-C / 1052-C)
+        /// device line (e.g. "0:0009 3215-C / noprompt" -> '/'). If 0009 is absent or does not
+        /// specify a single-char prefix token, returns Hercules' default '.'.
+        /// </summary>
+        public static char DetectScpPrefixFromDevlist(List<HerculesDeviceInfo> devices)
+        {
+            if (devices != null)
+            {
+                foreach (var d in devices)
+                {
+                    if (d == null) continue;
+                    bool isSysCons = string.Equals(d.CuuAddress, "0009", StringComparison.OrdinalIgnoreCase) ||
+                                     (d.DeviceType ?? "").StartsWith("3215", StringComparison.OrdinalIgnoreCase) ||
+                                     (d.DeviceType ?? "").StartsWith("1052", StringComparison.OrdinalIgnoreCase);
+                    if (!isSysCons) continue;
+
+                    string res = (d.AttachedResource ?? "").Trim();
+                    if (res.Length == 1 && !char.IsLetterOrDigit(res[0]) && res[0] != '*')
+                        return res[0];
+
+                    // Also scan RawLine tokens after device type for an explicit 1-char prefix (e.g. '/')
+                    if (!string.IsNullOrEmpty(d.RawLine))
+                    {
+                        var toks = d.RawLine.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        for (int i = 0; i < toks.Length; i++)
+                        {
+                            if (toks[i].Length == 1 && (toks[i][0] == '/' || toks[i][0] == '.'))
+                                return toks[i][0];
+                        }
+                    }
+
+                    // 0009 exists with no explicit prefix -> Hercules built-in default is '.'
+                    return '.';
+                }
+            }
+
+            // No 0009 defined (e.g. z/OS ADCD) -> Hercules default SCP prefix is '.'
+            return '.';
+        }
+
+        /// <summary>
         /// Parses Hercules `uptime` output such as:
         ///   "HHC02206I Uptime 3 weeks, 2 days, 23:35:07"
         ///   "HHC02206I Uptime 00:14:22"
