@@ -259,6 +259,8 @@ namespace ComputerRoom.Devices
             }
 
             var oldEasel = GameObject.Find("BlinkenlichtenEasel");
+            Vector3 easelPos = new Vector3(2.35f, 0f, -6.45f);
+            Quaternion easelRot = Quaternion.Euler(0f, 210f, 0f);
             if (oldEasel == null || oldEasel.transform.Find("PoleSign_v2") == null)
             {
                 if (oldEasel != null)
@@ -268,9 +270,14 @@ namespace ComputerRoom.Devices
                 }
                 DeviceModelBuilder.BuildBlinkenlichtenEasel(
                     RoomScaler != null ? RoomScaler.transform : null,
-                    new Vector3(-1.05f, 0f, -3.25f),
-                    152f,
+                    easelPos,
+                    210f,
                     palette);
+            }
+            else
+            {
+                oldEasel.transform.position = easelPos;
+                oldEasel.transform.rotation = easelRot;
             }
 
             float curW = RoomScaler != null ? RoomScaler.CurrentWidth : 22f;

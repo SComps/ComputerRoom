@@ -215,7 +215,7 @@ namespace ComputerRoom.Editor
             var roomScaler = BuildArchitecture(matFloor, matVentGrille, matCeiling, matWall, matIbmBlue, matOffWhite, matCharcoal, matAluminum, matGlass, matTroffer, matExitSign, matRedEpo, matYellowHazard, matLed, matS370ArchChart, matHallwayWalnut, matHallwayCarpet);
 
             // Place iconic 1970s "ACHTUNG! ... BLINKENLICHTEN" visitor easel near the spawn point
-            DeviceModelBuilder.BuildBlinkenlichtenEasel(roomScaler.transform, new Vector3(-1.05f, 0f, -3.25f), 152f, palette);
+            DeviceModelBuilder.BuildBlinkenlichtenEasel(roomScaler.transform, new Vector3(2.35f, 0f, -6.45f), 210f, palette);
 
             // Tape classic 1403 greenbar ASCII overstrike pin-up printout to the West wall behind the 3279 user terminals
             DeviceModelBuilder.BuildGreenbarPinupPoster(roomScaler.transform, new Vector3(-10.985f, 1.72f, 1.15f), 90f, palette);
