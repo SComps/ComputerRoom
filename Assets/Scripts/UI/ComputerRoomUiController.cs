@@ -778,15 +778,19 @@ namespace ComputerRoom.UI
 
                 var activeOsProf = MainframeOsProfiles.Parse(RoomDeviceManager.Instance?.Config?.MainframeOs);
                 bool isVmFamily = activeOsProf.Os == MainframeOsType.Vm370 || activeOsProf.Os == MainframeOsType.Vmsp || activeOsProf.Os == MainframeOsType.Zvm73;
-                string shutdownHeader = isVmFamily ? $"System Shutdown ({activeOsProf.DisplayName} / Hercules)" : "System Shutdown (MVS TK5 / Hercules)";
-                string shutdownDesc = isVmFamily
-                    ? $"Gracefully shut down {activeOsProf.DisplayName} via CP SHUTDOWN (does not close Computer Room)."
-                    : "Gracefully shut down MVS 3.8j TK5 and exit Hercules (does not close Computer Room).";
-                string shutdownBtn = isVmFamily ? $"Shutdown {activeOsProf.DisplayName}..." : "Shutdown MVS (TK5)...";
-                string shutdownConfirmLabel = isVmFamily
-                    ? $"Confirm Graceful {activeOsProf.DisplayName} Shutdown (/shutdown)"
-                    : "Confirm Graceful MVS Shutdown (script scripts/shutdown)";
-                string shutdownCmd = isVmFamily ? "/shutdown" : "script scripts/shutdown";
+                bool isZos = activeOsProf.Os == MainframeOsType.Zos ||
+                             (!isVmFamily && RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode);
+
+                string osLabel = isZos ? "z/OS" : (isVmFamily ? activeOsProf.DisplayName : "MVS 3.8j TK5");
+                string shutdownCmd = isZos ? ".%netv shutsys" : (isVmFamily ? "/shutdown" : "/S SHUTDOWN");
+                string shutdownHeader = $"System Shutdown ({osLabel} / Hercules)";
+                string shutdownDesc = isZos
+                    ? "Gracefully shut down z/OS via NetView SHUTSYS (does not close Computer Room)."
+                    : (isVmFamily
+                        ? $"Gracefully shut down {activeOsProf.DisplayName} via CP SHUTDOWN (does not close Computer Room)."
+                        : "Gracefully shut down MVS 3.8j TK5 via /S SHUTDOWN (does not close Computer Room).");
+                string shutdownBtn = $"Shutdown {osLabel}...";
+                string shutdownConfirmLabel = $"Confirm Graceful {osLabel} Shutdown ({shutdownCmd})";
 
                 GUILayout.Space(14);
                 GUILayout.BeginVertical(GUI.skin.box);
