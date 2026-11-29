@@ -708,31 +708,44 @@ namespace ComputerRoom.Devices
                     }
                 }
 
-                // z/OS ADCD support: when no 0010/GROUP=CONSOLE exists, ungrouped 3270s (e.g. 0060-0062)
-                // serve as MCS consoles. The host tmux session typically holds 0060 (IsOpen=true), so
-                // pick the first remaining free ungrouped 3270 (e.g. 0061) and try varying it as master console.
+                // When no 0009/0010/GROUP=CONSOLE exists (e.g. z/OS ADCD or custom Hercules setups),
+                // bind the first available 3270 terminal (preferring an unconnected ungrouped console
+                // like 0061 over host-occupied 0060, or falling back to the first free 3270 regardless of LU).
                 if (mvsCon == null)
                 {
-                    bool hasGroupedTerms = false;
+                    bool has0009 = false;
+                    foreach (var c in consoles)
+                    {
+                        if (c.CuuAddress == "0009" || c.DeviceType.StartsWith("3215") || c.DeviceType.StartsWith("1052"))
+                        {
+                            has0009 = true;
+                            break;
+                        }
+                    }
+
+                    var candidate3270s = new List<HerculesDeviceInfo>();
                     var ungrouped3270s = new List<HerculesDeviceInfo>();
                     foreach (var t in allTermsForConsoleCheck)
                     {
                         bool isTcam = string.Equals(t.TerminalGroup, "TCAM", StringComparison.OrdinalIgnoreCase) ||
                                       (!string.IsNullOrEmpty(t.RawLine) && t.RawLine.IndexOf("TCAM", StringComparison.OrdinalIgnoreCase) >= 0);
                         if (isTcam) continue;
+                        candidate3270s.Add(t);
                         if (string.IsNullOrWhiteSpace(t.TerminalGroup))
                             ungrouped3270s.Add(t);
-                        else
-                            hasGroupedTerms = true;
                     }
 
-                    if (ungrouped3270s.Count > 0 && (useModernZ || hasGroupedTerms))
+                    if (!has0009 && candidate3270s.Count > 0)
                     {
-                        foreach (var u in ungrouped3270s)
-                            claimedConsoleCuus.Add(u.CuuAddress);
+                        var pool = ungrouped3270s.Count > 0 ? ungrouped3270s : candidate3270s;
+                        if (ungrouped3270s.Count > 0)
+                        {
+                            foreach (var u in ungrouped3270s)
+                                claimedConsoleCuus.Add(u.CuuAddress);
+                        }
 
-                        // Prefer the first unconnected console terminal (skipping e.g. 0060 held by host tmux)
-                        foreach (var u in ungrouped3270s)
+                        // Prefer the first unconnected 3270 (skipping e.g. 0060 held by host tmux)
+                        foreach (var u in pool)
                         {
                             if (!u.IsOpen)
                             {
@@ -741,7 +754,9 @@ namespace ComputerRoom.Devices
                             }
                         }
                         if (mvsCon == null)
-                            mvsCon = ungrouped3270s[ungrouped3270s.Count - 1];
+                            mvsCon = pool[0];
+
+                        claimedConsoleCuus.Add(mvsCon.CuuAddress);
                     }
                 }
 
@@ -1313,6 +1328,11 @@ namespace ComputerRoom.Devices
 
         private async Task VaryMasterConsoleAfterIplAsync()
         {
+            // Only MVS / z/OS support varying a 3270 as Master Console (VM/370, VM/SP, z/VM do not)
+            var activeOs = MainframeOsProfiles.Parse(Config?.MainframeOs).Os;
+            if (activeOs != MainframeOsType.Mvs38j && activeOs != MainframeOsType.Zos)
+                return;
+
             // For an already-running z/Arch (z/OS ADCD) host, attempt to vary the remaining console quickly;
             // for freshly IPL'd S/370 TK5, wait 18s for MVS IPL to finish.
             await Task.Delay(IsModernZMode ? 2500 : 18000);
