@@ -41,13 +41,21 @@ namespace ComputerRoom.Devices
         private Material _housingMat;
         private Material _trimMat;
 
-        // Rotating beacon visuals & sweeping lights
+        // Rotating beacon visuals, internal reflectors, camera glare flares & sweeping lights
         private Transform _amberRotor;
         private Transform _redRotor;
         private Light _amberSweepLight;
         private Light _redSweepLight;
         private Renderer _amberDomeRenderer;
         private Renderer _redDomeRenderer;
+        private Renderer _amberBulbRenderer;
+        private Renderer _redBulbRenderer;
+        private Transform _amberGlareTransform;
+        private Transform _redGlareTransform;
+        private Material _amberGlareMat;
+        private Material _redGlareMat;
+        private Texture2D _glareTex;
+        private Material _chromeMat;
         private Renderer _greenPilotRenderer;
         private MaterialPropertyBlock _mpb;
 
@@ -152,10 +160,18 @@ namespace ComputerRoom.Devices
             }
 
             // 2. Twin Overhead Rotating Dome Beacons mounted right on top of the Annunciator Panel!
+            _chromeMat = new Material(shader);
+            _chromeMat.SetColor(BaseColorId, new Color(0.92f, 0.94f, 0.97f));
+            _chromeMat.SetFloat("_Metallic", 0.96f);
+            _chromeMat.SetFloat("_Smoothness", 0.95f);
+            _glareTex = CreateGlareTexture();
+
             BuildRotatingBeacon("AmberBeacon", new Vector3(-0.46f, 0.34f, 0.05f),
-                new Color(1.0f, 0.68f, 0.08f), out _amberDomeRenderer, out _amberRotor, out _amberSweepLight);
+                new Color(1.0f, 0.68f, 0.08f),
+                out _amberDomeRenderer, out _amberBulbRenderer, out _amberRotor, out _amberSweepLight, out _amberGlareTransform, out _amberGlareMat);
             BuildRotatingBeacon("RedBeacon", new Vector3(0.46f, 0.34f, 0.05f),
-                new Color(1.0f, 0.14f, 0.10f), out _redDomeRenderer, out _redRotor, out _redSweepLight);
+                new Color(1.0f, 0.14f, 0.10f),
+                out _redDomeRenderer, out _redBulbRenderer, out _redRotor, out _redSweepLight, out _redGlareTransform, out _redGlareMat);
 
             // Center steady green "NORMAL" pilot jewel
             var pilotMat = new Material(shader);
@@ -186,56 +202,175 @@ namespace ComputerRoom.Devices
 
         private void BuildRotatingBeacon(
             string name, Vector3 localPos, Color beaconColor,
-            out Renderer domeRenderer, out Transform rotor, out Light sweepLight)
+            out Renderer domeRenderer, out Renderer bulbRenderer, out Transform rotor,
+            out Light sweepLight, out Transform glareTransform, out Material glareMat)
         {
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var host = new GameObject(name);
             host.transform.SetParent(transform, false);
             host.transform.localPosition = localPos;
 
-            // Industrial cylindrical base
+            // Industrial cylindrical base + chrome collar ring
             var baseGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             baseGo.name = "Base";
             baseGo.transform.SetParent(host.transform, false);
             baseGo.transform.localPosition = new Vector3(0f, -0.055f, 0f);
-            baseGo.transform.localScale = new Vector3(0.16f, 0.045f, 0.16f);
+            baseGo.transform.localScale = new Vector3(0.175f, 0.045f, 0.175f);
             Destroy(baseGo.GetComponent<Collider>());
             baseGo.GetComponent<Renderer>().sharedMaterial = _housingMat;
 
-            // Translucent/emissive polycarbonate dome
+            var collar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            collar.name = "ChromeCollar";
+            collar.transform.SetParent(host.transform, false);
+            collar.transform.localPosition = new Vector3(0f, -0.008f, 0f);
+            collar.transform.localScale = new Vector3(0.168f, 0.008f, 0.168f);
+            Destroy(collar.GetComponent<Collider>());
+            collar.GetComponent<Renderer>().sharedMaterial = _chromeMat;
+
+            // Rotating internal parabolic chrome reflector + halogen bulb inside the clear dome
+            var rotorGo = new GameObject("Rotor");
+            rotorGo.transform.SetParent(host.transform, false);
+            rotorGo.transform.localPosition = new Vector3(0f, 0.062f, 0f);
+            rotor = rotorGo.transform;
+
+            // Center motor spindle
+            var spindle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            spindle.name = "Spindle";
+            spindle.transform.SetParent(rotor, false);
+            spindle.transform.localPosition = new Vector3(0f, -0.028f, 0f);
+            spindle.transform.localScale = new Vector3(0.022f, 0.032f, 0.022f);
+            Destroy(spindle.GetComponent<Collider>());
+            spindle.GetComponent<Renderer>().sharedMaterial = _chromeMat;
+
+            // Curved 3-facet chrome parabolic reflector hood (open toward +Z so beam shoots forward)
+            MakeBox("ReflectorBack",  rotor, new Vector3(0f, 0.004f, -0.030f), new Vector3(0.062f, 0.068f, 0.008f), _chromeMat);
+            var wingL = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wingL.name = "ReflectorWingL";
+            wingL.transform.SetParent(rotor, false);
+            wingL.transform.localPosition = new Vector3(-0.034f, 0.004f, -0.008f);
+            wingL.transform.localRotation = Quaternion.Euler(0f, -26f, 0f);
+            wingL.transform.localScale = new Vector3(0.008f, 0.068f, 0.048f);
+            Destroy(wingL.GetComponent<Collider>());
+            wingL.GetComponent<Renderer>().sharedMaterial = _chromeMat;
+
+            var wingR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wingR.name = "ReflectorWingR";
+            wingR.transform.SetParent(rotor, false);
+            wingR.transform.localPosition = new Vector3(0.034f, 0.004f, -0.008f);
+            wingR.transform.localRotation = Quaternion.Euler(0f, 26f, 0f);
+            wingR.transform.localScale = new Vector3(0.008f, 0.068f, 0.048f);
+            Destroy(wingR.GetComponent<Collider>());
+            wingR.GetComponent<Renderer>().sharedMaterial = _chromeMat;
+
+            // Bright incandescent halogen bulb mounted inside the reflector focal point
+            var bulbMat = new Material(shader);
+            bulbMat.EnableKeyword("_EMISSION");
+            bulbMat.SetColor(BaseColorId, new Color(0.95f, 0.92f, 0.85f));
+            bulbMat.SetColor(EmissionColorId, Color.black);
+            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bulb.name = "HalogenBulb";
+            bulb.transform.SetParent(rotor, false);
+            bulb.transform.localPosition = new Vector3(0f, 0.005f, 0.008f);
+            bulb.transform.localScale = new Vector3(0.040f, 0.048f, 0.040f);
+            Destroy(bulb.GetComponent<Collider>());
+            bulbRenderer = bulb.GetComponent<Renderer>();
+            bulbRenderer.sharedMaterial = bulbMat;
+            bulbRenderer.shadowCastingMode = ShadowCastingMode.Off;
+
+            // Shadowless URP SpotLight sweeping across the entire data center floor, cabinets, and walls
+            var lightGo = new GameObject("SweepSpot");
+            lightGo.transform.SetParent(rotor, false);
+            lightGo.transform.localPosition = new Vector3(0f, 0.005f, 0.065f);
+            lightGo.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
+            sweepLight = lightGo.AddComponent<Light>();
+            sweepLight.type = LightType.Spot;
+            sweepLight.color = beaconColor;
+            sweepLight.range = 16f;
+            sweepLight.spotAngle = 72f;
+            sweepLight.intensity = 0f;
+            sweepLight.shadows = LightShadows.None; // Zero shadow-atlas cost!
+            sweepLight.enabled = false;
+
+            // Truly transparent glossy polycarbonate dome so the spinning reflector & bulb are clearly visible inside
             var domeMat = new Material(shader);
+            domeMat.SetFloat("_Surface", 1f); // Transparent
+            domeMat.SetFloat("_Blend", 0f);   // Alpha
+            domeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            domeMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            domeMat.SetInt("_ZWrite", 0);
+            domeMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             domeMat.EnableKeyword("_EMISSION");
-            domeMat.SetColor(BaseColorId, beaconColor * 0.35f);
+            domeMat.renderQueue = (int)RenderQueue.Transparent;
+            domeMat.SetColor(BaseColorId, new Color(beaconColor.r, beaconColor.g, beaconColor.b, 0.28f));
             domeMat.SetColor(EmissionColorId, Color.black);
-            domeMat.SetFloat("_Smoothness", 0.85f);
+            domeMat.SetFloat("_Metallic", 0.05f);
+            domeMat.SetFloat("_Smoothness", 0.94f);
 
             var dome = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             dome.name = "Dome";
             dome.transform.SetParent(host.transform, false);
-            dome.transform.localPosition = new Vector3(0f, 0.045f, 0f);
-            dome.transform.localScale = new Vector3(0.135f, 0.095f, 0.135f);
+            dome.transform.localPosition = new Vector3(0f, 0.052f, 0f);
+            dome.transform.localScale = new Vector3(0.156f, 0.106f, 0.156f);
             Destroy(dome.GetComponent<Collider>());
             domeRenderer = dome.GetComponent<Renderer>();
             domeRenderer.sharedMaterial = domeMat;
+            domeRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            domeRenderer.receiveShadows = false;
 
-            // Rotating internal reflector + shadowless URP SpotLight that sweeps across the room
-            var rotorGo = new GameObject("Rotor");
-            rotorGo.transform.SetParent(host.transform, false);
-            rotorGo.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-            rotor = rotorGo.transform;
+            // Camera-facing additive glare / optical flare quad that flashes brightly whenever the reflector sweeps past the viewer
+            var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Transparent");
+            glareMat = new Material(unlitShader);
+            glareMat.SetFloat("_Surface", 1f);
+            glareMat.SetFloat("_Blend", 2f); // Additive
+            glareMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            glareMat.SetInt("_DstBlend", (int)BlendMode.One);
+            glareMat.SetInt("_ZWrite", 0);
+            glareMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            glareMat.renderQueue = (int)RenderQueue.Transparent + 20;
+            glareMat.SetTexture("_BaseMap", _glareTex);
+            glareMat.mainTexture = _glareTex;
+            glareMat.SetColor(BaseColorId, Color.clear);
 
-            var lightGo = new GameObject("SweepSpot");
-            lightGo.transform.SetParent(rotor, false);
-            lightGo.transform.localPosition = new Vector3(0f, 0f, 0.09f);
-            lightGo.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
-            sweepLight = lightGo.AddComponent<Light>();
-            sweepLight.type = LightType.Spot;
-            sweepLight.color = beaconColor;
-            sweepLight.range = 10f;
-            sweepLight.spotAngle = 62f;
-            sweepLight.intensity = 0f;
-            sweepLight.shadows = LightShadows.None; // Zero shadow-atlas cost!
-            sweepLight.enabled = false;
+            var glareGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            glareGo.name = "OpticalGlare";
+            glareGo.transform.SetParent(host.transform, false);
+            glareGo.transform.localPosition = new Vector3(0f, 0.068f, 0.02f);
+            glareGo.transform.localScale = Vector3.zero;
+            Destroy(glareGo.GetComponent<Collider>());
+            var gr = glareGo.GetComponent<Renderer>();
+            gr.sharedMaterial = glareMat;
+            gr.shadowCastingMode = ShadowCastingMode.Off;
+            gr.receiveShadows = false;
+            glareTransform = glareGo.transform;
+        }
+
+        private static Texture2D CreateGlareTexture()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var cols = new Color32[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y - half + 0.5f) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half + 0.5f) / half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Hot core + soft radial halo + subtle horizontal lens-flare streak
+                    float core = Mathf.Exp(-dist * dist * 16f);
+                    float halo = Mathf.Pow(Mathf.Clamp01(1f - dist), 2.4f) * 0.65f;
+                    float streak = Mathf.Exp(-dy * dy * 48f) * Mathf.Clamp01(1f - Mathf.Abs(dx)) * 0.55f;
+                    float v = Mathf.Clamp01(core + halo + streak);
+                    byte b = (byte)Mathf.RoundToInt(v * 255f);
+                    cols[y * size + x] = new Color32(255, 255, 255, b);
+                }
+            }
+            tex.SetPixels32(cols);
+            tex.Apply(false);
+            return tex;
         }
 
         private static void MakeBox(string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
@@ -341,29 +476,54 @@ namespace ComputerRoom.Devices
             if (_amberSweepLight != null)
             {
                 _amberSweepLight.enabled = amberOn;
-                _amberSweepLight.intensity = amberOn ? 18f : 0f;
+                _amberSweepLight.intensity = amberOn ? 34f : 0f;
             }
             if (_redSweepLight != null)
             {
                 _redSweepLight.enabled = redOn;
-                _redSweepLight.intensity = redOn ? 24f : 0f;
+                _redSweepLight.intensity = redOn ? 44f : 0f;
             }
 
             if (_amberDomeRenderer != null)
             {
-                Color c = amberOn ? new Color(1.0f, 0.72f, 0.10f) : new Color(0.28f, 0.18f, 0.04f);
+                Color c = amberOn ? new Color(1.0f, 0.72f, 0.10f, 0.34f) : new Color(0.85f, 0.55f, 0.08f, 0.24f);
                 _amberDomeRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
-                _mpb.SetColor(EmissionColorId, amberOn ? c * 2.8f : Color.black);
+                _mpb.SetColor(EmissionColorId, amberOn ? new Color(0.85f, 0.52f, 0.04f) : Color.black);
                 _amberDomeRenderer.SetPropertyBlock(_mpb);
             }
+            if (_amberBulbRenderer != null)
+            {
+                _amberBulbRenderer.GetPropertyBlock(_mpb);
+                _mpb.SetColor(BaseColorId, amberOn ? new Color(1.0f, 0.96f, 0.78f) : new Color(0.75f, 0.72f, 0.65f));
+                _mpb.SetColor(EmissionColorId, amberOn ? new Color(5.5f, 3.8f, 0.9f) : Color.black);
+                _amberBulbRenderer.SetPropertyBlock(_mpb);
+            }
+            if (!amberOn && _amberGlareTransform != null)
+            {
+                _amberGlareTransform.localScale = Vector3.zero;
+                if (_amberGlareMat != null) _amberGlareMat.SetColor(BaseColorId, Color.clear);
+            }
+
             if (_redDomeRenderer != null)
             {
-                Color c = redOn ? new Color(1.0f, 0.16f, 0.10f) : new Color(0.28f, 0.05f, 0.04f);
+                Color c = redOn ? new Color(1.0f, 0.16f, 0.10f, 0.36f) : new Color(0.80f, 0.14f, 0.10f, 0.24f);
                 _redDomeRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
-                _mpb.SetColor(EmissionColorId, redOn ? c * 3.2f : Color.black);
+                _mpb.SetColor(EmissionColorId, redOn ? new Color(0.95f, 0.12f, 0.06f) : Color.black);
                 _redDomeRenderer.SetPropertyBlock(_mpb);
+            }
+            if (_redBulbRenderer != null)
+            {
+                _redBulbRenderer.GetPropertyBlock(_mpb);
+                _mpb.SetColor(BaseColorId, redOn ? new Color(1.0f, 0.88f, 0.82f) : new Color(0.75f, 0.72f, 0.65f));
+                _mpb.SetColor(EmissionColorId, redOn ? new Color(6.5f, 1.4f, 0.9f) : Color.black);
+                _redBulbRenderer.SetPropertyBlock(_mpb);
+            }
+            if (!redOn && _redGlareTransform != null)
+            {
+                _redGlareTransform.localScale = Vector3.zero;
+                if (_redGlareMat != null) _redGlareMat.SetColor(BaseColorId, Color.clear);
             }
             if (_greenPilotRenderer != null)
             {
@@ -378,11 +538,23 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
-            // Spin active rotating beacon reflectors (~2.5 rev/sec for Amber, ~3.4 rev/sec for Red)
+            var cam = Camera.main;
+            Vector3 camPos = cam != null ? cam.transform.position : Vector3.zero;
+
+            // Spin active rotating beacon reflectors at authentic Federal Signal RPM (~60 RPM Amber, ~90 RPM Red)
+            // and flash camera-facing optical glare whenever the parabolic reflector sweeps across the viewer's eyes
             if (_amberSweepLight != null && _amberSweepLight.enabled && _amberRotor != null)
-                _amberRotor.Rotate(Vector3.up, 900f * Time.deltaTime, Space.Self);
+            {
+                _amberRotor.Rotate(Vector3.up, 360f * Time.deltaTime, Space.Self);
+                UpdateBeaconGlare(_amberRotor, _amberGlareTransform, _amberGlareMat, _amberDomeRenderer,
+                    new Color(1.0f, 0.74f, 0.18f), cam, camPos);
+            }
             if (_redSweepLight != null && _redSweepLight.enabled && _redRotor != null)
-                _redRotor.Rotate(Vector3.up, 1220f * Time.deltaTime, Space.Self);
+            {
+                _redRotor.Rotate(Vector3.up, 540f * Time.deltaTime, Space.Self);
+                UpdateBeaconGlare(_redRotor, _redGlareTransform, _redGlareMat, _redDomeRenderer,
+                    new Color(1.0f, 0.22f, 0.14f), cam, camPos);
+            }
 
             if (!_pollInFlight)
             {
@@ -392,6 +564,33 @@ namespace ComputerRoom.Devices
                     _syslogPollTimer = 0f;
                     _ = PollSyslogForAlertsAsync();
                 }
+            }
+        }
+
+        private void UpdateBeaconGlare(
+            Transform rotor, Transform glareTransform, Material glareMat, Renderer domeRenderer,
+            Color tint, Camera cam, Vector3 camPos)
+        {
+            if (glareTransform == null || glareMat == null || cam == null)
+                return;
+
+            Vector3 toCam = (camPos - rotor.position).normalized;
+            // Peak glare when the spinning reflector aims straight toward the camera
+            float align = Mathf.Clamp01(Vector3.Dot(rotor.forward, toCam));
+            float flash = Mathf.Pow(align, 4.0f);
+            float baseGlow = 0.16f + flash * 0.84f;
+
+            // Billboard toward camera and scale dynamically with the sweep flash
+            glareTransform.rotation = Quaternion.LookRotation(glareTransform.position - camPos, cam.transform.up);
+            float scale = 0.22f + flash * 0.72f;
+            glareTransform.localScale = new Vector3(scale * 1.25f, scale, 1f);
+            glareMat.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, baseGlow));
+
+            if (domeRenderer != null)
+            {
+                domeRenderer.GetPropertyBlock(_mpb);
+                _mpb.SetColor(EmissionColorId, tint * (0.55f + flash * 2.6f));
+                domeRenderer.SetPropertyBlock(_mpb);
             }
         }
 
@@ -572,9 +771,13 @@ namespace ComputerRoom.Devices
         private void OnDestroy()
         {
             if (_panelTex != null) Destroy(_panelTex);
+            if (_glareTex != null) Destroy(_glareTex);
             if (_panelFaceMat != null) Destroy(_panelFaceMat);
             if (_housingMat != null) Destroy(_housingMat);
             if (_trimMat != null) Destroy(_trimMat);
+            if (_chromeMat != null) Destroy(_chromeMat);
+            if (_amberGlareMat != null) Destroy(_amberGlareMat);
+            if (_redGlareMat != null) Destroy(_redGlareMat);
         }
     }
 }
