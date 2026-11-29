@@ -22,6 +22,10 @@ namespace ComputerRoom.Devices
 
         private Renderer _lcdRenderer;
         private Renderer _statusLedRenderer;
+        private MaterialPropertyBlock _ledMpb;
+        private bool _lastLedBusy = true;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private AudioSource _accessorSource;
         private float _robotBusyTimer;
         private float _syslogPollTimer;
@@ -150,13 +154,19 @@ namespace ComputerRoom.Devices
             if (_statusLedRenderer != null)
             {
                 bool busy = _robotBusyTimer > 0f;
-                bool flash = !busy || ((Time.time * 10f) % 1f < 0.55f);
-                Color c = busy
-                    ? (flash ? new Color(1.0f, 0.78f, 0.16f) : new Color(0.20f, 0.95f, 0.35f))
-                    : new Color(0.18f, 0.92f, 0.36f);
-                var mat = _statusLedRenderer.material;
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * (busy ? 2.4f : 1.3f));
+                if (busy || _lastLedBusy)
+                {
+                    _lastLedBusy = busy;
+                    bool flash = !busy || ((Time.time * 10f) % 1f < 0.55f);
+                    Color c = busy
+                        ? (flash ? new Color(1.0f, 0.78f, 0.16f) : new Color(0.20f, 0.95f, 0.35f))
+                        : new Color(0.18f, 0.92f, 0.36f);
+                    if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
+                    _statusLedRenderer.GetPropertyBlock(_ledMpb);
+                    _ledMpb.SetColor(BaseColorId, c);
+                    _ledMpb.SetColor(EmissionColorId, c * (busy ? 2.4f : 1.3f));
+                    _statusLedRenderer.SetPropertyBlock(_ledMpb);
+                }
             }
 
             // Poll Hercules syslog for IEF233A / IEC501A tape mount requests when Auto-Mount is enabled

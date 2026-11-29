@@ -38,6 +38,7 @@ namespace ComputerRoom.Devices
         private AudioSource _humSource;
         private GameObject _zEnterpriseVisualRoot;
         private List<Renderer> _zGreenBarRenderers;
+        private float _zLedAccum;
         public bool IsModernZEnterprise { get; private set; }
 
         public void SetModernZEnterpriseVisual(bool useZEnterprise)
@@ -159,9 +160,15 @@ namespace ComputerRoom.Devices
         {
             if (IsModernZEnterprise && _zGreenBarRenderers != null && _zGreenBarRenderers.Count > 0)
             {
-                if (_mpb == null) _mpb = new MaterialPropertyBlock();
                 if (_ioActivityRemaining > 0f)
                     _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - Time.deltaTime);
+
+                _zLedAccum += Time.deltaTime;
+                if (_zLedAccum < 0.033f)
+                    return;
+                _zLedAccum = 0f;
+
+                if (_mpb == null) _mpb = new MaterialPropertyBlock();
 
                 bool busy = _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
                 float t = Time.time;

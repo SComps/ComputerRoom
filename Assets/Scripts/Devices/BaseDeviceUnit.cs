@@ -162,28 +162,38 @@ namespace ComputerRoom.Devices
             DeviceInteracted?.Invoke(this);
         }
 
+        private static readonly int HighlightBaseColorId = Shader.PropertyToID("_BaseColor");
+        private MaterialPropertyBlock _highlightMpb;
+
         public virtual void SetHighlighted(bool highlighted)
         {
+            if (IsHighlighted == highlighted && _cachedHighlightColor)
+                return;
+
             IsHighlighted = highlighted;
             if (HighlightIndicator == null)
                 return;
 
-            var mat = HighlightIndicator.material;
-            if (mat == null)
+            var sharedMat = HighlightIndicator.sharedMaterial;
+            if (sharedMat == null)
                 return;
 
-            if (!_cachedHighlightColor && mat.HasProperty("_BaseColor"))
+            if (!_cachedHighlightColor)
             {
-                _originalHighlightColor = mat.GetColor("_BaseColor");
+                _originalHighlightColor = sharedMat.HasProperty(HighlightBaseColorId)
+                    ? sharedMat.GetColor(HighlightBaseColorId)
+                    : Color.white;
                 _cachedHighlightColor = true;
             }
 
-            if (mat.HasProperty("_BaseColor"))
-            {
-                mat.SetColor("_BaseColor", highlighted
-                    ? new Color(0.25f, 0.85f, 1.0f, 1f)
-                    : _originalHighlightColor);
-            }
+            if (_highlightMpb == null)
+                _highlightMpb = new MaterialPropertyBlock();
+
+            HighlightIndicator.GetPropertyBlock(_highlightMpb);
+            _highlightMpb.SetColor(HighlightBaseColorId, highlighted
+                ? new Color(0.25f, 0.85f, 1.0f, 1f)
+                : _originalHighlightColor);
+            HighlightIndicator.SetPropertyBlock(_highlightMpb);
         }
     }
 }

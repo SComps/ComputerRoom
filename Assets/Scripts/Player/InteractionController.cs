@@ -18,6 +18,9 @@ namespace ComputerRoom.Player
         public IInteractableDevice CurrentTarget { get; private set; }
         public event Action<IInteractableDevice> TargetChanged;
 
+        // Pre-allocated hit buffer to avoid per-frame GC allocations from Physics.RaycastAll
+        private readonly RaycastHit[] _hitBuffer = new RaycastHit[16];
+
         private void Awake()
         {
             if (RayOrigin == null)
@@ -57,17 +60,28 @@ namespace ComputerRoom.Player
 
         private IInteractableDevice FindTargetedDevice()
         {
-            var hits = Physics.RaycastAll(RayOrigin.position, RayOrigin.forward, InteractDistance, InteractLayers, QueryTriggerInteraction.Collide);
-            if (hits != null && hits.Length > 0)
+            int hitCount = Physics.RaycastNonAlloc(RayOrigin.position, RayOrigin.forward, _hitBuffer, InteractDistance, InteractLayers, QueryTriggerInteraction.Collide);
+            if (hitCount > 0)
             {
-                Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                // Zero-allocation insertion sort by distance
+                for (int i = 1; i < hitCount; i++)
+                {
+                    var key = _hitBuffer[i];
+                    int j = i - 1;
+                    while (j >= 0 && _hitBuffer[j].distance > key.distance)
+                    {
+                        _hitBuffer[j + 1] = _hitBuffer[j];
+                        j--;
+                    }
+                    _hitBuffer[j + 1] = key;
+                }
 
                 IInteractableDevice primary = null;
                 float primaryDist = float.MaxValue;
 
-                for (int i = 0; i < hits.Length; i++)
+                for (int i = 0; i < hitCount; i++)
                 {
-                    var dev = hits[i].collider.GetComponentInParent<IInteractableDevice>();
+                    var dev = _hitBuffer[i].collider.GetComponentInParent<IInteractableDevice>();
                     if (dev == null)
                     {
                         // Solid non-interactable geometry (wall/pillar) blocks devices behind it
@@ -79,9 +93,9 @@ namespace ComputerRoom.Player
                     if (primary == null)
                     {
                         primary = dev;
-                        primaryDist = hits[i].distance;
+                        primaryDist = _hitBuffer[i].distance;
                     }
-                    else if (!ReferenceEquals(dev, primary) && hits[i].distance <= primaryDist + 0.25f)
+                    else if (!ReferenceEquals(dev, primary) && _hitBuffer[i].distance <= primaryDist + 0.25f)
                     {
                         // Prefer a smaller nested interactable (e.g. Green Card sitting on 0009 desk)
                         if (dev is Component subComp && primary is Component parentComp &&

@@ -12,8 +12,15 @@ namespace ComputerRoom.Devices
         public Transform MinuteHand;
         public Transform SecondHand;
 
+        private float _accum;
+
         private void Update()
         {
+            _accum += Time.unscaledDeltaTime;
+            if (_accum < 0.1f)
+                return;
+            _accum = 0f;
+
             var now = DateTime.Now;
             float sec = now.Second + now.Millisecond * 0.001f;
             float min = now.Minute + sec / 60f;

@@ -23,6 +23,7 @@ namespace ComputerRoom.Devices
         private float[] _ledSpeed;
         private float _trafficBoostTimer;
         private long _lastPacketSum = -1;
+        private float _ledTickAccum;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -109,6 +110,12 @@ namespace ComputerRoom.Devices
 
             if (_trafficBoostTimer > 0f)
                 _trafficBoostTimer = Mathf.Max(0f, _trafficBoostTimer - Time.deltaTime);
+
+            // Throttle dense 35+ switch port LED updates to 20 Hz (cuts GPU PropertyBlock uploads 3-7x)
+            _ledTickAccum += Time.deltaTime;
+            if (_ledTickAccum < 0.05f)
+                return;
+            _ledTickAccum = 0f;
 
             float rateMult = _trafficBoostTimer > 0f ? 2.4f : 1.0f;
             float t = Time.time;

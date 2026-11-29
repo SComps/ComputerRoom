@@ -15,6 +15,9 @@ namespace ComputerRoom.Devices
         private const int TexH = 144;
 
         private Texture2D _displayTex;
+        private Material _casingMat;
+        private Material _trimMat;
+        private Material _faceMat;
         private Color32[] _pixels;
         private TimeSpan _baseUptime = TimeSpan.Zero;
         private float _syncRealtime;
@@ -35,35 +38,35 @@ namespace ComputerRoom.Devices
         {
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
-            var casingMat = new Material(shader);
-            casingMat.SetColor("_BaseColor", new Color(0.08f, 0.085f, 0.095f));
-            casingMat.SetFloat("_Metallic", 0.35f);
-            casingMat.SetFloat("_Smoothness", 0.42f);
+            _casingMat = new Material(shader);
+            _casingMat.SetColor("_BaseColor", new Color(0.08f, 0.085f, 0.095f));
+            _casingMat.SetFloat("_Metallic", 0.35f);
+            _casingMat.SetFloat("_Smoothness", 0.42f);
 
-            var trimMat = new Material(shader);
-            trimMat.SetColor("_BaseColor", new Color(0.68f, 0.70f, 0.73f));
-            trimMat.SetFloat("_Metallic", 0.80f);
-            trimMat.SetFloat("_Smoothness", 0.65f);
+            _trimMat = new Material(shader);
+            _trimMat.SetColor("_BaseColor", new Color(0.68f, 0.70f, 0.73f));
+            _trimMat.SetFloat("_Metallic", 0.80f);
+            _trimMat.SetFloat("_Smoothness", 0.65f);
 
             // Outer black aluminum marquee housing (1.64m W x 0.46m H x 0.08m D)
-            MakeBox("Housing", transform, Vector3.zero, new Vector3(1.64f, 0.46f, 0.08f), casingMat);
-            MakeBox("TrimTop", transform, new Vector3(0f,  0.235f, 0.005f), new Vector3(1.66f, 0.016f, 0.09f), trimMat);
-            MakeBox("TrimBot", transform, new Vector3(0f, -0.235f, 0.005f), new Vector3(1.66f, 0.016f, 0.09f), trimMat);
+            MakeBox("Housing", transform, Vector3.zero, new Vector3(1.64f, 0.46f, 0.08f), _casingMat);
+            MakeBox("TrimTop", transform, new Vector3(0f,  0.235f, 0.005f), new Vector3(1.66f, 0.016f, 0.09f), _trimMat);
+            MakeBox("TrimBot", transform, new Vector3(0f, -0.235f, 0.005f), new Vector3(1.66f, 0.016f, 0.09f), _trimMat);
 
             _displayTex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, false);
             _displayTex.filterMode = FilterMode.Bilinear;
             _displayTex.wrapMode = TextureWrapMode.Clamp;
             _pixels = new Color32[TexW * TexH];
 
-            var faceMat = new Material(shader);
-            faceMat.SetColor("_BaseColor", Color.white);
-            faceMat.SetTexture("_BaseMap", _displayTex);
-            faceMat.mainTexture = _displayTex;
-            faceMat.SetFloat("_Metallic", 0.05f);
-            faceMat.SetFloat("_Smoothness", 0.55f);
-            faceMat.EnableKeyword("_EMISSION");
-            faceMat.SetTexture("_EmissionMap", _displayTex);
-            faceMat.SetColor("_EmissionColor", new Color(1.35f, 1.35f, 1.35f));
+            _faceMat = new Material(shader);
+            _faceMat.SetColor("_BaseColor", Color.white);
+            _faceMat.SetTexture("_BaseMap", _displayTex);
+            _faceMat.mainTexture = _displayTex;
+            _faceMat.SetFloat("_Metallic", 0.05f);
+            _faceMat.SetFloat("_Smoothness", 0.55f);
+            _faceMat.EnableKeyword("_EMISSION");
+            _faceMat.SetTexture("_EmissionMap", _displayTex);
+            _faceMat.SetColor("_EmissionColor", new Color(1.35f, 1.35f, 1.35f));
 
             var face = GameObject.CreatePrimitive(PrimitiveType.Quad);
             face.name = "LedFace";
@@ -77,7 +80,7 @@ namespace ComputerRoom.Devices
             var r = face.GetComponent<Renderer>();
             if (r != null)
             {
-                r.sharedMaterial = faceMat;
+                r.sharedMaterial = _faceMat;
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
@@ -110,6 +113,14 @@ namespace ComputerRoom.Devices
         public void ResetForIpl()
         {
             SetSyncedUptime(TimeSpan.Zero);
+        }
+
+        private void OnDestroy()
+        {
+            if (_displayTex != null) Destroy(_displayTex);
+            if (_casingMat != null) Destroy(_casingMat);
+            if (_trimMat != null) Destroy(_trimMat);
+            if (_faceMat != null) Destroy(_faceMat);
         }
 
         private void Update()

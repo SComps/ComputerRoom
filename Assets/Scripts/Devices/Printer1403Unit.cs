@@ -22,6 +22,10 @@ namespace ComputerRoom.Devices
         private int _lastTotalIo = -1;
         private float _printActivityTimer;
         private AudioSource _printSource;
+        private MaterialPropertyBlock _ledMpb;
+        private bool _lastLedPrinting = true;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         // Spool file growth watcher (zero Hercules HTTP overhead; drives exact 1-sound-per-line cadence)
         private string _resolvedSpoolPath;
@@ -775,23 +779,30 @@ namespace ComputerRoom.Devices
 
             if (ReadyLedRenderer != null)
             {
-                Color c;
-                float intensity;
-                if (_printActivityTimer > 0f)
+                bool printingNow = _printActivityTimer > 0f;
+                if (printingNow || _lastLedPrinting)
                 {
-                    bool flash = (Time.time * 12f) % 1f < 0.55f;
-                    c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(1.0f, 0.78f, 0.20f);
-                    intensity = flash ? 2.6f : 1.2f;
-                }
-                else
-                {
-                    c = new Color(0.15f, 0.75f, 0.30f);
-                    intensity = 1.0f;
-                }
+                    _lastLedPrinting = printingNow;
+                    Color c;
+                    float intensity;
+                    if (printingNow)
+                    {
+                        bool flash = (Time.time * 12f) % 1f < 0.55f;
+                        c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(1.0f, 0.78f, 0.20f);
+                        intensity = flash ? 2.6f : 1.2f;
+                    }
+                    else
+                    {
+                        c = new Color(0.15f, 0.75f, 0.30f);
+                        intensity = 1.0f;
+                    }
 
-                var mat = ReadyLedRenderer.material;
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
+                    if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
+                    ReadyLedRenderer.GetPropertyBlock(_ledMpb);
+                    _ledMpb.SetColor(BaseColorId, c);
+                    _ledMpb.SetColor(EmissionColorId, c * intensity);
+                    ReadyLedRenderer.SetPropertyBlock(_ledMpb);
+                }
             }
         }
     }

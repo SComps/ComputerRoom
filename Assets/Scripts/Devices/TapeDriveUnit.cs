@@ -153,6 +153,10 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private MaterialPropertyBlock _ledMpb;
+
         private void UpdateLed()
         {
             if (ReadyLedRenderer == null)
@@ -177,17 +181,20 @@ namespace ComputerRoom.Devices
                 intensity = 1.2f;
             }
 
-            var mat = ReadyLedRenderer.material;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
+            if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
+            ReadyLedRenderer.GetPropertyBlock(_ledMpb);
+            _ledMpb.SetColor(BaseColorId, c);
+            _ledMpb.SetColor(EmissionColorId, c * intensity);
+            ReadyLedRenderer.SetPropertyBlock(_ledMpb);
 
             if (_vacuumColumnGlow != null)
             {
-                var vmat = _vacuumColumnGlow.material;
                 float alpha = _activityTimer > 0f ? 0.22f : (HasTapeMounted ? 0.10f : 0.0f);
                 Color glow = _activityTimer > 0f ? new Color(0.25f, 0.85f, 1.0f) : new Color(0.18f, 0.55f, 0.85f);
-                if (vmat.HasProperty("_BaseColor")) vmat.SetColor("_BaseColor", new Color(glow.r, glow.g, glow.b, alpha));
-                if (vmat.HasProperty("_EmissionColor")) vmat.SetColor("_EmissionColor", glow * (alpha * 2.4f));
+                _vacuumColumnGlow.GetPropertyBlock(_ledMpb);
+                _ledMpb.SetColor(BaseColorId, new Color(glow.r, glow.g, glow.b, alpha));
+                _ledMpb.SetColor(EmissionColorId, glow * (alpha * 2.4f));
+                _vacuumColumnGlow.SetPropertyBlock(_ledMpb);
             }
         }
     }

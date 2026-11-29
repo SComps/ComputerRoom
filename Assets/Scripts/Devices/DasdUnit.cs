@@ -25,6 +25,8 @@ namespace ComputerRoom.Devices
         private GameObject _ds8000VisualRoot;
         private List<Renderer> _ds8000BlueGlowRenderers;
         private MaterialPropertyBlock _mpb;
+        private float _ds8000LedAccum;
+        private bool _lastClassicLedActive = true;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         public bool IsModernDs8000 { get; private set; }
@@ -202,6 +204,11 @@ namespace ComputerRoom.Devices
 
             if (IsModernDs8000 && _ds8000BlueGlowRenderers != null && _ds8000BlueGlowRenderers.Count > 0)
             {
+                _ds8000LedAccum += Time.deltaTime;
+                if (_ds8000LedAccum < 0.04f)
+                    return;
+                _ds8000LedAccum = 0f;
+
                 if (_mpb == null) _mpb = new MaterialPropertyBlock();
                 bool active = _activityTimer > 0f;
                 float t = Time.time;
@@ -233,9 +240,14 @@ namespace ComputerRoom.Devices
                     _rattleSource.Stop();
             }
 
+            bool isClassicActive = _activityTimer > 0f;
+            if (!isClassicActive && !_lastClassicLedActive)
+                return;
+            _lastClassicLedActive = isClassicActive;
+
             Color c;
             float intensity;
-            if (_activityTimer > 0f)
+            if (isClassicActive)
             {
                 bool flash = (Time.time * 14f) % 1f < 0.55f;
                 c = flash ? new Color(0.25f, 1.0f, 0.38f) : new Color(1.0f, 0.75f, 0.18f);
@@ -247,9 +259,11 @@ namespace ComputerRoom.Devices
                 intensity = 0.7f;
             }
 
-            var mat = ActivityLedRenderer.material;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", c * intensity);
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            ActivityLedRenderer.GetPropertyBlock(_mpb);
+            _mpb.SetColor(BaseColorId, c);
+            _mpb.SetColor(EmissionColorId, c * intensity);
+            ActivityLedRenderer.SetPropertyBlock(_mpb);
         }
     }
 }
