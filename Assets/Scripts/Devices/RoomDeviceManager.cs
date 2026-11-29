@@ -88,6 +88,7 @@ namespace ComputerRoom.Devices
             Application.runInBackground = true;
 
             UpgradeLegacySceneVisualsIfNeeded();
+            ApplySpaciousCoreLayout();
 
             if (Printer1403 != null && !Printers.Contains(Printer1403))
                 Printers.Insert(0, Printer1403);
@@ -96,6 +97,34 @@ namespace ComputerRoom.Devices
 
             Config = RoomConfigService.Load();
             RebuildServices();
+        }
+
+        /// <summary>
+        /// Opens up generous walkways around the Mainframe (S/370 or zEnterprise) and the two front operator consoles
+        /// so the player can walk comfortably between and behind them without feeling cramped.
+        /// </summary>
+        private void ApplySpaciousCoreLayout()
+        {
+            if (Mainframe != null)
+                Mainframe.transform.position = new Vector3(0f, 0f, 4.25f);
+
+            if (OperatorConsole != null)
+            {
+                OperatorConsole.transform.position = new Vector3(-2.05f, 0f, 1.05f);
+                OperatorConsole.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
+            }
+
+            if (MvsConsoleTerminal != null)
+            {
+                MvsConsoleTerminal.transform.position = new Vector3(2.05f, 0f, 1.05f);
+                MvsConsoleTerminal.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
+            }
+
+            if (MvsConsoleFallbackDesk != null)
+            {
+                MvsConsoleFallbackDesk.transform.position = new Vector3(2.05f, 0f, 1.05f);
+                MvsConsoleFallbackDesk.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
+            }
         }
 
         /// <summary>
@@ -668,6 +697,7 @@ namespace ComputerRoom.Devices
             {
                 AlertSystem.transform.position = new Vector3(2.35f, 2.60f, northWallZ);
             }
+            AlertSystem.ApplyUserPreferences();
 
             // Query Hercules `uptime` ONLY once on startup/connect for this host, then tick locally
             if (snapshot.Connected && !snapshot.IsSimulated && Client != null &&
@@ -993,7 +1023,7 @@ namespace ComputerRoom.Devices
                 if (FiconDirectorRack == null)
                 {
                     var ficonGo = new GameObject("Brocade_X6_FICON_Director");
-                    ficonGo.transform.position = new Vector3(2.95f, 0f, 3.90f);
+                    ficonGo.transform.position = new Vector3(3.45f, 0f, 4.35f);
                     ficonGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
                     FiconDirectorRack = ficonGo.AddComponent<ModernNetworkRackUnit>();
                     FiconDirectorRack.UnitId = "FICON-SAN512B";
@@ -1002,7 +1032,7 @@ namespace ComputerRoom.Devices
                 if (EthernetSwitchRack == null)
                 {
                     var swGo = new GameObject("Cisco_Catalyst_SwitchRack");
-                    swGo.transform.position = new Vector3(3.85f, 0f, 3.90f);
+                    swGo.transform.position = new Vector3(4.35f, 0f, 4.35f);
                     swGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
                     EthernetSwitchRack = swGo.AddComponent<ModernNetworkRackUnit>();
                     EthernetSwitchRack.UnitId = "NET-SWITCH-RACK";

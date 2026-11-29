@@ -2008,6 +2008,34 @@ namespace ComputerRoom.UI
 
         private void DrawOperatorAlertBody(OperatorAlertSystem alert)
         {
+            var cfg = RoomDeviceManager.Instance?.Config;
+            if (cfg != null)
+            {
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.BeginHorizontal();
+                bool prevBeacons = cfg.EnableAlertBeacons;
+                bool prevAudio = cfg.EnableAlertAudio;
+
+                cfg.EnableAlertBeacons = GUILayout.Toggle(cfg.EnableAlertBeacons, " Enable Rotating Beacons & Annunciator Alerts", GUILayout.Width(330));
+                GUI.enabled = cfg.EnableAlertBeacons;
+                cfg.EnableAlertAudio = GUILayout.Toggle(cfg.EnableAlertAudio, " Audible Console Beep & Critical Chime");
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+
+                if (cfg.EnableAlertBeacons != prevBeacons || cfg.EnableAlertAudio != prevAudio)
+                {
+                    RoomConfigService.Save(cfg);
+                    alert.ApplyUserPreferences();
+                    _actionFeedback = !cfg.EnableAlertBeacons
+                        ? "Operator alerts & rotating beacons shut off (saved)."
+                        : (cfg.EnableAlertAudio
+                            ? "Operator alerts & audible chimes enabled (saved)."
+                            : "Operator alert audio silenced — visual beacons still active (saved).");
+                }
+                GUILayout.EndVertical();
+                GUILayout.Space(6);
+            }
+
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
             if (GUILayout.Button("Acknowledge & Clear Alerts", GUILayout.Width(210), GUILayout.Height(28)))
@@ -2015,18 +2043,24 @@ namespace ComputerRoom.UI
                 alert.AcknowledgeAndClear();
                 _actionFeedback = "All operator alerts acknowledged and beacons cleared.";
             }
+            GUI.enabled = alert.AlertsEnabled;
             GUI.backgroundColor = new Color(0.90f, 0.65f, 0.14f);
             if (GUILayout.Button("Test Amber Beacon & Beep", GUILayout.Width(195), GUILayout.Height(28)))
             {
                 alert.TriggerTestAlert(critical: false);
-                _actionFeedback = "Triggered Amber Attention Beacon + 3279 Console Beep.";
+                _actionFeedback = alert.AlertAudioEnabled
+                    ? "Triggered Amber Attention Beacon + 3279 Console Beep."
+                    : "Triggered Amber Attention Beacon (audio silenced).";
             }
             GUI.backgroundColor = new Color(0.86f, 0.24f, 0.20f);
             if (GUILayout.Button("Test Red Beacon & Chime", GUILayout.Width(190), GUILayout.Height(28)))
             {
                 alert.TriggerTestAlert(critical: true);
-                _actionFeedback = "Triggered Red Critical Beacon + Alarm Chime.";
+                _actionFeedback = alert.AlertAudioEnabled
+                    ? "Triggered Red Critical Beacon + Alarm Chime."
+                    : "Triggered Red Critical Beacon (audio silenced).";
             }
+            GUI.enabled = true;
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
 
@@ -3872,6 +3906,24 @@ namespace ComputerRoom.UI
                     _editConfig.AudioAmbientFansVolume);
             }
 
+            GUILayout.Space(10);
+            GUILayout.Label("Operator Alert System (Rotating Beacons & Console Chimes)", _subHeaderStyle);
+            bool prevBeacons = _editConfig.EnableAlertBeacons;
+            bool prevAlertAudio = _editConfig.EnableAlertAudio;
+            _editConfig.EnableAlertBeacons = GUILayout.Toggle(_editConfig.EnableAlertBeacons, " Enable Rotating Beacons & Wall Annunciator Alerts");
+            GUI.enabled = _editConfig.EnableAlertBeacons;
+            _editConfig.EnableAlertAudio = GUILayout.Toggle(_editConfig.EnableAlertAudio, " Play Audible 3279 Console Beep & Critical Chime");
+            GUI.enabled = true;
+            if (_editConfig.EnableAlertBeacons != prevBeacons || _editConfig.EnableAlertAudio != prevAlertAudio)
+            {
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    RoomDeviceManager.Instance.Config.EnableAlertBeacons = _editConfig.EnableAlertBeacons;
+                    RoomDeviceManager.Instance.Config.EnableAlertAudio = _editConfig.EnableAlertAudio;
+                    RoomDeviceManager.Instance.AlertSystem?.ApplyUserPreferences();
+                }
+            }
+
             GUILayout.Space(12);
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.22f, 0.68f, 0.42f);
@@ -3884,14 +3936,17 @@ namespace ComputerRoom.UI
                     liveCfg.AudioMasterVolume = _editConfig.AudioMasterVolume;
                     liveCfg.AudioPrintersVolume = _editConfig.AudioPrintersVolume;
                     liveCfg.AudioAmbientFansVolume = _editConfig.AudioAmbientFansVolume;
+                    liveCfg.EnableAlertBeacons = _editConfig.EnableAlertBeacons;
+                    liveCfg.EnableAlertAudio = _editConfig.EnableAlertAudio;
                     RoomConfigService.Save(liveCfg);
                     RoomAudioMix.ApplyFromConfig(liveCfg);
+                    RoomDeviceManager.Instance.AlertSystem?.ApplyUserPreferences();
                 }
                 else
                 {
                     RoomConfigService.Save(_editConfig);
                 }
-                _actionFeedback = "Saved audio volume settings.";
+                _actionFeedback = "Saved audio & operator alert settings.";
             }
             GUI.backgroundColor = Color.white;
 

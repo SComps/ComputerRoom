@@ -233,14 +233,14 @@ namespace ComputerRoom.Editor
             // Place Mainframe (North Center, facing South toward player)
             var mfGo = (GameObject)PrefabUtility.InstantiatePrefab(s370Prefab, scene);
             mfGo.name = "IBM_System370_Mainframe";
-            mfGo.transform.position = new Vector3(0f, 0f, 3.8f);
+            mfGo.transform.position = new Vector3(0f, 0f, 4.25f);
             mfGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             deviceMgr.Mainframe = mfGo.GetComponent<MainframeUnit>();
 
             // Place Operator Console (in front-left of Mainframe — Hercules Syslog Console 0009)
             var conGo = (GameObject)PrefabUtility.InstantiatePrefab(consolePrefab, scene);
             conGo.name = "IBM_HerculesConsole_0009";
-            conGo.transform.position = new Vector3(-1.4f, 0f, 1.3f);
+            conGo.transform.position = new Vector3(-2.05f, 0f, 1.05f);
             conGo.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
             var conUnit = conGo.GetComponent<OperatorConsoleUnit>();
             conUnit.UnitDisplayName = "Hercules Operator Console";
@@ -253,7 +253,7 @@ namespace ComputerRoom.Editor
             // Place Dedicated MVS Master Console 3279 (in front-right of Mainframe — Device 0010, LU=CONSOLE)
             var mvsConGo = (GameObject)PrefabUtility.InstantiatePrefab(termPrefab, scene);
             mvsConGo.name = "IBM_3279_MVS_Console_0010";
-            mvsConGo.transform.position = new Vector3(1.45f, 0f, 1.3f);
+            mvsConGo.transform.position = new Vector3(2.05f, 0f, 1.05f);
             mvsConGo.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
             var mvsConUnit = mvsConGo.GetComponent<Terminal3279Unit>();
             mvsConUnit.UnitId = "MVS-CONSOLE-0010";
@@ -403,14 +403,14 @@ namespace ComputerRoom.Editor
             fps.CameraTransform = camGo.transform;
             fps.Stations = new List<StationBookmark>
             {
-                new StationBookmark { StationName = "1: IBM System/370", Position = new Vector3(0f, 0.05f, 0.6f), YawDegrees = 0f, PitchDegrees = 4f },
-                new StationBookmark { StationName = "2: Operator Console", Position = new Vector3(-1.1f, 0.05f, -0.35f), YawDegrees = -15f, PitchDegrees = 12f },
+                new StationBookmark { StationName = "1: IBM System/370", Position = new Vector3(0f, 0.05f, 1.65f), YawDegrees = 0f, PitchDegrees = 4f },
+                new StationBookmark { StationName = "2: Operator Console", Position = new Vector3(-1.65f, 0.05f, -0.55f), YawDegrees = -15f, PitchDegrees = 12f },
                 new StationBookmark { StationName = "3: 3420 Tape Drives", Position = new Vector3(2.9f, 0.05f, 0.4f), YawDegrees = 90f, PitchDegrees = 4f },
                 new StationBookmark { StationName = "4: 3505 Reader & 3525 Punch", Position = new Vector3(1.9f, 0.05f, -3.5f), YawDegrees = 0f, PitchDegrees = 10f },
                 new StationBookmark { StationName = "5: 3279 Terminals", Position = new Vector3(-2.8f, 0.05f, 0.1f), YawDegrees = -90f, PitchDegrees = 8f },
                 new StationBookmark { StationName = "6: 1403 Line Printer", Position = new Vector3(-1.6f, 0.05f, -3.6f), YawDegrees = 0f, PitchDegrees = 8f },
                 new StationBookmark { StationName = "7: DASD Storage Wing", Position = new Vector3(-1.8f, 0.05f, 4.9f), YawDegrees = 0f, PitchDegrees = 6f },
-                new StationBookmark { StationName = "8: MVS Master Console (0010)", Position = new Vector3(1.1f, 0.05f, -0.35f), YawDegrees = 15f, PitchDegrees = 12f }
+                new StationBookmark { StationName = "8: MVS Master Console (0010)", Position = new Vector3(1.65f, 0.05f, -0.55f), YawDegrees = 15f, PitchDegrees = 12f }
             };
 
             var interact = player.AddComponent<InteractionController>();

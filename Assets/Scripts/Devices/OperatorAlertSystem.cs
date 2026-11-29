@@ -72,12 +72,19 @@ namespace ComputerRoom.Devices
         protected override Vector3 DymoLabelLocalPosition => new Vector3(0f, -0.27f, 0.045f);
         protected override string DymoLabelText => "OPS  ANNUNCIATOR";
 
+        public bool AlertsEnabled => RoomDeviceManager.Instance?.Config == null || RoomDeviceManager.Instance.Config.EnableAlertBeacons;
+        public bool AlertAudioEnabled => RoomDeviceManager.Instance?.Config == null || RoomDeviceManager.Instance.Config.EnableAlertAudio;
+
         public override string DisplayName => "Data Center Operator Alert Annunciator";
 
         public override string StatusSummary =>
-            ActiveSeverity == OperatorAlertSeverity.Normal
-                ? "ALL SYSTEMS NORMAL • Click to inspect alert log or test beacons"
-                : $"{ActiveSeverity.ToString().ToUpperInvariant()} ALERT: {LatestAlertMessage} • Click to acknowledge";
+            !AlertsEnabled
+                ? "ALERTS DISABLED • Click to re-enable beacons or view log"
+                : (ActiveSeverity == OperatorAlertSeverity.Normal
+                    ? (AlertAudioEnabled
+                        ? "ALL SYSTEMS NORMAL • Click to inspect alert log, silence, or test beacons"
+                        : "ALL SYSTEMS NORMAL (AUDIO SILENCED) • Click to configure or test")
+                    : $"{ActiveSeverity.ToString().ToUpperInvariant()} ALERT: {LatestAlertMessage} • Click to acknowledge");
 
         public static OperatorAlertSystem CreateOnNorthWall(Transform parent, Vector3 panelPos, float yawDegrees)
         {
@@ -242,8 +249,35 @@ namespace ComputerRoom.Devices
             go.GetComponent<Renderer>().sharedMaterial = mat;
         }
 
+        public void ApplyUserPreferences()
+        {
+            if (!AlertsEnabled)
+            {
+                ActiveSeverity = OperatorAlertSeverity.Normal;
+                WtorActive = false;
+                TapeMountActive = false;
+                PrinterActive = false;
+                CriticalActive = false;
+                LatestAlertMessage = "ALERTS DISABLED";
+                if (_alarmSource != null) _alarmSource.Stop();
+            }
+            else if (ActiveSeverity == OperatorAlertSeverity.Normal)
+            {
+                LatestAlertMessage = AlertAudioEnabled ? "ALL SYSTEMS NORMAL" : "NORMAL (AUDIO SILENCED)";
+            }
+
+            if (!AlertAudioEnabled && _alarmSource != null)
+                _alarmSource.Stop();
+
+            RedrawAnnunciatorTexture();
+            ApplyBeaconVisuals();
+        }
+
         public void TriggerAlert(OperatorAlertSeverity severity, bool wtor, bool tape, bool printer, bool critical, string message)
         {
+            if (!AlertsEnabled)
+                return;
+
             if (wtor) WtorActive = true;
             if (tape) TapeMountActive = true;
             if (printer) PrinterActive = true;
@@ -263,6 +297,8 @@ namespace ComputerRoom.Devices
 
         public void TriggerTestAlert(bool critical)
         {
+            if (!AlertsEnabled)
+                return;
             if (critical)
                 TriggerAlert(OperatorAlertSeverity.Critical, false, false, false, true, "TEST: *IFB080E CRITICAL ALERT");
             else
@@ -279,25 +315,28 @@ namespace ComputerRoom.Devices
             TapeMountActive = false;
             PrinterActive = false;
             CriticalActive = false;
-            LatestAlertMessage = "ALL SYSTEMS NORMAL";
+            LatestAlertMessage = !AlertsEnabled
+                ? "ALERTS DISABLED"
+                : (AlertAudioEnabled ? "ALL SYSTEMS NORMAL" : "NORMAL (AUDIO SILENCED)");
             RedrawAnnunciatorTexture();
             ApplyBeaconVisuals();
         }
 
         private void PlayAlertAudio(OperatorAlertSeverity severity)
         {
-            if (_alarmSource == null) return;
+            if (_alarmSource == null || !AlertsEnabled || !AlertAudioEnabled || RoomAudioMix.Muted) return;
             var clip = severity == OperatorAlertSeverity.Critical
                 ? MainframeAudioSynth.CriticalAlarmChime
                 : MainframeAudioSynth.ConsoleBeep;
             if (clip != null)
-                _alarmSource.PlayOneShot(clip, severity == OperatorAlertSeverity.Critical ? 0.65f : 0.50f);
+                _alarmSource.PlayOneShot(clip, (severity == OperatorAlertSeverity.Critical ? 0.65f : 0.50f) * RoomAudioMix.MasterVolume);
         }
 
         private void ApplyBeaconVisuals()
         {
-            bool amberOn = ActiveSeverity == OperatorAlertSeverity.Attention || WtorActive || TapeMountActive || PrinterActive;
-            bool redOn = ActiveSeverity == OperatorAlertSeverity.Critical || CriticalActive;
+            bool enabled = AlertsEnabled;
+            bool amberOn = enabled && (ActiveSeverity == OperatorAlertSeverity.Attention || WtorActive || TapeMountActive || PrinterActive);
+            bool redOn = enabled && (ActiveSeverity == OperatorAlertSeverity.Critical || CriticalActive);
 
             if (_amberSweepLight != null)
             {
@@ -328,7 +367,7 @@ namespace ComputerRoom.Devices
             }
             if (_greenPilotRenderer != null)
             {
-                bool normal = !amberOn && !redOn;
+                bool normal = enabled && !amberOn && !redOn;
                 Color c = normal ? new Color(0.15f, 0.95f, 0.35f) : new Color(0.06f, 0.22f, 0.09f);
                 _greenPilotRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
@@ -358,6 +397,8 @@ namespace ComputerRoom.Devices
 
         private async Task PollSyslogForAlertsAsync()
         {
+            if (!AlertsEnabled)
+                return;
             var mgr = RoomDeviceManager.Instance;
             if (mgr == null || mgr.Client == null || mgr.Client.IsSimulated)
                 return;
@@ -425,12 +466,18 @@ namespace ComputerRoom.Devices
 
             // Bottom live message status strip
             FillRect(10, 10, TexW - 20, 38, new Color32(18, 22, 28, 255));
-            Color32 msgCol = ActiveSeverity == OperatorAlertSeverity.Critical
-                ? new Color32(255, 85, 70, 255)
-                : (ActiveSeverity == OperatorAlertSeverity.Attention
-                    ? new Color32(255, 208, 76, 255)
-                    : new Color32(80, 235, 125, 255));
-            string shortMsg = (LatestAlertMessage ?? "ALL SYSTEMS NORMAL").ToUpperInvariant();
+            Color32 msgCol = !AlertsEnabled
+                ? new Color32(130, 138, 150, 255)
+                : (ActiveSeverity == OperatorAlertSeverity.Critical
+                    ? new Color32(255, 85, 70, 255)
+                    : (ActiveSeverity == OperatorAlertSeverity.Attention
+                        ? new Color32(255, 208, 76, 255)
+                        : new Color32(80, 235, 125, 255)));
+            string fallbackLabel = !AlertsEnabled
+                ? "ALERTS DISABLED BY OPERATOR"
+                : (AlertAudioEnabled ? "ALL SYSTEMS NORMAL" : "NORMAL (AUDIO SILENCED)");
+            string shortMsg = (string.IsNullOrWhiteSpace(LatestAlertMessage) ? fallbackLabel : LatestAlertMessage).ToUpperInvariant();
+            if (!AlertsEnabled) shortMsg = "ALERTS DISABLED BY OPERATOR";
             if (shortMsg.Length > 38) shortMsg = shortMsg.Substring(0, 38);
             DrawText5x7(shortMsg, 18, 22, 2, msgCol);
 
