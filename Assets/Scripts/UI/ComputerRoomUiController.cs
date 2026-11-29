@@ -1105,7 +1105,7 @@ namespace ComputerRoom.UI
                 GUILayout.Label($"Hercules SockDev Printer ({portLabel})", _subHeaderStyle);
                 if (externalClientConnected)
                 {
-                    GUILayout.Label("An external client (such as Flashback) is already connected to this sockdev port. Configure 'Flashback Web URL' in F10 Settings to browse its PDFs right inside this room.");
+                    GUILayout.Label("An external sockdev spooler (e.g. virtual1403, Flashback, etc.) is connected to this port. Showing printouts from your configured Printer Output / PDF folder below (local or NFS/SMB share), or set a Flashback Web URL in F10 Settings.");
                 }
                 else
                 {
@@ -1128,9 +1128,7 @@ namespace ComputerRoom.UI
                     GUILayout.EndHorizontal();
                 }
                 GUILayout.EndVertical();
-
-                if (!printer.IsBuiltInSockDevConnected)
-                    return;
+                GUILayout.Space(4);
             }
 
             // Flashback External PDF Printer Web Portal (only show row if configured)
