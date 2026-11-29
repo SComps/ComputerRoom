@@ -320,14 +320,83 @@ namespace ComputerRoom.Devices
         {
             for (int i = 0; i < CabinetNapSpots.Length; i++)
             {
-                if (Vector3.Distance(transform.position, CabinetNapSpots[i].FloorTakeoff) < 3.6f && Random.value < 0.55f)
+                if (!TryResolveActiveNapSpot(CabinetNapSpots[i], out var resolved))
+                    continue;
+                if (Vector3.Distance(transform.position, resolved.FloorTakeoff) < 3.6f && Random.value < 0.55f)
                 {
-                    chosen = CabinetNapSpots[i];
+                    chosen = resolved;
                     return true;
                 }
             }
             chosen = default;
             return false;
+        }
+
+        private static bool TryResolveActiveNapSpot(NapSpot baseSpot, out NapSpot resolved)
+        {
+            resolved = baseSpot;
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null)
+                return true;
+
+            switch (baseSpot.DeviceTag)
+            {
+                case "CARD_2540":
+                    if (mgr.CardPunchUnit == null || !mgr.CardPunchUnit.gameObject.activeInHierarchy)
+                        return false;
+                    return true;
+
+                case "PRINTER_1403":
+                    if (mgr.Printer1403 == null || !mgr.Printer1403.gameObject.activeInHierarchy)
+                        return false;
+                    return true;
+
+                case "MAINFRAME":
+                    if (mgr.Mainframe == null || !mgr.Mainframe.gameObject.activeInHierarchy)
+                        return false;
+                    var mfPos = mgr.Mainframe.transform.position;
+                    float mfTopY = mgr.IsModernZMode ? 1.97f : 1.92f;
+                    resolved.CabinetTop = new Vector3(mfPos.x + (mgr.IsModernZMode ? 0.35f : 0.80f), mfTopY, mfPos.z);
+                    resolved.FloorTakeoff = new Vector3(mfPos.x, 0f, mfPos.z - 1.45f);
+                    return true;
+
+                case "DASD":
+                    if (mgr.DasdUnits == null)
+                        return false;
+                    DasdUnit activeDasd = null;
+                    for (int i = 0; i < mgr.DasdUnits.Count; i++)
+                    {
+                        var d = mgr.DasdUnits[i];
+                        if (d != null && d.gameObject.activeInHierarchy)
+                        {
+                            activeDasd = d;
+                            if (Mathf.Abs(d.transform.position.x - baseSpot.CabinetTop.x) < 1.2f)
+                                break;
+                        }
+                    }
+                    if (activeDasd == null)
+                        return false;
+                    var dp = activeDasd.transform.position;
+                    float dasdTopY = mgr.IsModernZMode ? 1.94f : 1.36f;
+                    resolved.CabinetTop = new Vector3(dp.x, dasdTopY, dp.z);
+                    resolved.FloorTakeoff = new Vector3(dp.x, 0f, dp.z - 1.30f);
+                    return true;
+
+                case "TERMINAL":
+                    if (mgr.Terminals == null)
+                        return false;
+                    for (int i = 0; i < mgr.Terminals.Count; i++)
+                    {
+                        var t = mgr.Terminals[i];
+                        if (t != null && t.gameObject.activeInHierarchy &&
+                            Mathf.Abs(t.transform.position.z - baseSpot.CabinetTop.z) < 1.0f)
+                            return true;
+                    }
+                    return false;
+
+                default:
+                    return true;
+            }
         }
 
         private void TryStartle(string deviceTag)
@@ -407,6 +476,15 @@ namespace ComputerRoom.Devices
 
         private void UpdateNapping()
         {
+            // If the cabinet Patch is napping on was hidden (e.g., switching to Modern Z mode), hop down immediately
+            if (!TryResolveActiveNapSpot(_activeNapSpot, out _))
+            {
+                if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                ResetLimbs();
+                StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown, false);
+                return;
+            }
+
             _stateTimer -= Time.deltaTime;
             _walkPhase += Time.deltaTime * 1.8f;
 
