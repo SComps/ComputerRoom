@@ -802,7 +802,7 @@ namespace ComputerRoom.UI
                 string shutdownCmd = isZos ? ".%netv shutsys" : (isVmFamily ? "/shutdown" : "/S SHUTDOWN");
                 string shutdownHeader = $"System Shutdown ({osLabel} / Hercules)";
                 string shutdownDesc = isZos
-                    ? "Gracefully shut down z/OS via NetView SHUTSYS (does not close Computer Room)."
+                    ? "Gracefully shut down z/OS via NetView SHUTSYS (.%netv shutsys). Monitor the Master Console — a full z/OS shutdown can take 10-15 minutes."
                     : (isVmFamily
                         ? $"Gracefully shut down {activeOsProf.DisplayName} via CP SHUTDOWN (does not close Computer Room)."
                         : "Gracefully shut down MVS 3.8j TK5 via /S SHUTDOWN (does not close Computer Room).");
@@ -830,7 +830,9 @@ namespace ComputerRoom.UI
                     if (GUILayout.Button(shutdownConfirmLabel, GUILayout.Height(30)))
                     {
                         _confirmMvsShutdown = false;
-                        _actionFeedback = $"Initiated graceful {activeOsProf.DisplayName} shutdown ({shutdownCmd})...";
+                        _actionFeedback = isZos
+                            ? $"Sent z/OS shutdown ({shutdownCmd}). Please monitor the Master Console — z/OS shutdown can take 10-15 minutes."
+                            : $"Initiated graceful {osLabel} shutdown ({shutdownCmd})...";
                         _ = SendMainframeCmdAsync(shutdownCmd);
                     }
                     GUI.backgroundColor = new Color(0.70f, 0.22f, 0.22f);
