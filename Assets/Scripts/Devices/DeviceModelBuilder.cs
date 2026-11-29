@@ -104,7 +104,7 @@ namespace ComputerRoom.Devices
 
         private static Material MakeLit(Color baseCol, Texture2D tex, float metallic, float smoothness, bool emissive = false, float emIntensity = 0f)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var mat = new Material(shader);
             mat.SetColor("_BaseColor", baseCol);
             mat.SetFloat("_Metallic", metallic);
@@ -124,7 +124,7 @@ namespace ComputerRoom.Devices
 
         private static Material MakeEmissive(Color baseCol, Color emission)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var mat = new Material(shader);
             mat.SetColor("_BaseColor", baseCol);
             mat.EnableKeyword("_EMISSION");
@@ -134,7 +134,7 @@ namespace ComputerRoom.Devices
 
         private static Material MakeTransparent(Color tint)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var mat = new Material(shader);
             mat.SetFloat("_Surface", 1f);
             mat.SetFloat("_Blend", 0f);

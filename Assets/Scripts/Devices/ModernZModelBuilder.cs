@@ -117,7 +117,7 @@ namespace ComputerRoom.Devices
 
         private static Material MakeLit(Color col, float metallic, float smoothness)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var m = new Material(shader);
             m.SetColor(BaseColorId, col);
             m.SetFloat("_Metallic", metallic);

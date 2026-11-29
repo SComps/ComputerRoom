@@ -42,7 +42,7 @@ namespace ComputerRoom.Devices
             if (_backing != null && _face != null && _backingMat != null && _faceMat != null)
                 return;
 
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
 
             _backing = transform.Find("DymoTapeBody");
             if (_backing == null)

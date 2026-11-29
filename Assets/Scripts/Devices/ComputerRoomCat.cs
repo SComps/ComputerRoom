@@ -635,7 +635,7 @@ namespace ComputerRoom.Devices
             _visualRoot = new GameObject("CatVisuals").transform;
             _visualRoot.SetParent(transform, false);
 
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var matWhite     = MakeMat(shader, new Color(0.95f, 0.94f, 0.92f), 0.08f);
             var matCream     = MakeMat(shader, new Color(0.91f, 0.89f, 0.86f), 0.08f);
             var matBlack     = MakeMat(shader, new Color(0.06f, 0.06f, 0.07f), 0.12f);

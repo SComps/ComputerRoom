@@ -111,7 +111,7 @@ namespace ComputerRoom.Devices
         private void BuildVisuals()
         {
             _mpb = new MaterialPropertyBlock();
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
 
             _housingMat = new Material(shader);
             _housingMat.SetColor(BaseColorId, new Color(0.09f, 0.095f, 0.105f));
@@ -205,7 +205,7 @@ namespace ComputerRoom.Devices
             out Renderer domeRenderer, out Renderer bulbRenderer, out Transform rotor,
             out Light sweepLight, out Transform glareTransform, out Material glareMat)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var host = new GameObject(name);
             host.transform.SetParent(transform, false);
             host.transform.localPosition = localPos;
@@ -319,9 +319,7 @@ namespace ComputerRoom.Devices
 
             // Camera-facing additive glare / optical flare quad that flashes brightly whenever the reflector sweeps past the viewer.
             // Fall back to URP/Lit (guaranteed in player builds) if URP/Unlit was stripped by Unity's shader stripper.
-            var glareShader = Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default")
-                ?? shader;
+            var glareShader = ComputerRoom.Core.SafeShaderCache.UnlitTransparentShader;
             glareMat = new Material(glareShader);
             glareMat.SetFloat("_Surface", 1f);
             glareMat.SetFloat("_Blend", 2f); // Additive

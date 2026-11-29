@@ -65,7 +65,7 @@ namespace ComputerRoom.Devices
             go.transform.localScale = new Vector3(0.56f, 0.52f, 1f);
             Destroy(go.GetComponent<Collider>());
 
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var mat = new Material(shader);
             mat.SetFloat("_Surface", 1f);
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);

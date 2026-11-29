@@ -456,7 +456,7 @@ namespace ComputerRoom.Devices
 
         private static Material MakeSimpleLit(Color col, float metallic, float smoothness)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var m = new Material(shader);
             m.SetColor("_BaseColor", col);
             m.SetFloat("_Metallic", metallic);
@@ -466,7 +466,7 @@ namespace ComputerRoom.Devices
 
         private static Material MakeTexLit(Texture2D tex, float metallic, float smoothness)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
             var m = new Material(shader);
             m.SetColor("_BaseColor", Color.white);
             m.SetFloat("_Metallic", metallic);

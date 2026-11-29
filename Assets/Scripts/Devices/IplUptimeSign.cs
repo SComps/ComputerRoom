@@ -36,7 +36,7 @@ namespace ComputerRoom.Devices
 
         private void BuildHousing()
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
 
             _casingMat = new Material(shader);
             _casingMat.SetColor("_BaseColor", new Color(0.08f, 0.085f, 0.095f));
