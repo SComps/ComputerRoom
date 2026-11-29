@@ -53,8 +53,15 @@ namespace ComputerRoom.Player
                     (mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame) ||
                     (pad != null && pad.buttonSouth.wasPressedThisFrame);
 
+                bool focus3DPressed =
+                    (kb != null && kb.tKey.wasPressedThisFrame) ||
+                    (mouse != null && Cursor.lockState == CursorLockMode.Locked && mouse.rightButton.wasPressedThisFrame) ||
+                    (pad != null && pad.buttonNorth.wasPressedThisFrame);
+
                 if (interactPressed)
                     CurrentTarget.OnInteract();
+                else if (focus3DPressed)
+                    ComputerRoomUiState.RequestFocus3D(CurrentTarget);
             }
         }
 

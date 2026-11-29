@@ -142,6 +142,7 @@ namespace ComputerRoom.UI
         private Texture2D _darkBgTex;
         private Texture2D _panelBgTex;
         private Texture2D _whiteTex;
+        private Terminal3279Unit _focused3DTerminal;
 
         private void OnEnable()
         {
@@ -151,6 +152,7 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.ConfirmRequested += HandlePanelConfirmRequested;
             ComputerRoomUiState.GamepadExitRequested += HandleGamepadExitRequested;
             ComputerRoomUiState.ExitPromptRequested += HandleExitPromptRequested;
+            ComputerRoomUiState.Focus3DRequested += HandleFocus3DRequested;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
@@ -182,6 +184,7 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.ConfirmRequested -= HandlePanelConfirmRequested;
             ComputerRoomUiState.GamepadExitRequested -= HandleGamepadExitRequested;
             ComputerRoomUiState.ExitPromptRequested -= HandleExitPromptRequested;
+            ComputerRoomUiState.Focus3DRequested -= HandleFocus3DRequested;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged -= HandleStatusChanged;
@@ -241,10 +244,33 @@ namespace ComputerRoom.UI
             }
         }
 
+        private void HandleFocus3DRequested(IInteractableDevice device)
+        {
+            if (device is not Terminal3279Unit term)
+                return;
+
+            _showSettings = false;
+            _activeDevice = null;
+            _focused3DTerminal = term;
+            _actionFeedback = "";
+            _panelOpenedAt = Time.unscaledTime;
+
+            if (term.IsMvsConsole)
+                RoomDeviceManager.Instance?.AlertSystem?.AcknowledgeAndClear();
+
+            if (!term.IsBuiltInConnected)
+                _ = ConnectJ3270Async(term);
+
+            var fps = FindAnyObjectByType<FirstPersonController>();
+            Transform targetScreen = term.ScreenRenderer != null ? term.ScreenRenderer.transform : term.transform;
+            fps?.Enter3DTerminalFocus(targetScreen);
+            ComputerRoomUiState.Set3DTerminalFocused(true);
+        }
+
         private void ToggleSettings()
         {
-            // Never steal F10 while a 3279 terminal screen is open — F10 must pass through as PF10!
-            if (_activeDevice is Terminal3279Unit)
+            // Never steal F10 while a 3279 terminal screen is open or 3D-focused — F10 must pass through as PF10!
+            if (_activeDevice is Terminal3279Unit || _focused3DTerminal != null)
                 return;
 
             if (_showSettings)
@@ -272,6 +298,12 @@ namespace ComputerRoom.UI
         {
             if (_showSettings && RoomDeviceManager.Instance?.Config != null)
                 RoomAudioMix.ApplyFromConfig(RoomDeviceManager.Instance.Config);
+            if (_focused3DTerminal != null)
+            {
+                _focused3DTerminal = null;
+                FindAnyObjectByType<FirstPersonController>()?.Exit3DTerminalFocus();
+                ComputerRoomUiState.Set3DTerminalFocused(false);
+            }
             _activeDevice = null;
             _showSettings = false;
             CloseBuiltInPdfViewer();
@@ -594,6 +626,12 @@ namespace ComputerRoom.UI
                 return;
             }
 
+            if (_focused3DTerminal != null)
+            {
+                DrawFocused3DTerminalBar(_focused3DTerminal);
+                return;
+            }
+
             if (_activeDevice != null)
             {
                 DrawDeviceWindow(_activeDevice);
@@ -601,6 +639,37 @@ namespace ComputerRoom.UI
             }
 
             DrawReticleAndPrompt();
+        }
+
+        private void DrawFocused3DTerminalBar(Terminal3279Unit term)
+        {
+            if (term.IsBuiltInConnected)
+                HandleJ3270KeyboardInput(term);
+
+            GamepadPromptHelper.GetControllerLabels(out _, out string closeBtn, out _, out bool hasPad);
+            string focusExitHint = hasPad ? $"Esc / {closeBtn} / Y" : "Esc";
+            float barW = Mathf.Min(920f, Screen.width - 36f);
+            var barRect = new Rect((Screen.width - barW) * 0.5f, Screen.height - 56f, barW, 42f);
+
+            GUILayout.BeginArea(barRect, _hudBadgeStyle);
+            GUILayout.BeginHorizontal();
+            string status = term.IsBuiltInConnected
+                ? $"3D FOCUS: {term.DisplayName} ({term.FormatActiveConnectionSpec()})  •  Type directly  •  F1-F12=PF1-12 (Shift=PF13-24)"
+                : $"3D FOCUS: Connecting {term.DisplayName} ({term.FormatActiveConnectionSpec()})...";
+            GUILayout.Label(status);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("2D Window", GUILayout.Width(86), GUILayout.Height(24)))
+            {
+                var t = term;
+                CloseAllPanels();
+                HandleDeviceInteracted(t);
+            }
+            if (GUILayout.Button($"Step Back ({focusExitHint})", GUILayout.Width(hasPad ? 160 : 120), GUILayout.Height(24)))
+            {
+                CloseAllPanels();
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
         }
 
         private void DrawTopHud()
@@ -691,8 +760,12 @@ namespace ComputerRoom.UI
                 var t = Interaction.CurrentTarget;
                 GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
                 string badge = hasPad ? $"[E / {interactBtn}]" : "[E]";
-                var text = $"{badge}  {t.DisplayName}\n{t.StatusSummary}";
-                var rect = new Rect(cx - 260, Screen.height - 96, 520, 56);
+                string focusHint = (t is Terminal3279Unit)
+                    ? (hasPad ? "   •   [T / Y / R-Click] Focus 3D Screen" : "   •   [T / R-Click] Focus 3D Screen")
+                    : "";
+                var text = $"{badge}  {t.DisplayName}{focusHint}\n{t.StatusSummary}";
+                float promptW = (t is Terminal3279Unit) ? 620f : 520f;
+                var rect = new Rect(cx - promptW * 0.5f, Screen.height - 96, promptW, 56);
                 GUI.Box(rect, text, _promptStyle);
             }
         }

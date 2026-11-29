@@ -101,6 +101,15 @@ namespace ComputerRoom.Player
         private float _verticalVelocity;
         private bool _cursorLocked = true;
 
+        // 3D Direct-Type Terminal Focus Mode (smooth camera lean-in to curved 3279 CRT without 2D popup)
+        private bool _in3DFocus;
+        private bool _returningFrom3DFocus;
+        private Vector3 _defaultCamLocalPos = new Vector3(0f, 1.62f, 0f);
+        private Vector3 _focusWorldPos;
+        private Quaternion _focusWorldRot;
+        private const float FocusTargetFov = 42f;
+        private const float FocusLerpSpeed = 10f;
+
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
@@ -109,9 +118,30 @@ namespace ComputerRoom.Player
             {
                 if (CameraTransform == null)
                     CameraTransform = _camera.transform;
+                _defaultCamLocalPos = CameraTransform.localPosition;
                 _defaultFov = _camera.fieldOfView;
                 _targetFov = _defaultFov;
             }
+        }
+
+        public void Enter3DTerminalFocus(Transform screenTransform)
+        {
+            if (screenTransform == null || CameraTransform == null)
+                return;
+
+            // Position the eye cleanly in front of the 3D CRT screen so the full phosphor display & bezel fill the view
+            _focusWorldPos = screenTransform.position + screenTransform.forward * 0.56f + Vector3.up * 0.008f;
+            _focusWorldRot = Quaternion.LookRotation((screenTransform.position - _focusWorldPos).normalized, Vector3.up);
+            _in3DFocus = true;
+            _returningFrom3DFocus = false;
+        }
+
+        public void Exit3DTerminalFocus()
+        {
+            if (!_in3DFocus)
+                return;
+            _in3DFocus = false;
+            _returningFrom3DFocus = true;
         }
 
         private void OnEnable()
@@ -143,6 +173,45 @@ namespace ComputerRoom.Player
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             var pad = Gamepad.current;
+
+            // 3D Direct-Type Terminal Focus Mode: smooth camera lean-in, allow Esc / B / Y to step back,
+            // and never steal F10 (F10 passes through as PF10!)
+            if (ComputerRoomUiState.Is3DTerminalFocused)
+            {
+                if (_in3DFocus && CameraTransform != null)
+                {
+                    float t = 1f - Mathf.Exp(-FocusLerpSpeed * Time.unscaledDeltaTime);
+                    CameraTransform.position = Vector3.Lerp(CameraTransform.position, _focusWorldPos, t);
+                    CameraTransform.rotation = Quaternion.Slerp(CameraTransform.rotation, _focusWorldRot, t);
+                    if (_camera != null)
+                        _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, FocusTargetFov, t);
+                }
+
+                if ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
+                    (pad != null && (pad.buttonEast.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame)))
+                {
+                    ComputerRoomUiState.RequestClosePanel();
+                }
+                return;
+            }
+
+            if (_returningFrom3DFocus && CameraTransform != null)
+            {
+                float t = 1f - Mathf.Exp(-FocusLerpSpeed * Time.unscaledDeltaTime);
+                CameraTransform.localPosition = Vector3.Lerp(CameraTransform.localPosition, _defaultCamLocalPos, t);
+                var targetLocalRot = Quaternion.Euler(_pitch, 0f, 0f);
+                CameraTransform.localRotation = Quaternion.Slerp(CameraTransform.localRotation, targetLocalRot, t);
+                if (_camera != null)
+                    _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, _targetFov, t);
+
+                if ((CameraTransform.localPosition - _defaultCamLocalPos).sqrMagnitude < 0.0001f)
+                {
+                    CameraTransform.localPosition = _defaultCamLocalPos;
+                    CameraTransform.localRotation = targetLocalRot;
+                    if (_camera != null) _camera.fieldOfView = _targetFov;
+                    _returningFrom3DFocus = false;
+                }
+            }
 
             // Toggle Settings (F10 or Xbox Start)
             if ((kb != null && kb.f10Key.wasPressedThisFrame) ||
