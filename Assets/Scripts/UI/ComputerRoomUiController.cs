@@ -1274,19 +1274,58 @@ namespace ComputerRoom.UI
         private Vector2 _netRackScroll;
         private int _selected3494DriveIdx;
 
+        // DS8000 / DASD Create & Attach (dasdinit / dasdinit64 + attach/devinit) dialog state
+        private bool _showCreateDasdPanel;
+        private bool _dasdUse64Bit = true;
+        private int _dasdCompressionIdx; // 0=-z, 1=-bz2, 2=-0, 3=-lfs, 4=none
+        private int _dasdModelIdx = 1;   // 0=3390-1, 1=3390-3, 2=3390-9, 3=3390-27, 4=3390-54, 5=3380, 6=3350
+        private bool _dasdOptAltCyls;
+        private bool _dasdOptRaw;
+        private bool _dasdOptLinux;
+        private string _dasdNewVolser = "WORK01";
+        private string _dasdNewPath = "DASD/WORK01.CCKD";
+        private string _dasdNewCuu = "";
+        private string _dasdCustomCyls = "";
+        private string _dasdLastCreatedCuu = "";
+        private bool _dasdCreateInProgress;
+
+        private static readonly string[] DasdModelChoices = { "3390-1", "3390-3", "3390-9", "3390-27", "3390-54", "3380", "3350" };
+        private static readonly string[] DasdCompressionFlags = { "-z", "-bz2", "-0", "-lfs", "" };
+        private static readonly string[] DasdCompressionLabels = { "-z (zlib)", "-bz2 (bzip2)", "-0 (CCKD)", "-lfs (Large)", "Uncompressed" };
+
         private void DrawDasdBody(DasdUnit dasd)
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Query DASD (/d u,dasd,online)", GUILayout.Width(220)))
+            if (GUILayout.Button("Query DASD (/d u,dasd,online)", GUILayout.Width(215)))
                 _ = SendMainframeCmdAsync("/d u,dasd,online");
-            if (GUILayout.Button("Refresh Devices from Hercules", GUILayout.Width(210)))
+            if (GUILayout.Button("Refresh Devices", GUILayout.Width(135)))
                 _ = SyncHerculesNowAsync();
+
+            GUI.backgroundColor = _showCreateDasdPanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
+            if (GUILayout.Button(_showCreateDasdPanel ? "Hide Create DASD" : "+ Create & Attach DASD...", GUILayout.Width(190)))
+            {
+                _showCreateDasdPanel = !_showCreateDasdPanel;
+                if (_showCreateDasdPanel)
+                {
+                    _dasdUse64Bit = dasd.IsModernDs8000;
+                    if (string.IsNullOrWhiteSpace(_dasdNewCuu))
+                        _dasdNewCuu = SuggestNextFreeDasdCuu();
+                }
+            }
+            GUI.backgroundColor = Color.white;
+
             GUILayout.FlexibleSpace();
             if (dasd.IsModernDs8000)
-                GUILayout.Label($"IBM DS8000 Logical Volumes: {dasd.BoundVolumes?.Count ?? 0}", _subHeaderStyle);
+                GUILayout.Label($"IBM DS8000 Volumes: {dasd.BoundVolumes?.Count ?? 0}", _subHeaderStyle);
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(8);
+            if (_showCreateDasdPanel)
+            {
+                GUILayout.Space(6);
+                DrawCreateDasdPanel();
+            }
+
+            GUILayout.Space(6);
             if (dasd.BoundVolumes == null || dasd.BoundVolumes.Count == 0)
             {
                 GUILayout.Label("No Hercules DASD volumes currently bound to this cabinet.");
@@ -1304,6 +1343,206 @@ namespace ComputerRoom.UI
                 GUILayout.Space(3);
             }
             GUILayout.EndScrollView();
+        }
+
+        private string SuggestNextFreeDasdCuu()
+        {
+            var snap = RoomDeviceManager.Instance?.LatestSnapshot;
+            if (snap == null || snap.Devices == null || snap.Devices.Count == 0)
+                return "0199";
+
+            int maxDasd = -1;
+            var used = new HashSet<int>();
+            foreach (var d in snap.Devices)
+            {
+                if (int.TryParse(d.CuuAddress, System.Globalization.NumberStyles.HexNumber, null, out int addr))
+                {
+                    used.Add(addr);
+                    if (d.Category == HerculesDeviceCategory.Dasd && addr > maxDasd)
+                        maxDasd = addr;
+                }
+            }
+
+            int candidate = maxDasd >= 0 ? maxDasd + 1 : 0x0190;
+            while (used.Contains(candidate) && candidate < 0xFFFF)
+                candidate++;
+            return candidate.ToString("X4");
+        }
+
+        private void BuildCreateDasdCommands(out string shCmd, out string hercAttachCmd, out bool cuuExists)
+        {
+            string tool = _dasdUse64Bit ? "dasdinit64" : "dasdinit";
+            string compFlag = DasdCompressionFlags[Mathf.Clamp(_dasdCompressionIdx, 0, DasdCompressionFlags.Length - 1)];
+            string model = DasdModelChoices[Mathf.Clamp(_dasdModelIdx, 0, DasdModelChoices.Length - 1)];
+            string baseType = model.Contains("-") ? model.Substring(0, model.IndexOf('-')) : model;
+
+            string vol = (_dasdNewVolser ?? "").Trim().ToUpperInvariant();
+            if (vol.Length > 6) vol = vol.Substring(0, 6);
+            string path = (_dasdNewPath ?? "").Trim();
+            if (string.IsNullOrEmpty(path))
+                path = $"DASD/{(string.IsNullOrEmpty(vol) ? "NEWVOL" : vol)}.CCKD";
+
+            string cuu = (_dasdNewCuu ?? "").Trim().ToUpperInvariant().PadLeft(4, '0');
+            string cyls = (_dasdCustomCyls ?? "").Trim();
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append("sh ").Append(tool);
+            if (!string.IsNullOrEmpty(compFlag)) sb.Append(' ').Append(compFlag);
+            if (_dasdOptAltCyls && string.IsNullOrEmpty(cyls)) sb.Append(" -a");
+            if (_dasdOptRaw) sb.Append(" -r");
+            if (_dasdOptLinux && baseType == "3390") sb.Append(" -linux");
+            sb.Append(' ').Append(path.Contains(" ") ? $"\"{path}\"" : path);
+            sb.Append(' ').Append(model);
+            if (!_dasdOptRaw && !string.IsNullOrEmpty(vol))
+                sb.Append(' ').Append(vol);
+            if (!string.IsNullOrEmpty(cyls))
+                sb.Append(' ').Append(cyls);
+            shCmd = sb.ToString();
+
+            cuuExists = false;
+            var snap = RoomDeviceManager.Instance?.LatestSnapshot;
+            if (snap != null && snap.Devices != null)
+            {
+                foreach (var d in snap.Devices)
+                {
+                    if (string.Equals(d.CuuAddress, cuu, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cuuExists = true;
+                        break;
+                    }
+                }
+            }
+
+            string quotedPath = path.Contains(" ") ? $"\"{path}\"" : path;
+            hercAttachCmd = cuuExists
+                ? $"devinit {cuu} {quotedPath}"
+                : $"attach {cuu} {baseType} {quotedPath}";
+        }
+
+        private void DrawCreateDasdPanel()
+        {
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("Create & Attach New DASD Volume (requires SHCMDOPT ENABLE on Hercules)", _subHeaderStyle);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Utility:", GUILayout.Width(130));
+            GUI.backgroundColor = _dasdUse64Bit ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+            if (GUILayout.Button("dasdinit64 (64-bit CCKD64)", GUILayout.Height(22))) _dasdUse64Bit = true;
+            GUI.backgroundColor = !_dasdUse64Bit ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+            if (GUILayout.Button("dasdinit (32-bit CCKD)", GUILayout.Height(22))) _dasdUse64Bit = false;
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Model:", GUILayout.Width(130));
+            _dasdModelIdx = GUILayout.Toolbar(_dasdModelIdx, DasdModelChoices, GUILayout.Height(22));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Compression:", GUILayout.Width(130));
+            _dasdCompressionIdx = GUILayout.Toolbar(_dasdCompressionIdx, DasdCompressionLabels, GUILayout.Height(22));
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            string prevVol = _dasdNewVolser;
+            GUILayout.Label("VOLSER (1-6):", GUILayout.Width(95));
+            GUI.enabled = !_dasdOptRaw;
+            _dasdNewVolser = GUILayout.TextField(_dasdNewVolser ?? "", 6, GUILayout.Width(90)).ToUpperInvariant();
+            GUI.enabled = true;
+            if (!_dasdOptRaw && prevVol != _dasdNewVolser && !string.IsNullOrEmpty(_dasdNewVolser))
+            {
+                string ext = _dasdUse64Bit ? ".CCKD" : ".cckd";
+                _dasdNewPath = $"DASD/{_dasdNewVolser}{ext}";
+            }
+            GUILayout.Space(8);
+            GUILayout.Label("CUU:", GUILayout.Width(38));
+            _dasdNewCuu = GUILayout.TextField(_dasdNewCuu ?? "", 4, GUILayout.Width(65)).ToUpperInvariant();
+            GUILayout.Space(8);
+            GUILayout.Label("Cyls (opt):", GUILayout.Width(68));
+            _dasdCustomCyls = GUILayout.TextField(_dasdCustomCyls ?? "", 6, GUILayout.Width(70));
+            GUILayout.EndHorizontal();
+
+            _dasdNewPath = LabeledField("Host Image Path:", _dasdNewPath);
+
+            GUILayout.BeginHorizontal();
+            _dasdOptAltCyls = GUILayout.Toggle(_dasdOptAltCyls, " Alt Cyls (-a)", GUILayout.Width(120));
+            _dasdOptRaw = GUILayout.Toggle(_dasdOptRaw, " Raw / No VOL1 (-r)", GUILayout.Width(155));
+            if (DasdModelChoices[_dasdModelIdx].StartsWith("3390"))
+                _dasdOptLinux = GUILayout.Toggle(_dasdOptLinux, " Linux dasdfmt (-linux)", GUILayout.Width(175));
+            GUILayout.EndHorizontal();
+
+            BuildCreateDasdCommands(out string shCmd, out string attachCmd, out bool cuuExists);
+            GUILayout.Space(4);
+            GUILayout.Label($"1) {shCmd}", _printerMonoStyle);
+            GUILayout.Label($"2) {attachCmd}  ({(cuuExists ? "existing CUU -> devinit" : "new CUU -> attach")})", _printerMonoStyle);
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = !_dasdCreateInProgress;
+            GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
+            if (GUILayout.Button(_dasdCreateInProgress ? "Creating DASD..." : "Create & Attach Volume Now", GUILayout.Width(220), GUILayout.Height(28)))
+                _ = ExecuteCreateAndAttachDasdAsync(shCmd, attachCmd, (_dasdNewCuu ?? "").Trim().ToUpperInvariant().PadLeft(4, '0'));
+            GUI.backgroundColor = Color.white;
+            GUI.enabled = true;
+
+            if (!string.IsNullOrEmpty(_dasdLastCreatedCuu))
+            {
+                GUI.backgroundColor = new Color(0.24f, 0.56f, 0.86f);
+                if (GUILayout.Button($"Vary {_dasdLastCreatedCuu} Online (/v {_dasdLastCreatedCuu},online)", GUILayout.Width(245), GUILayout.Height(28)))
+                    _ = SendMainframeCmdAsync($"/v {_dasdLastCreatedCuu},online");
+                GUI.backgroundColor = Color.white;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
+        }
+
+        private async System.Threading.Tasks.Task ExecuteCreateAndAttachDasdAsync(string shCmd, string attachCmd, string cuu)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.Client == null || mgr.Client.IsSimulated)
+            {
+                _actionFeedback = "Connect to a live Hercules instance first to create DASD volumes.";
+                return;
+            }
+
+            _dasdCreateInProgress = true;
+            try
+            {
+                _actionFeedback = $"Running {shCmd} on Hercules host...";
+                var shRes = await mgr.Client.SendCommandAsync(shCmd);
+                if (!shRes.Success)
+                {
+                    _actionFeedback = $"Failed to run dasdinit: {shRes.ErrorMessage}";
+                    return;
+                }
+
+                string outText = shRes.Output ?? "";
+                if (outText.IndexOf("SHCMDOPT", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    outText.IndexOf("HHC01602E", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    outText.IndexOf("not allowed", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    outText.IndexOf("disabled", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _actionFeedback = "Hercules blocked 'sh' command (SHCMDOPT is disabled). Add 'SHCMDOPT ENABLE' to hercules.cnf and restart Hercules.";
+                    return;
+                }
+
+                _actionFeedback = $"Image created. Sending '{attachCmd}' to Hercules...";
+                var attRes = await mgr.Client.SendCommandAsync(attachCmd);
+                if (!attRes.Success)
+                {
+                    _actionFeedback = $"DASD created, but '{attachCmd}' failed: {attRes.ErrorMessage}";
+                    return;
+                }
+
+                _dasdLastCreatedCuu = cuu;
+                _dasdNewCuu = SuggestNextFreeDasdCuu();
+                _actionFeedback = $"Created & attached {cuu}! Click 'Vary {cuu} Online' to bring it online in MVS/z/OS.";
+                await SyncHerculesNowAsync();
+            }
+            finally
+            {
+                _dasdCreateInProgress = false;
+            }
         }
 
         private void DrawTapeLibrary3494Body(TapeLibrary3494Unit lib)
