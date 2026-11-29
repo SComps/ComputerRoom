@@ -150,6 +150,8 @@ namespace ComputerRoom.Core
         public float AudioAmbientFansVolume = 1.0f;
         public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
         public bool AutoMount3494Tapes = true;
+        public string ProfileName = "Default";
+        public bool IsRemoteProfile = false;
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -166,36 +168,44 @@ namespace ComputerRoom.Core
 
         public void EnsurePlatformDefaults()
         {
-            string tk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(BundledHerculesDirectory);
-            if (!string.IsNullOrEmpty(tk5Dir))
-            {
-                if (string.IsNullOrWhiteSpace(BundledHerculesDirectory))
-                    BundledHerculesDirectory = tk5Dir;
-                if (string.IsNullOrWhiteSpace(HerculesLaunchCommand))
-                    HerculesLaunchCommand = BundledTk5Launcher.ResolveLaunchCommand(tk5Dir, "");
+            if (string.IsNullOrWhiteSpace(ProfileName))
+                ProfileName = "Default";
 
-                if (BundledTk5Launcher.IsValidVm370Directory(tk5Dir))
+            // Remote-only profiles intentionally have no local Hercules directory or launch script
+            string tk5Dir = "";
+            if (!IsRemoteProfile)
+            {
+                tk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(BundledHerculesDirectory);
+                if (!string.IsNullOrEmpty(tk5Dir))
                 {
-                    string ioDir = Path.Combine(tk5Dir, "io");
-                    if (string.IsNullOrWhiteSpace(TapeDirectory)) TapeDirectory = ioDir;
-                    if (string.IsNullOrWhiteSpace(CardReaderDirectory)) CardReaderDirectory = ioDir;
-                    if (string.IsNullOrWhiteSpace(CardPunchDirectory)) CardPunchDirectory = ioDir;
-                    if (string.IsNullOrWhiteSpace(PrinterOutputDirectory)) PrinterOutputDirectory = ioDir;
-                    if (string.IsNullOrWhiteSpace(ManualsDirectory)) ManualsDirectory = tk5Dir;
-                }
-                else
-                {
-                    if (string.IsNullOrWhiteSpace(TapeDirectory))
-                        TapeDirectory = Path.Combine(tk5Dir, "tape");
-                    if (string.IsNullOrWhiteSpace(CardReaderDirectory))
+                    if (string.IsNullOrWhiteSpace(BundledHerculesDirectory))
+                        BundledHerculesDirectory = tk5Dir;
+                    if (string.IsNullOrWhiteSpace(HerculesLaunchCommand))
+                        HerculesLaunchCommand = BundledTk5Launcher.ResolveLaunchCommand(tk5Dir, "");
+
+                    if (BundledTk5Launcher.IsValidVm370Directory(tk5Dir))
                     {
-                        string jclDir = Path.Combine(tk5Dir, "jcl");
-                        CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : Path.Combine(tk5Dir, "rdr");
+                        string ioDir = Path.Combine(tk5Dir, "io");
+                        if (string.IsNullOrWhiteSpace(TapeDirectory)) TapeDirectory = ioDir;
+                        if (string.IsNullOrWhiteSpace(CardReaderDirectory)) CardReaderDirectory = ioDir;
+                        if (string.IsNullOrWhiteSpace(CardPunchDirectory)) CardPunchDirectory = ioDir;
+                        if (string.IsNullOrWhiteSpace(PrinterOutputDirectory)) PrinterOutputDirectory = ioDir;
+                        if (string.IsNullOrWhiteSpace(ManualsDirectory)) ManualsDirectory = tk5Dir;
                     }
-                    if (string.IsNullOrWhiteSpace(CardPunchDirectory))
-                        CardPunchDirectory = Path.Combine(tk5Dir, "pch");
-                    if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
-                        PrinterOutputDirectory = Path.Combine(tk5Dir, "prt");
+                    else
+                    {
+                        if (string.IsNullOrWhiteSpace(TapeDirectory))
+                            TapeDirectory = Path.Combine(tk5Dir, "tape");
+                        if (string.IsNullOrWhiteSpace(CardReaderDirectory))
+                        {
+                            string jclDir = Path.Combine(tk5Dir, "jcl");
+                            CardReaderDirectory = Directory.Exists(jclDir) ? jclDir : Path.Combine(tk5Dir, "rdr");
+                        }
+                        if (string.IsNullOrWhiteSpace(CardPunchDirectory))
+                            CardPunchDirectory = Path.Combine(tk5Dir, "pch");
+                        if (string.IsNullOrWhiteSpace(PrinterOutputDirectory))
+                            PrinterOutputDirectory = Path.Combine(tk5Dir, "prt");
+                    }
                 }
             }
 
@@ -799,5 +809,240 @@ namespace ComputerRoom.Core
             }
         }
 #endif
+    }
+
+    public sealed class RoomProfileSummary
+    {
+        public string Name = "";
+        public string FilePath = "";
+        public string HerculesBaseUrl = "";
+        public string MainframeOs = "MVS38J";
+        public string HardwareEra = "Auto";
+        public string BundledHerculesDirectory = "";
+        public bool IsRemoteProfile;
+    }
+
+    /// <summary>
+    /// Manages named Computer Room connection/system profiles (e.g. Local MVS TK5, Local VM/370-CE,
+    /// Remote z/OS ADCD, etc.) stored under &lt;ProfileDirectory&gt;/profiles/*.json so a single
+    /// Computer Room installation can switch effortlessly between local and remote mainframe setups.
+    /// </summary>
+    public static class RoomProfileService
+    {
+        public static string ProfilesDirectory
+        {
+            get
+            {
+                string dir = Path.Combine(RoomConfigService.ProfileDirectory, "profiles");
+                if (!Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                return dir;
+            }
+        }
+
+        public static string SanitizeProfileFileName(string name)
+        {
+            string raw = (name ?? "").Trim();
+            if (string.IsNullOrEmpty(raw))
+                return "Default";
+            var sb = new System.Text.StringBuilder(raw.Length);
+            foreach (char c in raw)
+            {
+                if (char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == ' ')
+                    sb.Append(c);
+            }
+            string clean = sb.ToString().Trim();
+            return string.IsNullOrEmpty(clean) ? "Default" : clean;
+        }
+
+        public static string GetProfilePath(string profileName)
+        {
+            return Path.Combine(ProfilesDirectory, SanitizeProfileFileName(profileName) + ".json");
+        }
+
+        public static void EnsureDefaultProfileExists(RoomConfig currentConfig)
+        {
+            try
+            {
+                string dir = ProfilesDirectory;
+                var existing = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
+                if (existing.Length == 0 && currentConfig != null)
+                {
+                    string name = string.IsNullOrWhiteSpace(currentConfig.ProfileName) ? "Default" : currentConfig.ProfileName.Trim();
+                    currentConfig.ProfileName = name;
+                    SaveProfile(name, currentConfig);
+                }
+            }
+            catch { }
+        }
+
+        public static List<RoomProfileSummary> ListProfiles(RoomConfig currentConfig = null)
+        {
+            if (currentConfig != null)
+                EnsureDefaultProfileExists(currentConfig);
+
+            var list = new List<RoomProfileSummary>();
+            try
+            {
+                string dir = ProfilesDirectory;
+                var files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                foreach (var file in files)
+                {
+                    try
+                    {
+                        var json = File.ReadAllText(file);
+                        var cfg = JsonUtility.FromJson<RoomConfig>(json);
+                        if (cfg == null) continue;
+                        string displayName = string.IsNullOrWhiteSpace(cfg.ProfileName)
+                            ? Path.GetFileNameWithoutExtension(file)
+                            : cfg.ProfileName.Trim();
+                        list.Add(new RoomProfileSummary
+                        {
+                            Name = displayName,
+                            FilePath = file,
+                            HerculesBaseUrl = cfg.HerculesBaseUrl ?? "",
+                            MainframeOs = string.IsNullOrWhiteSpace(cfg.MainframeOs) ? "MVS38J" : cfg.MainframeOs,
+                            HardwareEra = string.IsNullOrWhiteSpace(cfg.HardwareEra) ? "Auto" : cfg.HardwareEra,
+                            BundledHerculesDirectory = cfg.BundledHerculesDirectory ?? "",
+                            IsRemoteProfile = cfg.IsRemoteProfile || string.IsNullOrWhiteSpace(cfg.BundledHerculesDirectory)
+                        });
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        public static bool SaveProfile(string profileName, RoomConfig config)
+        {
+            if (config == null) return false;
+            try
+            {
+                string cleanName = SanitizeProfileFileName(profileName);
+                config.ProfileName = cleanName;
+                string path = GetProfilePath(cleanName);
+                File.WriteAllText(path, JsonUtility.ToJson(config, true));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomProfileService] Failed to save profile '{profileName}': {ex.Message}");
+                return false;
+            }
+        }
+
+        public static RoomConfig LoadProfile(string profileName, out string error)
+        {
+            error = null;
+            string path = GetProfilePath(profileName);
+            if (!File.Exists(path))
+            {
+                error = $"Profile '{profileName}' not found.";
+                return null;
+            }
+            var cfg = RoomConfigService.LoadFromPath(path, out error);
+            if (cfg != null)
+                cfg.ProfileName = SanitizeProfileFileName(profileName);
+            return cfg;
+        }
+
+        public static bool DeleteProfile(string profileName, out string error)
+        {
+            error = null;
+            var all = ListProfiles();
+            if (all.Count <= 1)
+            {
+                error = "Cannot delete the last remaining profile.";
+                return false;
+            }
+            string path = GetProfilePath(profileName);
+            if (!File.Exists(path))
+            {
+                error = $"Profile '{profileName}' does not exist.";
+                return false;
+            }
+            try
+            {
+                File.Delete(path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"Delete failed: {ex.Message}";
+                return false;
+            }
+        }
+
+        public static RoomConfig CreateFromTemplate(string profileName, string templateKey, RoomConfig current, string initialUrlOrDir = "")
+        {
+            string cleanName = SanitizeProfileFileName(profileName);
+            RoomConfig cfg;
+
+            if (string.Equals(templateKey, "Clone", StringComparison.OrdinalIgnoreCase) && current != null)
+            {
+                cfg = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+                cfg.ProfileName = cleanName;
+                cfg.FirstRunCompleted = true;
+                return cfg;
+            }
+
+            cfg = new RoomConfig
+            {
+                FirstRunCompleted = true,
+                ProfileName = cleanName,
+                AudioMuted = current != null && current.AudioMuted,
+                AudioMasterVolume = current != null ? current.AudioMasterVolume : 1.0f,
+                AudioPrintersVolume = current != null ? current.AudioPrintersVolume : 1.0f,
+                AudioAmbientFansVolume = current != null ? current.AudioAmbientFansVolume : 1.0f
+            };
+
+            switch (templateKey)
+            {
+                case "RemoteZos":
+                    cfg.IsRemoteProfile = true;
+                    cfg.BundledHerculesDirectory = "";
+                    cfg.HerculesLaunchCommand = "";
+                    cfg.HerculesBaseUrl = !string.IsNullOrWhiteSpace(initialUrlOrDir) ? initialUrlOrDir.Trim() : "http://192.168.1.10:8038";
+                    cfg.MainframeOs = "ZOS";
+                    cfg.HardwareEra = "zEnterprise";
+                    cfg.AutoGeneratePrinterPdfs = false;
+                    break;
+                case "RemoteHercules":
+                    cfg.IsRemoteProfile = true;
+                    cfg.BundledHerculesDirectory = "";
+                    cfg.HerculesLaunchCommand = "";
+                    cfg.HerculesBaseUrl = !string.IsNullOrWhiteSpace(initialUrlOrDir) ? initialUrlOrDir.Trim() : "http://127.0.0.1:8038";
+                    cfg.MainframeOs = "MVS38J";
+                    cfg.HardwareEra = "Auto";
+                    break;
+                case "LocalVm370":
+                    cfg.IsRemoteProfile = false;
+                    cfg.MainframeOs = "VM370";
+                    cfg.HardwareEra = "Auto";
+                    cfg.HerculesBaseUrl = "http://127.0.0.1:8038";
+                    if (!string.IsNullOrWhiteSpace(initialUrlOrDir))
+                    {
+                        cfg.BundledHerculesDirectory = initialUrlOrDir.Trim();
+                        BundledTk5Launcher.ApplyTk5ConfigDefaults(cfg, cfg.BundledHerculesDirectory);
+                    }
+                    break;
+                default: // "LocalTk5"
+                    cfg.IsRemoteProfile = false;
+                    cfg.MainframeOs = "MVS38J";
+                    cfg.HardwareEra = "Auto";
+                    cfg.HerculesBaseUrl = "http://127.0.0.1:8038";
+                    if (!string.IsNullOrWhiteSpace(initialUrlOrDir))
+                    {
+                        cfg.BundledHerculesDirectory = initialUrlOrDir.Trim();
+                        BundledTk5Launcher.ApplyTk5ConfigDefaults(cfg, cfg.BundledHerculesDirectory);
+                    }
+                    break;
+            }
+
+            cfg.EnsurePlatformDefaults();
+            return cfg;
+        }
     }
 }

@@ -92,6 +92,11 @@ namespace ComputerRoom.UI
         // F10 Settings scroll, tabs & admin saved-connection editor state
         private int _settingsTab;
         private Vector2 _settingsScroll;
+        private List<RoomProfileSummary> _cachedProfiles = new List<RoomProfileSummary>();
+        private string _newProfileName = "";
+        private int _newProfileTemplateIdx;
+        private string _newProfileTarget = "";
+        private string _pendingDeleteProfileName = "";
         private Vector2 _wizardScroll;
         private string _settingsNewConnInput = "";
         private string _settingsFirstLineInput = "";
@@ -249,6 +254,8 @@ namespace ComputerRoom.UI
             _actionFeedback = "";
             var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
             _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
+            _cachedProfiles = RoomProfileService.ListProfiles(current);
+            _pendingDeleteProfileName = "";
             SyncPdfOffsetInputsFromEditConfig();
             _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
             if (!string.IsNullOrEmpty(_detectedTk5Dir) && string.IsNullOrWhiteSpace(_editConfig.BundledHerculesDirectory))
@@ -2664,7 +2671,8 @@ namespace ComputerRoom.UI
 
             GUILayout.BeginArea(rect, _boxStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Computer Room Settings & Hercules Connection", _headerStyle);
+            string activeProfLabel = string.IsNullOrWhiteSpace(_editConfig?.ProfileName) ? "Default" : _editConfig.ProfileName;
+            GUILayout.Label($"Computer Room Settings  •  Profile: {activeProfLabel}", _headerStyle);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Close", GUILayout.Width(90)))
                 CloseAllPanels();
@@ -2674,16 +2682,35 @@ namespace ComputerRoom.UI
             int prevTab = _settingsTab;
             _settingsTab = GUILayout.Toolbar(
                 _settingsTab,
-                new[] { "Hercules & Directories", "Printer PDFs & OS", "Audio", "Saved Terminals (Admin)" },
+                new[] { "Profiles", "Hercules & Dirs", "Printer PDFs & OS", "Audio", "Saved Terminals" },
                 GUILayout.Height(28));
             if (_settingsTab != prevTab)
+            {
                 _settingsScroll = Vector2.zero;
+                if (_settingsTab == 0)
+                    _cachedProfiles = RoomProfileService.ListProfiles(RoomDeviceManager.Instance?.Config);
+            }
 
             GUILayout.Space(6);
             _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, false, false, GUILayout.ExpandHeight(true));
 
             if (_settingsTab == 0)
             {
+                DrawProfilesSection();
+            }
+            else if (_settingsTab == 1)
+            {
+                bool remoteToggle = GUILayout.Toggle(_editConfig.IsRemoteProfile, " Remote-Only Hercules Profile (no local mainframe directory / launch script)");
+                if (remoteToggle != _editConfig.IsRemoteProfile)
+                {
+                    _editConfig.IsRemoteProfile = remoteToggle;
+                    if (remoteToggle)
+                    {
+                        _editConfig.BundledHerculesDirectory = "";
+                        _editConfig.HerculesLaunchCommand = "";
+                    }
+                }
+                GUILayout.Space(4);
                 _editConfig.HerculesBaseUrl = LabeledField("Hercules HTTP URL:", _editConfig.HerculesBaseUrl);
                 _editConfig.BasicAuthUsername = LabeledField("HTTP Auth User (opt):", _editConfig.BasicAuthUsername);
                 _editConfig.BasicAuthPassword = LabeledField("HTTP Auth Pass (opt):", _editConfig.BasicAuthPassword);
@@ -2724,11 +2751,11 @@ namespace ComputerRoom.UI
                 _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
                 _editConfig.KeepShowcaseLayoutWhenSynced = GUILayout.Toggle(_editConfig.KeepShowcaseLayoutWhenSynced, " Keep showcase cabinets visible when Hercules has fewer devices");
             }
-            else if (_settingsTab == 1)
+            else if (_settingsTab == 2)
             {
                 DrawPrinterPdfSettingsSection();
             }
-            else if (_settingsTab == 2)
+            else if (_settingsTab == 3)
             {
                 DrawAudioSettingsSection();
             }
@@ -2835,6 +2862,182 @@ namespace ComputerRoom.UI
             float fl = _editConfig.PdfFirstLineOffset >= 0f ? _editConfig.PdfFirstLineOffset : prof.DefaultFirstLinePt;
             _settingsFirstLineInput = fl.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
             _settingsLinesPerPageInput = (_editConfig.PdfLinesPerPage > 0 ? _editConfig.PdfLinesPerPage : prof.DefaultLinesPerPage).ToString();
+        }
+
+        private void DrawProfilesSection()
+        {
+            GUILayout.Label("System & Connection Profiles", _subHeaderStyle);
+            GUILayout.Label("Switch a single Computer Room installation between local mainframe folders (TK5, VM/370-CE) and remote Hercules servers (e.g. z/OS ADCD) with zero separate installs.");
+            GUILayout.Space(6);
+
+            string activeName = RoomDeviceManager.Instance?.Config?.ProfileName ?? "Default";
+            if (_cachedProfiles == null || _cachedProfiles.Count == 0)
+                _cachedProfiles = RoomProfileService.ListProfiles(RoomDeviceManager.Instance?.Config);
+
+            foreach (var p in _cachedProfiles)
+            {
+                bool isActive = string.Equals(p.Name, activeName, StringComparison.OrdinalIgnoreCase);
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.BeginHorizontal();
+                GUI.contentColor = isActive ? new Color(0.45f, 1.0f, 0.55f) : Color.white;
+                GUILayout.Label(isActive ? $"▶ {p.Name}  (ACTIVE)" : $"  {p.Name}", _subHeaderStyle);
+                GUI.contentColor = Color.white;
+                GUILayout.FlexibleSpace();
+
+                if (!isActive)
+                {
+                    GUI.backgroundColor = new Color(0.22f, 0.68f, 0.36f);
+                    if (GUILayout.Button("Switch", GUILayout.Width(76), GUILayout.Height(24)))
+                    {
+                        if (RoomDeviceManager.Instance.SwitchProfile(p.Name, out string err))
+                        {
+                            _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
+                            SyncPdfOffsetInputsFromEditConfig();
+                            _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                            _actionFeedback = $"Switched to profile '{p.Name}' ({_editConfig.HerculesBaseUrl}). Syncing Hercules...";
+                            _ = SyncHerculesNowAsync();
+                        }
+                        else
+                        {
+                            _actionFeedback = err ?? $"Could not load profile '{p.Name}'.";
+                        }
+                    }
+                    GUI.backgroundColor = Color.white;
+                }
+
+                if (GUILayout.Button("Edit", GUILayout.Width(64), GUILayout.Height(24)))
+                {
+                    var loaded = RoomProfileService.LoadProfile(p.Name, out string err);
+                    if (loaded != null)
+                    {
+                        _editConfig = loaded;
+                        SyncPdfOffsetInputsFromEditConfig();
+                        _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                        _settingsTab = 1; // Jump to Hercules & Dirs tab to edit
+                        _actionFeedback = $"Editing profile '{p.Name}'. Click 'Save & Discover Devices' when done.";
+                    }
+                    else
+                    {
+                        _actionFeedback = err ?? "Failed to load profile.";
+                    }
+                }
+
+                if (_cachedProfiles.Count > 1)
+                {
+                    if (string.Equals(_pendingDeleteProfileName, p.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        GUI.backgroundColor = new Color(0.88f, 0.25f, 0.22f);
+                        if (GUILayout.Button("Confirm Del", GUILayout.Width(92), GUILayout.Height(24)))
+                        {
+                            if (RoomProfileService.DeleteProfile(p.Name, out string err))
+                            {
+                                _pendingDeleteProfileName = "";
+                                _cachedProfiles = RoomProfileService.ListProfiles(RoomDeviceManager.Instance?.Config);
+                                _actionFeedback = $"Deleted profile '{p.Name}'.";
+                                if (isActive && _cachedProfiles.Count > 0)
+                                {
+                                    RoomDeviceManager.Instance.SwitchProfile(_cachedProfiles[0].Name, out _);
+                                    _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
+                                    _ = SyncHerculesNowAsync();
+                                }
+                                GUI.backgroundColor = Color.white;
+                                GUILayout.EndHorizontal();
+                                GUILayout.EndVertical();
+                                break;
+                            }
+                            else
+                            {
+                                _actionFeedback = err ?? "Delete failed.";
+                            }
+                        }
+                        GUI.backgroundColor = Color.white;
+                        if (GUILayout.Button("Cancel", GUILayout.Width(60), GUILayout.Height(24)))
+                            _pendingDeleteProfileName = "";
+                    }
+                    else
+                    {
+                        GUI.backgroundColor = new Color(0.68f, 0.26f, 0.24f);
+                        if (GUILayout.Button("Delete", GUILayout.Width(66), GUILayout.Height(24)))
+                            _pendingDeleteProfileName = p.Name;
+                        GUI.backgroundColor = Color.white;
+                    }
+                }
+                GUILayout.EndHorizontal();
+
+                string locDesc = p.IsRemoteProfile
+                    ? "Remote Hercules (no local directory)"
+                    : $"Local Dir: {p.BundledHerculesDirectory}";
+                GUILayout.Label($"URL: {p.HerculesBaseUrl}   |   OS: {p.MainframeOs}   |   Era: {p.HardwareEra}   |   {locDesc}");
+                GUILayout.EndVertical();
+                GUILayout.Space(4);
+            }
+
+            GUILayout.Space(10);
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("Create New Profile", _subHeaderStyle);
+            _newProfileName = LabeledField("New Profile Name:", _newProfileName);
+
+            string[] tplKeys = { "RemoteHercules", "RemoteZos", "LocalTk5", "LocalVm370", "Clone" };
+            string[] tplLabels = { "Remote Hercules", "Remote z/OS (Z)", "Local MVS TK5", "Local VM/370-CE", "Clone Current" };
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Starting Template:", GUILayout.Width(175));
+            _newProfileTemplateIdx = GUILayout.Toolbar(_newProfileTemplateIdx, tplLabels, GUILayout.Height(24));
+            GUILayout.EndHorizontal();
+
+            string selectedTpl = tplKeys[Mathf.Clamp(_newProfileTemplateIdx, 0, tplKeys.Length - 1)];
+            if (selectedTpl == "RemoteHercules" || selectedTpl == "RemoteZos")
+            {
+                _newProfileTarget = LabeledField("Hercules HTTP URL:", _newProfileTarget);
+            }
+            else if (selectedTpl == "LocalTk5" || selectedTpl == "LocalVm370")
+            {
+                _newProfileTarget = LabeledPathField("Local Mainframe Dir:", _newProfileTarget, isFolder: true, "Select Local Hercules / Mainframe Folder");
+            }
+
+            GUILayout.Space(6);
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.24f, 0.56f, 0.86f);
+            if (GUILayout.Button("Create & Edit Profile", GUILayout.Width(180), GUILayout.Height(28)))
+                CreateProfileFromUi(selectedTpl, switchImmediately: false);
+            GUI.backgroundColor = new Color(0.22f, 0.68f, 0.36f);
+            if (GUILayout.Button("Create & Switch Now", GUILayout.Width(180), GUILayout.Height(28)))
+                CreateProfileFromUi(selectedTpl, switchImmediately: true);
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
+        }
+
+        private void CreateProfileFromUi(string templateKey, bool switchImmediately)
+        {
+            string rawName = (_newProfileName ?? "").Trim();
+            if (string.IsNullOrEmpty(rawName))
+            {
+                _actionFeedback = "Please enter a name for the new profile.";
+                return;
+            }
+            var created = RoomProfileService.CreateFromTemplate(rawName, templateKey, RoomDeviceManager.Instance?.Config, _newProfileTarget);
+            RoomProfileService.SaveProfile(created.ProfileName, created);
+            _cachedProfiles = RoomProfileService.ListProfiles(RoomDeviceManager.Instance?.Config);
+            _newProfileName = "";
+            _newProfileTarget = "";
+
+            if (switchImmediately)
+            {
+                RoomDeviceManager.Instance.SaveAndApplyConfig(created);
+                _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(created));
+                SyncPdfOffsetInputsFromEditConfig();
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                _actionFeedback = $"Created and switched to profile '{created.ProfileName}'. Syncing Hercules...";
+                _ = SyncHerculesNowAsync();
+            }
+            else
+            {
+                _editConfig = created;
+                SyncPdfOffsetInputsFromEditConfig();
+                _detectedTk5Dir = BundledTk5Launcher.DetectBundledTk5Directory(_editConfig.BundledHerculesDirectory);
+                _settingsTab = 1; // Jump to Hercules & Dirs tab to customize
+                _actionFeedback = $"Created profile '{created.ProfileName}'. Customize settings and click 'Save & Discover Devices'.";
+            }
         }
 
         private void DrawPrinterPdfSettingsSection()

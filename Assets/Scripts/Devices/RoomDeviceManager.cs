@@ -596,9 +596,24 @@ namespace ComputerRoom.Devices
         {
             ShutdownAllSessions();
             Config = updated;
+            if (string.IsNullOrWhiteSpace(Config.ProfileName))
+                Config.ProfileName = "Default";
             RoomConfigService.Save(Config);
+            RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
+            _uptimeSyncedUrl = "";
             RebuildServices();
+        }
+
+        public bool SwitchProfile(string profileName, out string error)
+        {
+            error = null;
+            var loaded = RoomProfileService.LoadProfile(profileName, out error);
+            if (loaded == null)
+                return false;
+            loaded.FirstRunCompleted = true;
+            SaveAndApplyConfig(loaded);
+            return true;
         }
 
         private void ApplySnapshotToRoom(HerculesSystemSnapshot snapshot)
