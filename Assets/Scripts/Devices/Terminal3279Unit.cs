@@ -86,7 +86,9 @@ namespace ComputerRoom.Devices
             ? CustomLuName
             : (!string.IsNullOrWhiteSpace(LuName)
                 ? LuName.Trim()
-                : (BoundDeviceInfo != null ? (BoundDeviceInfo.TerminalGroup ?? "").Trim() : ""));
+                : (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode
+                    ? ""
+                    : (BoundDeviceInfo != null ? (BoundDeviceInfo.TerminalGroup ?? "").Trim() : "")));
 
         public string FormatActiveConnectionSpec()
         {
@@ -283,13 +285,19 @@ namespace ComputerRoom.Devices
                     RoomDeviceManager.Instance?.LatestSnapshot != null &&
                     BoundDeviceInfo.TerminalPort != RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port;
 
+                bool isUngroupedConsole = IsMvsConsole &&
+                    BoundDeviceInfo != null &&
+                    string.IsNullOrWhiteSpace(BoundDeviceInfo.TerminalGroup);
+
                 string luName = IsMvsConsole
-                    ? (hasDedicatedConsolePort ? "" : (string.IsNullOrWhiteSpace(LuName) ? "CONSOLE" : LuName.Trim()))
+                    ? ((hasDedicatedConsolePort || isUngroupedConsole) ? "" : (string.IsNullOrWhiteSpace(LuName) ? "CONSOLE" : LuName.Trim()))
                     : (HasCustomTarget
                         ? CustomLuName
                         : (!string.IsNullOrWhiteSpace(LuName)
                             ? LuName.Trim()
-                            : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : "")));
+                            : (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsModernZMode
+                                ? ""
+                                : (BoundDeviceInfo != null ? BoundDeviceInfo.TerminalGroup : ""))));
 
                 bool ok = await BuiltInSession.ConnectAsync(host, port, luName);
                 _lastRenderedVersion = -1;

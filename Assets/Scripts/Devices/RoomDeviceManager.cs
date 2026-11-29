@@ -1238,25 +1238,30 @@ namespace ComputerRoom.Devices
                 _ = VaryMasterConsoleAfterIplAsync();
             }
 
-            // Only auto-connect up to 3 user terminals; leave remaining terminals unconnected until clicked
-            const int maxAutoConnectUserTerminals = 3;
-            int connectedUserTerms = 0;
-            for (int i = 0; i < Terminals.Count; i++)
+            // In Modern Z (z/OS ADCD) mode, leave user terminals cleanly disconnected (no default LU)
+            // because the host typically only has limited console/terminal slots active.
+            if (!IsModernZMode)
             {
-                var unit = Terminals[i];
-                if (unit == null || !unit.gameObject.activeInHierarchy)
-                    continue;
-                if (unit.IsBuiltInConnected)
+                // Only auto-connect up to 3 user terminals; leave remaining terminals unconnected until clicked
+                const int maxAutoConnectUserTerminals = 3;
+                int connectedUserTerms = 0;
+                for (int i = 0; i < Terminals.Count; i++)
                 {
-                    connectedUserTerms++;
-                    continue;
-                }
-                if (connectedUserTerms >= maxAutoConnectUserTerminals)
-                    break;
+                    var unit = Terminals[i];
+                    if (unit == null || !unit.gameObject.activeInHierarchy)
+                        continue;
+                    if (unit.IsBuiltInConnected)
+                    {
+                        connectedUserTerms++;
+                        continue;
+                    }
+                    if (connectedUserTerms >= maxAutoConnectUserTerminals)
+                        break;
 
-                await unit.ConnectBuiltInJ3270Async();
-                connectedUserTerms++;
-                await Task.Delay(200);
+                    await unit.ConnectBuiltInJ3270Async();
+                    connectedUserTerms++;
+                    await Task.Delay(200);
+                }
             }
 
             if (ClusterPrinters != null)

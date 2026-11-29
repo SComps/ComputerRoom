@@ -2264,7 +2264,9 @@ namespace ComputerRoom.UI
                 if (GUILayout.Button("Reconnect", GUILayout.Width(90), GUILayout.Height(26)))
                     _ = ConnectJ3270Async(term);
 
-                if (term.IsMvsConsole && GUILayout.Button("Vary 010 Console", GUILayout.Width(135), GUILayout.Height(26)))
+                string conCuu = string.IsNullOrWhiteSpace(term.CuuAddress) ? "0010" : term.CuuAddress.ToUpperInvariant().PadLeft(4, '0');
+                string shortConCuu = conCuu.StartsWith("0") && conCuu.Length == 4 ? conCuu.Substring(1) : conCuu;
+                if (term.IsMvsConsole && GUILayout.Button($"Vary {shortConCuu} Console", GUILayout.Width(140), GUILayout.Height(26)))
                     _ = VaryConsoleAndSendEnterAsync(term);
             }
 
