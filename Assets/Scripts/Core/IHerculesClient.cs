@@ -170,6 +170,7 @@ namespace ComputerRoom.Core
 
             snapshot.Connected = true;
             snapshot.Devices = HerculesDevlistParser.ParseDevlist(devlistRes.Output);
+            _scpPrefix = HerculesDevlistParser.DetectScpPrefixFromDevlist(snapshot.Devices);
 
             var cnslRes = await SendCommandAsync("cnslport", ct);
             snapshot.Tn3270Port = cnslRes.Success
