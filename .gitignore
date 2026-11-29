@@ -20,6 +20,7 @@
 *.csproj
 *.unityproj
 *.sln
+*.slnx
 *.suo
 *.tmp
 *.user
@@ -48,6 +49,7 @@ computer_room_config.json
 /herc-http-root/
 /ExternalData/
 /Releases/
+/Releases-Ark/
 
 # Local reference photographs (reference-only, never bundled or used as textures)
 /Images/

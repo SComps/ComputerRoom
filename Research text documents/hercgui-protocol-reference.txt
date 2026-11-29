@@ -1,0 +1,203 @@
+HERCULES EXTERNAL GUI PROTOCOL (dyngui) - PROGRAMMER REFERENCE
+================================================================
+As of 2026-11-25. Derived from reading dyngui.c, impl.c and ipl.c in
+SDL Hercules master, plus an older Hercules 3.x-era dyngui.c.
+HercGUI itself is closed source: its parser and the lamp each field
+drives are NOT verified. Items marked (inference) are not from code.
+
+Primary sources
+  https://github.com/SDL-Hercules-390/hyperion/blob/master/dyngui.c
+  https://github.com/SDL-Hercules-390/hyperion/blob/master/impl.c
+  https://github.com/SDL-Hercules-390/hyperion/blob/master/ipl.c
+  https://github.com/blackpit73/sandhawk/blob/master/dyngui.c  (older)
+  https://moshix.dynu.net/bandke/turnkey/cookbook/hercgui/hercgui-readme.html
+  https://moshix.dynu.net/bandke/turnkey/cookbook/hercgui/hercgui-whatsnew.html
+
+
+1. HOW THE LINK IS MADE
+-----------------------
+- Launch Hercules with the argument EXTERNALGUI as the LAST command-line
+  word (older style, still accepted) or --externalgui.
+- Hercules then loads module "dyngui" (fatal if it fails: HHC01409S).
+- If neither stdout nor stderr is a tty, Hercules enters NoUI mode and
+  calls dyngui's main loop instead of drawing the text panel.
+  (Older docs also mention loading it with:  -d -l dyngui)
+- dyngui overrides these Hercules entry points:
+    panel_display / noui_task   main loop (read commands, send status)
+    panel_command               intercepts "]" requests from the GUI
+    debug_cpu_state             hook fired on CPU state change (LOAD/MAN)
+    debug_cd_cmd                reports working-directory changes
+- Transport: plain text, one line per message, newline terminated.
+
+Streams
+  stdin   GUI -> Hercules   commands (max 1024 chars per line)
+  stderr  Hercules -> GUI   "status stream": SYS=, STATUS=, MIPS=, SIOS=,
+                            register lines, DEV* lines, MAINSIZE=, plus
+                            normal console messages
+  stdout  Hercules -> GUI   LOAD= and MAN=, plus normal console messages
+- Source comment: the logger dups stdout onto stderr, so expect ONE mixed
+  stream; dispatch on the keyword prefix of each line (inference).
+- Every write goes through one locked function that flushes per line, so
+  lines from different threads do not interleave mid-line.
+
+
+2. HANDSHAKE AND REQUESTS (GUI -> HERCULES)
+-------------------------------------------
+Lines beginning with "]" are GUI requests. ANY "]" request forces a full
+refresh (all remembered values reset and everything resent). Unknown "]"
+requests are silently ignored. Anything not starting with "]" goes to the
+normal Hercules command handler (devinit, quit, i, stop, etc.).
+
+Typical order:
+  1. ]VERS=<n>          GUI version, stored as a double (default 0.0)
+  2. ]MAINSTOR=         Hercules replies, in order:
+                          MAINSTOR=<address>
+                          MAINSIZE=<Hercules version string>
+                          MAINSIZE=<bytes>
+     The first MAINSIZE is a trick: later HercGUI releases read a value
+     under 1000 as Hercules's version number; older ones use the second,
+     real value. If GUI version < 1.12 the size is a 32-bit value.
+  3. Optional subscriptions below.
+
+Requests (value is atoi'd; 0 = off, nonzero = on)
+  ]GREGS= ]GREGS64= ]CREGS= ]CREGS64= ]AREGS= ]FREGS= ]FREGS64=
+        register panels (general, control, access, floating point)
+  ]VREGS=              vector registers (SDL Hercules only)
+  ]NEWDEVLIST=         change-only device messages (DEFAULT ON)
+  ]DEVLIST=            old continuous device messages; enabling one of
+                       DEVLIST/NEWDEVLIST turns the other off
+  ]CPUPCT=             aggregate CPU utilisation
+  ]CPUPCTALL=          per-CPU utilisation
+  ]AGGREGATE=          sum MIPS/SIOS/instcount over all CPUs (default on)
+  ]SCD=<dir>           set Hercules working directory; on failure Hercules
+                       answers with  ]CWD=<current dir>
+GUI buttons are ordinary Hercules commands (per HercGUI read-me:
+loading a reader = devinit, Power Off = quit, device menu = detach,
+define, devinit, i).
+Older fork only: input lines starting with "*" or "#" are logged and
+ignored.
+
+
+3. CPU STATUS MESSAGES (HERCULES -> GUI)
+----------------------------------------
+Hercules works from a snapshot copy of the target CPU's registers, taken
+under the CPU lock.
+
+SYS=1 | SYS=0
+    1 when PSW wait bit is clear (PSW byte 1, mask 0x02), 0 when set.
+    Sent EVERY cycle, except while CPU state is STOPPING or STOPPED.
+
+MAN=1 | MAN=0        (stdout)
+    1 when CPU state is STOPPED. Sent only on change, from the
+    debug_cpu_state hook.
+
+LOAD=1 | LOAD=0      (stdout)
+    1 while the CPU load state is active. Only on change, same hook.
+    ipl.c calls the hook (comment: "HercGUI hook so it can update its
+    LEDs") on system reset, IPL completion, and the IPL failure paths
+    (device not found, I/O error, invalid IPL PSW). Other callers were
+    not checked.
+
+STATUS line (online CPU):
+  STATUS=<type><cpu#> PSW=<4 bytes> <4 bytes> <8 bytes> <8 letters> instcount=<n>
+  - <type> = processor type string, <cpu#> = 2 hex digits
+  - PSW = 16 bytes as hex pairs, grouped 4/4/8
+  - 8 indicator letters, each shown or '.' when clear:
+      pos 1  M  CPU state stopped (manual)
+      pos 2  T  instruction stepping/break active (SDL: instbreak;
+                older: inststep)
+      pos 3  W  PSW wait bit set
+      pos 4  L  load state active
+      pos 5  C  check-stop
+      pos 6  P  problem state
+      pos 7  S  running a SIE guest
+      pos 8  Z  z/Architecture mode (never lit in plain S/370)
+  - Sent when forced refresh, target CPU changed, PSW changed, CPU state
+    changed, or instruction count changed. While running, the count
+    changes almost every pass, so effectively every cycle.
+  - SDL: instcount is the sum over all CPUs when ]AGGREGATE= is on.
+
+STATUS line (offline CPU):
+  STATUS=<type><cpu#> ((((((((( OFFLINE )))))))))   (parenthesis rows)
+
+Gauges (sent only when the value changes):
+  MIPS=nnnn.nn     millions of instructions/sec (rate/1,000,000 and
+                   hundredths)
+  SIOS=nnnn        start-I/O rate
+  CPUPCT=n         utilisation (aggregate, every cycle if requested)
+  CPUPCT<nn>=n     per CPU, only on change (]CPUPCTALL=)
+
+Registers (only when requested, only changed groups), e.g.:
+  GR0-3=<8 hex> <8 hex> <8 hex> <8 hex>        (then GR4-7, GR8-B, GRC-F)
+  64_GR0-1=<16 hex> <16 hex>                   (then 64_GR2-3 ...)
+  SDL vector regs: VRnn=<16 hex>.<16 hex> VRnn=<16 hex>.<16 hex>
+
+
+4. DEVICE STATUS MESSAGES
+-------------------------
+Four flags per device, computed each cycle:
+  online   file/socket open, or console connected
+  busy     device busy flag
+  pending  I/O interrupt pending
+  open     descriptor is a real file/socket (not stdin/stdout/stderr)
+
+Line format:
+  DEV<A|C>=<[lcss:]devnum> <devtype> <class> <online><busy><pending><open> <file name and options>
+  - flags are '0' or '1' characters, four in a row
+  - integrated 3270 console: device number 0000, name SYSG
+  - SDL: devices in LCSS >= 1 carry an "n:" prefix on the device number
+
+Old style (]DEVLIST=1):
+  DEV=...  for EVERY device on EVERY cycle, ended by  DEV=X
+  Source comment calls this "terribly inefficient".
+
+New style (]NEWDEVLIST=1, default on):
+  DEVA=...        device added (no previous string)
+  DEVC=...        device changed
+  DEVD=<devnum>   device deleted
+  DEVX=           end of batch
+  - Sent only when a device's formatted status string differs from the
+    last one sent. DEVX= is sent only if something changed, or on the
+    first pass after power-on.
+
+HercGUI diode colours (read-me): gray = offline/not open, green =
+online or open, yellow = busy, red = interrupt pending. Mapping to the
+flags above is inference.
+Sampling note (inference from the loop): flags are read once per refresh,
+so an I/O that starts and ends between two samples is never reported.
+
+
+5. TIMING
+---------
+Main loop, repeated until shutdown:
+  1. refresh copy of target CPU registers
+  2. send changed status
+  3. select() on stdin, timeout = sysblk.panrate (milliseconds)
+  4. process any complete input lines
+- panrate is re-read every pass, so the Hercules "panrate" command takes
+  effect at once. impl.c initialises it to PANEL_REFRESH_RATE_SLOW; the
+  numeric value was NOT found.
+- Always sent: SYS=. Everything else is change-based (see sections 3-4).
+
+
+6. SDL HERCULES vs OLDER dyngui.c
+---------------------------------
+SDL adds ]VREGS= and VRnn= lines, 64-bit FP register formats, T from
+instbreak, aggregated instcount, LCSS device-number prefix, and
+registers noui_task as the main-loop entry point.
+
+
+7. OTHER FRONT ENDS
+-------------------
+- Hercules Studio (Qt, Linux/macOS): needs the same external GUI support
+  in the Hercules build.
+- Hera (Python): does not use pipes; talks to Hercules's built-in REST
+  API (default port 8081).
+
+
+8. NOT VERIFIED
+---------------
+- HercGUI's own parsing and which lamp each field drives (closed source)
+- Numeric default of panrate
+- All call sites of the debug_cpu_state hook beyond ipl.c
+- Live traffic capture from a running system
