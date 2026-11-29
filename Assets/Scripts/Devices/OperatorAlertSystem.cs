@@ -492,17 +492,17 @@ namespace ComputerRoom.Devices
 
             if (_amberDomeRenderer != null)
             {
-                Color c = amberOn ? new Color(1.0f, 0.76f, 0.06f, 0.58f) : new Color(0.95f, 0.68f, 0.05f, 0.52f);
+                Color c = amberOn ? new Color(1.0f, 0.68f, 0.0f, 0.64f) : new Color(0.95f, 0.65f, 0.02f, 0.54f);
                 _amberDomeRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
-                _mpb.SetColor(EmissionColorId, amberOn ? new Color(0.95f, 0.60f, 0.04f) : Color.black);
+                _mpb.SetColor(EmissionColorId, amberOn ? new Color(0.90f, 0.50f, 0.0f) : Color.black);
                 _amberDomeRenderer.SetPropertyBlock(_mpb);
             }
             if (_amberBulbRenderer != null)
             {
                 _amberBulbRenderer.GetPropertyBlock(_mpb);
-                _mpb.SetColor(BaseColorId, amberOn ? new Color(1.0f, 0.96f, 0.78f) : new Color(0.75f, 0.72f, 0.65f));
-                _mpb.SetColor(EmissionColorId, amberOn ? new Color(5.5f, 3.8f, 0.9f) : Color.black);
+                _mpb.SetColor(BaseColorId, amberOn ? new Color(1.0f, 0.90f, 0.35f) : new Color(0.75f, 0.72f, 0.65f));
+                _mpb.SetColor(EmissionColorId, amberOn ? new Color(3.2f, 1.9f, 0.05f) : Color.black);
                 _amberBulbRenderer.SetPropertyBlock(_mpb);
             }
             if (!amberOn && _amberGlareTransform != null)
@@ -517,17 +517,17 @@ namespace ComputerRoom.Devices
 
             if (_redDomeRenderer != null)
             {
-                Color c = redOn ? new Color(1.0f, 0.14f, 0.08f, 0.58f) : new Color(0.92f, 0.12f, 0.07f, 0.52f);
+                Color c = redOn ? new Color(0.98f, 0.04f, 0.02f, 0.64f) : new Color(0.90f, 0.08f, 0.04f, 0.54f);
                 _redDomeRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
-                _mpb.SetColor(EmissionColorId, redOn ? new Color(1.0f, 0.14f, 0.06f) : Color.black);
+                _mpb.SetColor(EmissionColorId, redOn ? new Color(0.95f, 0.04f, 0.01f) : Color.black);
                 _redDomeRenderer.SetPropertyBlock(_mpb);
             }
             if (_redBulbRenderer != null)
             {
                 _redBulbRenderer.GetPropertyBlock(_mpb);
-                _mpb.SetColor(BaseColorId, redOn ? new Color(1.0f, 0.88f, 0.82f) : new Color(0.75f, 0.72f, 0.65f));
-                _mpb.SetColor(EmissionColorId, redOn ? new Color(6.5f, 1.4f, 0.9f) : Color.black);
+                _mpb.SetColor(BaseColorId, redOn ? new Color(1.0f, 0.35f, 0.25f) : new Color(0.75f, 0.72f, 0.65f));
+                _mpb.SetColor(EmissionColorId, redOn ? new Color(3.6f, 0.18f, 0.05f) : Color.black);
                 _redBulbRenderer.SetPropertyBlock(_mpb);
             }
             if (!redOn && _redGlareTransform != null)
@@ -561,13 +561,13 @@ namespace ComputerRoom.Devices
             {
                 _amberRotor.Rotate(Vector3.up, 360f * Time.deltaTime, Space.Self);
                 UpdateBeaconGlare(_amberRotor, _amberGlareTransform, _amberGlareMat, _amberDomeRenderer,
-                    new Color(1.0f, 0.74f, 0.18f), cam, camPos);
+                    new Color(1.0f, 0.64f, 0.0f), cam, camPos);
             }
             if (_redSweepLight != null && _redSweepLight.enabled && _redRotor != null)
             {
                 _redRotor.Rotate(Vector3.up, 540f * Time.deltaTime, Space.Self);
                 UpdateBeaconGlare(_redRotor, _redGlareTransform, _redGlareMat, _redDomeRenderer,
-                    new Color(1.0f, 0.22f, 0.14f), cam, camPos);
+                    new Color(1.0f, 0.05f, 0.01f), cam, camPos);
             }
 
             if (!_pollInFlight)
@@ -594,17 +594,18 @@ namespace ComputerRoom.Devices
             float flash = Mathf.Pow(align, 4.0f);
             float baseGlow = 0.16f + flash * 0.84f;
 
-            // Billboard toward camera and scale dynamically with the sweep flash
+            // Billboard toward camera and scale dynamically with the sweep flash without washing out the dome tint
             glareTransform.rotation = Quaternion.LookRotation(glareTransform.position - camPos, cam.transform.up);
-            float scale = 0.22f + flash * 0.72f;
+            float scale = 0.14f + flash * 0.54f;
             glareTransform.localScale = new Vector3(scale * 1.25f, scale, 1f);
-            glareMat.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, baseGlow));
-            glareMat.SetColor(EmissionColorId, tint * (baseGlow * 2.2f));
+            glareMat.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, 0.10f + flash * 0.75f));
+            glareMat.SetColor(EmissionColorId, tint * (0.25f + flash * 1.35f));
 
             if (domeRenderer != null)
             {
                 domeRenderer.GetPropertyBlock(_mpb);
-                _mpb.SetColor(EmissionColorId, tint * (0.55f + flash * 2.6f));
+                _mpb.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, 0.64f));
+                _mpb.SetColor(EmissionColorId, tint * (0.45f + flash * 0.95f));
                 domeRenderer.SetPropertyBlock(_mpb);
             }
         }
