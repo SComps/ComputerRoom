@@ -362,6 +362,8 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public bool IsDisconnecting { get; private set; }
+
         public void DisconnectBuiltInJ3270()
         {
             var session = BuiltInSession;
@@ -372,6 +374,7 @@ namespace ComputerRoom.Devices
             if (needTransfer)
             {
                 _holdsMasterConsole = false;
+                IsDisconnecting = true;
                 // Detach from UI immediately and hand off 0009 asynchronously (no main-thread Thread.Sleep hitch!)
                 BuiltInSession = null;
                 _ = TransferMasterConsoleAndDisconnectAsync(session);
@@ -411,12 +414,19 @@ namespace ComputerRoom.Devices
             catch { }
         }
 
-        private static async Task TransferMasterConsoleAndDisconnectAsync(J3270Session session)
+        private async Task TransferMasterConsoleAndDisconnectAsync(J3270Session session)
         {
-            SendTransferMasterConsoleTo0009(session);
-            await Task.Delay(150);
-            try { session.Disconnect(); } catch { }
-            try { session.Dispose(); } catch { }
+            try
+            {
+                SendTransferMasterConsoleTo0009(session);
+                await Task.Delay(150);
+                try { session.Disconnect(); } catch { }
+                try { session.Dispose(); } catch { }
+            }
+            finally
+            {
+                IsDisconnecting = false;
+            }
         }
 
         private void TransferMasterConsoleBackTo0009Immediate()

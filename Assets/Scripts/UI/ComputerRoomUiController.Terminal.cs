@@ -28,10 +28,15 @@ namespace ComputerRoom.UI
             {
                 if (term.IsMvsConsole)
                 {
+                    GUI.enabled = !term.IsDisconnecting;
                     GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-                    if (GUILayout.Button($"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})", GUILayout.Width(270), GUILayout.Height(26)))
+                    string reconnectLabel = term.IsDisconnecting
+                        ? "Disconnecting..."
+                        : $"Reconnect j3270 ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})";
+                    if (GUILayout.Button(reconnectLabel, GUILayout.Width(270), GUILayout.Height(26)))
                         _ = ConnectJ3270Async(term);
                     GUI.backgroundColor = Color.white;
+                    GUI.enabled = true;
                 }
                 else
                 {
