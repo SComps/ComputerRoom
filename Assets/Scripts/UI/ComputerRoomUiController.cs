@@ -4072,7 +4072,14 @@ namespace ComputerRoom.UI
         private async System.Threading.Tasks.Task VaryConsoleAndSendEnterAsync(Terminal3279Unit term = null)
         {
             var targetTerm = term ?? RoomDeviceManager.Instance?.MvsConsoleTerminal;
-            await SendMainframeCmdAsync("/v 010,console,auth=all");
+            string cuu = (targetTerm != null && !string.IsNullOrWhiteSpace(targetTerm.CuuAddress))
+                ? targetTerm.CuuAddress.Trim().ToUpperInvariant().PadLeft(4, '0')
+                : "0010";
+            string shortCuu = (cuu.Length == 4 && cuu.StartsWith("0")) ? cuu.Substring(1) : cuu;
+
+            await SendMainframeCmdAsync($"/v {shortCuu},console");
+            await System.Threading.Tasks.Task.Delay(350);
+            await SendMainframeCmdAsync($"/v {shortCuu},mstcons");
             await System.Threading.Tasks.Task.Delay(500);
             if (targetTerm != null && targetTerm.IsBuiltInConnected)
             {
