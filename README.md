@@ -6,6 +6,8 @@
 
 > **Latest Release:** [Download v1.1 on GitHub Releases](https://github.com/SComps/ComputerRoom/releases)
 
+![ISPF Primary Option Menu in 3D Direct-Type Terminal Focus Mode](docs/screenshots/ispf_3d_focus.jpg)
+
 ---
 
 ## Highlights
