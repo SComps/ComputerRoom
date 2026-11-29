@@ -221,8 +221,10 @@ namespace ComputerRoom.Devices
 
         public async Task<string> ConnectBuiltInJ3270Async()
         {
-            if (_isConnecting)
-                return "Connection already in progress...";
+            if (_isConnecting || IsDisconnecting)
+                return IsDisconnecting
+                    ? "Disconnect in progress, please wait..."
+                    : "Connection already in progress...";
 
             _isConnecting = true;
             try
