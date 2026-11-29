@@ -152,6 +152,7 @@ namespace ComputerRoom.Core
         public bool AutoMount3494Tapes = true;
         public string ProfileName = "Default";
         public bool IsRemoteProfile = false;
+        public string ScpPrefix = "/"; // "/" (TK5 / VM / common custom) or "." (Hercules default / z/OS)
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {
@@ -226,6 +227,8 @@ namespace ComputerRoom.Core
                 PdfPaperShading = "Green";
             if (string.IsNullOrWhiteSpace(HardwareEra))
                 HardwareEra = "Auto";
+            if (ScpPrefix != "." && ScpPrefix != "/")
+                ScpPrefix = "/";
             if (PdfLinesPerPage <= 0)
                 PdfLinesPerPage = 66;
             if (string.IsNullOrWhiteSpace(ManualsDirectory))
@@ -1007,6 +1010,7 @@ namespace ComputerRoom.Core
                     cfg.HerculesBaseUrl = !string.IsNullOrWhiteSpace(initialUrlOrDir) ? initialUrlOrDir.Trim() : "http://192.168.1.10:8038";
                     cfg.MainframeOs = "ZOS";
                     cfg.HardwareEra = "zEnterprise";
+                    cfg.ScpPrefix = ".";
                     cfg.AutoGeneratePrinterPdfs = false;
                     break;
                 case "RemoteHercules":

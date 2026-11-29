@@ -71,6 +71,12 @@ namespace ComputerRoom.Core
             }
         }
 
+        public void SetPreferredScpPrefix(string prefix)
+        {
+            if (!string.IsNullOrWhiteSpace(prefix) && (prefix[0] == '.' || prefix[0] == '/'))
+                _scpPrefix = prefix[0];
+        }
+
         private char _scpPrefix = '/';
 
         public async Task<HerculesCommandResult> SendCommandAsync(string command, CancellationToken ct = default)

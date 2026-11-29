@@ -545,11 +545,13 @@ namespace ComputerRoom.Devices
             }
             else
             {
-                Client = new HttpHerculesClient(
+                var httpClient = new HttpHerculesClient(
                     Config.HerculesBaseUrl,
                     Config.BasicAuthUsername,
                     Config.BasicAuthPassword,
                     Config.HttpTimeoutSeconds);
+                httpClient.SetPreferredScpPrefix(Config.ScpPrefix);
+                Client = httpClient;
             }
         }
 

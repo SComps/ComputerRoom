@@ -2733,6 +2733,19 @@ namespace ComputerRoom.UI
 
                 GUILayout.Space(6);
                 GUILayout.BeginHorizontal();
+                GUILayout.Label("SCP Prefix Character:", GUILayout.Width(175));
+                bool isSlash = _editConfig.ScpPrefix != ".";
+                GUI.backgroundColor = isSlash ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("/  (Slash — TK5 / VM)", GUILayout.Height(24)))
+                    _editConfig.ScpPrefix = "/";
+                GUI.backgroundColor = !isSlash ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button(".  (Period — Hercules Default / z/OS)", GUILayout.Height(24)))
+                    _editConfig.ScpPrefix = ".";
+                GUI.backgroundColor = Color.white;
+                GUILayout.EndHorizontal();
+
+                GUILayout.Space(4);
+                GUILayout.BeginHorizontal();
                 GUILayout.Label("Data Center Era:", GUILayout.Width(175));
                 string curEra = string.IsNullOrWhiteSpace(_editConfig.HardwareEra) ? "Auto" : _editConfig.HardwareEra;
                 string[] eraKeys = { "Auto", "System370", "zEnterprise" };
