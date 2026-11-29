@@ -317,19 +317,25 @@ namespace ComputerRoom.Devices
             domeRenderer.shadowCastingMode = ShadowCastingMode.Off;
             domeRenderer.receiveShadows = false;
 
-            // Camera-facing additive glare / optical flare quad that flashes brightly whenever the reflector sweeps past the viewer
-            var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Transparent");
-            glareMat = new Material(unlitShader);
+            // Camera-facing additive glare / optical flare quad that flashes brightly whenever the reflector sweeps past the viewer.
+            // Fall back to URP/Lit (guaranteed in player builds) if URP/Unlit was stripped by Unity's shader stripper.
+            var glareShader = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? shader;
+            glareMat = new Material(glareShader);
             glareMat.SetFloat("_Surface", 1f);
             glareMat.SetFloat("_Blend", 2f); // Additive
             glareMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             glareMat.SetInt("_DstBlend", (int)BlendMode.One);
             glareMat.SetInt("_ZWrite", 0);
             glareMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            glareMat.EnableKeyword("_EMISSION");
             glareMat.renderQueue = (int)RenderQueue.Transparent + 20;
             glareMat.SetTexture("_BaseMap", _glareTex);
+            glareMat.SetTexture("_EmissionMap", _glareTex);
             glareMat.mainTexture = _glareTex;
             glareMat.SetColor(BaseColorId, Color.clear);
+            glareMat.SetColor(EmissionColorId, Color.black);
 
             var glareGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             glareGo.name = "OpticalGlare";
@@ -502,7 +508,11 @@ namespace ComputerRoom.Devices
             if (!amberOn && _amberGlareTransform != null)
             {
                 _amberGlareTransform.localScale = Vector3.zero;
-                if (_amberGlareMat != null) _amberGlareMat.SetColor(BaseColorId, Color.clear);
+                if (_amberGlareMat != null)
+                {
+                    _amberGlareMat.SetColor(BaseColorId, Color.clear);
+                    _amberGlareMat.SetColor(EmissionColorId, Color.black);
+                }
             }
 
             if (_redDomeRenderer != null)
@@ -523,7 +533,11 @@ namespace ComputerRoom.Devices
             if (!redOn && _redGlareTransform != null)
             {
                 _redGlareTransform.localScale = Vector3.zero;
-                if (_redGlareMat != null) _redGlareMat.SetColor(BaseColorId, Color.clear);
+                if (_redGlareMat != null)
+                {
+                    _redGlareMat.SetColor(BaseColorId, Color.clear);
+                    _redGlareMat.SetColor(EmissionColorId, Color.black);
+                }
             }
             if (_greenPilotRenderer != null)
             {
@@ -585,6 +599,7 @@ namespace ComputerRoom.Devices
             float scale = 0.22f + flash * 0.72f;
             glareTransform.localScale = new Vector3(scale * 1.25f, scale, 1f);
             glareMat.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, baseGlow));
+            glareMat.SetColor(EmissionColorId, tint * (baseGlow * 2.2f));
 
             if (domeRenderer != null)
             {
