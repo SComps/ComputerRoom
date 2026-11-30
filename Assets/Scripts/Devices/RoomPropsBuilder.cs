@@ -12,7 +12,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public static class RoomPropsBuilder
     {
-        public const string PropsRootName = "WorkingRoomProps_v6";
+        public const string PropsRootName = "WorkingRoomProps_v7";
 
         public static GameObject BuildAllWorkingRoomProps(
             Transform roomRoot,
@@ -88,8 +88,7 @@ namespace ComputerRoom.Devices
             // 10. Tall Steel Punched-Card Tab File Cabinet (South wall right beside the IBM 029 Keypunch)
             BuildTabCardFileCabinet(root, new Vector3(4.05f, 0f, -halfD + 0.72f), 0f, p.PebbleGrey, p.Charcoal, matBrass, p.OffWhite);
 
-            // 11. Under-Floor Bus-and-Tag Cable Glimpse (propped raised-floor inspection tile near S/370)
-            BuildUnderFloorCableGlimpse(root, new Vector3(-2.45f, 0.006f, 2.85f), p.Charcoal, p.Aluminum, p.PebbleGrey, p.IbmBlue, matYellow);
+            // 11. Raised-floor tile kept closed for safe walkways (and to keep Patch out of the sub-floor plenum!)
 
             // 12. Operator Desk Clutter on 0009 Console: Interactive S/370 Green Card + Shift Logbook + Coffee Mug + Desk "No Food/Drink" Tent Sign
             if (console0009Transform != null)

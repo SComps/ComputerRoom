@@ -58,6 +58,29 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private AudioSource _keyClickSource;
+
+        public void PlayKeyClick()
+        {
+            if (RoomAudioMix.Muted || RoomAudioMix.MasterVolume <= 0.001f)
+                return;
+            if (_keyClickSource == null)
+            {
+                _keyClickSource = gameObject.AddComponent<AudioSource>();
+                _keyClickSource.spatialBlend = 0.2f;
+                _keyClickSource.playOnAwake = false;
+                _keyClickSource.loop = false;
+            }
+            var clip = string.Equals(VisualStyle, "3472", StringComparison.OrdinalIgnoreCase)
+                ? MainframeAudioSynth.ModelMKeyClick
+                : MainframeAudioSynth.BeamSpringKeyClick;
+            if (clip != null)
+            {
+                _keyClickSource.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
+                _keyClickSource.PlayOneShot(clip, 0.28f * RoomAudioMix.MasterVolume);
+            }
+        }
+
         public string VisualStyle { get; private set; } = "3278"; // "3278", "3279", or "3472"
 
         public void ApplyVisualStyle(string style)

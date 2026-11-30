@@ -252,6 +252,10 @@ namespace ComputerRoom.Player
                 return;
             }
 
+            // Toggle Lights-Out ("Night Shift") Data Center Mode while roaming (L key)
+            if (kb != null && kb.lKey.wasPressedThisFrame)
+                ComputerRoomUiState.RequestToggleLights();
+
             // Cursor lock toggle with Escape / Left-Click away from the top HUD bar
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 SetCursorLock(!_cursorLocked);

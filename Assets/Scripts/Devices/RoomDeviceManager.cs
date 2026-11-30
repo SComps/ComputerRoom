@@ -90,6 +90,12 @@ namespace ComputerRoom.Devices
             UpgradeLegacySceneVisualsIfNeeded();
             ApplySpaciousCoreLayout();
 
+            if (RoomLightingController.Instance == null)
+            {
+                float d = RoomScaler != null ? RoomScaler.CurrentDepth : 19f;
+                RoomLightingController.CreateBesideExitDoor(RoomScaler != null ? RoomScaler.transform : null, d);
+            }
+
             if (Printer1403 != null && !Printers.Contains(Printer1403))
                 Printers.Insert(0, Printer1403);
             if (Printer3287 != null && !ClusterPrinters.Contains(Printer3287))

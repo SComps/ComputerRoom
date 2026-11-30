@@ -23,6 +23,9 @@ namespace ComputerRoom.Devices
         private static AudioClip _cracBlower;
         private static AudioClip _consoleBeep;
         private static AudioClip _criticalAlarmChime;
+        private static AudioClip _beamSpringKeyClick;
+        private static AudioClip _modelMKeyClick;
+        private static AudioClip _lightSwitchClick;
 
         public static AudioClip MainframeHum => _mainframeHum ??= BuildMainframeHum();
         public static AudioClip DasdRattle => _dasdRattle ??= BuildDasdRattle();
@@ -35,6 +38,9 @@ namespace ComputerRoom.Devices
         public static AudioClip CracBlower => _cracBlower ??= BuildCracBlower();
         public static AudioClip ConsoleBeep => _consoleBeep ??= BuildConsoleBeep();
         public static AudioClip CriticalAlarmChime => _criticalAlarmChime ??= BuildCriticalAlarmChime();
+        public static AudioClip BeamSpringKeyClick => _beamSpringKeyClick ??= BuildBeamSpringKeyClick();
+        public static AudioClip ModelMKeyClick => _modelMKeyClick ??= BuildModelMKeyClick();
+        public static AudioClip LightSwitchClick => _lightSwitchClick ??= BuildLightSwitchClick();
 
         public static AudioSource CreateSpatialLoop(GameObject host, AudioClip clip, float maxVolume, float maxDistance = 9f)
         {
@@ -480,6 +486,83 @@ namespace ComputerRoom.Devices
             }
 
             var clip = AudioClip.Create("CardFeed", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildBeamSpringKeyClick()
+        {
+            // Authentic IBM 3278/3279 Beam-Spring keyboard + internal solenoid clack (~45ms):
+            // crisp initial key-switch click followed 4ms later by a punchy hollow metallic solenoid "thock"
+            int len = Mathf.RoundToInt(SampleRate * 0.045f);
+            var data = new float[len];
+            var rng = new System.Random(32780);
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                // Initial switch snap
+                float snap = Mathf.Exp(-t * 420f) * (white * 0.55f + Mathf.Sin(2f * Mathf.PI * 2650f * t) * 0.45f);
+                // Solenoid striker thock (starts at 3.5ms)
+                float ts = t - 0.0035f;
+                float solenoid = ts > 0f
+                    ? Mathf.Exp(-ts * 145f) * (Mathf.Sin(2f * Mathf.PI * 520f * ts) * 0.55f
+                                             + Mathf.Sin(2f * Mathf.PI * 1380f * ts) * 0.30f
+                                             + white * 0.25f)
+                    : 0f;
+                data[i] = Mathf.Clamp((snap * 0.48f + solenoid * 0.62f), -1f, 1f);
+            }
+
+            var clip = AudioClip.Create("BeamSpringKeyClick", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildModelMKeyClick()
+        {
+            // Authentic IBM Model M (3472 InfoWindow) buckling-spring click (~38ms):
+            // sharp bright metallic spring-buckle transient + subtle high-frequency spring ping
+            int len = Mathf.RoundToInt(SampleRate * 0.038f);
+            var data = new float[len];
+            var rng = new System.Random(34720);
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float click = Mathf.Exp(-t * 520f) * (white * 0.60f + Mathf.Sin(2f * Mathf.PI * 3400f * t) * 0.40f);
+                float ping = Mathf.Exp(-t * 175f) * (Mathf.Sin(2f * Mathf.PI * 2150f * t) * 0.32f
+                                                   + Mathf.Sin(2f * Mathf.PI * 4300f * t) * 0.16f);
+                float bottom = Mathf.Exp(-t * 210f) * Mathf.Sin(2f * Mathf.PI * 390f * t) * 0.25f;
+                data[i] = Mathf.Clamp((click * 0.52f + ping * 0.45f + bottom), -1f, 1f);
+            }
+
+            var clip = AudioClip.Create("ModelMKeyClick", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildLightSwitchClick()
+        {
+            // Heavy industrial wall toggle switch mechanical snap (~55ms)
+            int len = Mathf.RoundToInt(SampleRate * 0.055f);
+            var data = new float[len];
+            var rng = new System.Random(11024);
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float click1 = Mathf.Exp(-t * 360f) * (white * 0.65f + Mathf.Sin(2f * Mathf.PI * 1650f * t) * 0.35f);
+                float t2 = t - 0.008f;
+                float clack2 = t2 > 0f
+                    ? Mathf.Exp(-t2 * 180f) * (Mathf.Sin(2f * Mathf.PI * 460f * t2) * 0.60f + white * 0.40f)
+                    : 0f;
+                data[i] = Mathf.Clamp(click1 * 0.55f + clack2 * 0.65f, -1f, 1f);
+            }
+
+            var clip = AudioClip.Create("LightSwitchClick", len, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

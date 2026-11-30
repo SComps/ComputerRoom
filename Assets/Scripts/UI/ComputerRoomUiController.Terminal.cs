@@ -649,39 +649,48 @@ namespace ComputerRoom.UI
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter:
                 case KeyCode.RightControl:
+                    term.PlayKeyClick();
                     session.SendEnter();
                     e.Use();
                     return;
                 case KeyCode.Tab:
+                    term.PlayKeyClick();
                     if (e.shift) session.Screen.BackTab();
                     else session.Screen.TabNext();
                     e.Use();
                     return;
                 case KeyCode.Home:
+                    term.PlayKeyClick();
                     session.Screen.Home();
                     e.Use();
                     return;
                 case KeyCode.End:
+                    term.PlayKeyClick();
                     session.Screen.EraseEof();
                     e.Use();
                     return;
                 case KeyCode.Insert:
+                    term.PlayKeyClick();
                     session.Screen.ToggleInsertMode();
                     e.Use();
                     return;
                 case KeyCode.Delete:
+                    term.PlayKeyClick();
                     session.Screen.DeleteChar();
                     e.Use();
                     return;
                 case KeyCode.Backspace:
+                    term.PlayKeyClick();
                     session.Screen.Backspace();
                     e.Use();
                     return;
                 case KeyCode.PageUp:
+                    term.PlayKeyClick();
                     session.SendPf(7);
                     e.Use();
                     return;
                 case KeyCode.PageDown:
+                    term.PlayKeyClick();
                     session.SendPf(8);
                     e.Use();
                     return;
@@ -701,22 +710,23 @@ namespace ComputerRoom.UI
                     session.Screen.MoveCursor(0, 1);
                     e.Use();
                     return;
-                case KeyCode.F1: session.SendPf(1 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F2: session.SendPf(2 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F3: session.SendPf(3 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F4: session.SendPf(4 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F5: session.SendPf(5 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F6: session.SendPf(6 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F7: session.SendPf(7 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F8: session.SendPf(8 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F9: session.SendPf(9 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F10: session.SendPf(10 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F11: session.SendPf(11 + pfShiftOffset); e.Use(); return;
-                case KeyCode.F12: session.SendPf(12 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F1: term.PlayKeyClick(); session.SendPf(1 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F2: term.PlayKeyClick(); session.SendPf(2 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F3: term.PlayKeyClick(); session.SendPf(3 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F4: term.PlayKeyClick(); session.SendPf(4 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F5: term.PlayKeyClick(); session.SendPf(5 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F6: term.PlayKeyClick(); session.SendPf(6 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F7: term.PlayKeyClick(); session.SendPf(7 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F8: term.PlayKeyClick(); session.SendPf(8 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F9: term.PlayKeyClick(); session.SendPf(9 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F10: term.PlayKeyClick(); session.SendPf(10 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F11: term.PlayKeyClick(); session.SendPf(11 + pfShiftOffset); e.Use(); return;
+                case KeyCode.F12: term.PlayKeyClick(); session.SendPf(12 + pfShiftOffset); e.Use(); return;
             }
 
             if (e.character >= 0x20 && e.character <= 0x7E)
             {
+                term.PlayKeyClick();
                 session.Screen.TypeAsciiChar(e.character);
                 e.Use();
             }
