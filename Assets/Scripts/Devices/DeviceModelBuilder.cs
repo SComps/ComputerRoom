@@ -335,8 +335,11 @@ namespace ComputerRoom.Devices
         }
 
         // =====================================================================
-        // 1. IBM 1403 LINE PRINTER (Open caster frame, center paper chute,
-        //    multi-panel enclosure, left turquoise control box, clear tractor window)
+        // 1. IBM 1403 MODEL N1 LINE PRINTER (Authentic Model N1: recessed black
+        //    plinth, slate-grey lower body w/ IBM Blue end panels, center
+        //    aluminum-framed paper-box alcove w/ rising greenbar web, full-width
+        //    off-white motorized acoustic canopy, center viewing window, and
+        //    upper-left 4x4 backlit operator indicator & pushbutton console)
         // =====================================================================
         public static void Populate1403PrinterVisuals(
             Printer1403Unit unit,
@@ -346,83 +349,158 @@ namespace ComputerRoom.Devices
             ClearVisualRoot(vis);
             MarkSculpted(vis);
 
-            // Open lower tubular steel H-frame on 4 swivel caster wheels (y = 0..0.46m)
-            float[] cx = { -0.58f, 0.58f };
-            float[] cz = { -0.30f, 0.30f };
-            foreach (float x in cx)
+            var n1Marker = new GameObject("IBM1403_ModelN1_v2");
+            n1Marker.transform.SetParent(vis, false);
+
+            Material matBody = p.Charcoal;
+            Material matBlueEnd = p.IbmBlue;
+            Material matCanopy = p.OffWhite;
+            Material matBtnBlue = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
+            Material matBtnGreen = p.ButtonGreen != null ? p.ButtonGreen : p.Led;
+            Material matBtnRed = p.ButtonRed != null ? p.ButtonRed : p.Led;
+            Material matLensDim = p.ManilaCard != null ? p.ManilaCard : p.OffWhite;
+            Material matCarton = p.Desk != null ? p.Desk : p.PebbleGrey;
+
+            // 1. Recessed Matte-Black Floor Plinth (y = 0..0.08m)
+            CreateBox("Plinth1403", vis, new Vector3(0f, 0.042f, 0f), new Vector3(1.36f, 0.084f, 0.72f), p.MatteBlack);
+
+            // 2. Main Slate-Grey Lower Cabinet Body (y = 0.08..1.05m) with IBM Classic Blue side end panels (1403-detail.jpg)
+            CreateBox("MainCabinetCore", vis, new Vector3(0f, 0.565f, -0.04f), new Vector3(1.36f, 0.96f, 0.68f), matBody);
+            // IBM Classic Blue left & right end-cap panels
+            CreateBox("EndPanelLeft",  vis, new Vector3(-0.705f, 0.565f, 0f), new Vector3(0.032f, 0.965f, 0.765f), matBlueEnd);
+            CreateBox("EndPanelRight", vis, new Vector3( 0.705f, 0.565f, 0f), new Vector3(0.032f, 0.965f, 0.765f), matBlueEnd);
+
+            // Front Split Fascia (matching 1403-detail.jpg):
+            //   - Left vertical column bay
+            //   - Wide upper print-train access door (y = 0.56..1.04m)
+            //   - Lower left & right doors flanking the center recessed Paper Input Alcove
+            CreateBox("FrontLeftColumn",  vis, new Vector3(-0.545f, 0.565f, 0.365f), new Vector3(0.285f, 0.960f, 0.045f), matBody);
+            CreateBox("FrontUpperDoor",   vis, new Vector3( 0.145f, 0.805f, 0.365f), new Vector3(1.080f, 0.475f, 0.045f), matBody);
+            CreateBox("FrontLowerLeft",   vis, new Vector3(-0.270f, 0.320f, 0.365f), new Vector3(0.250f, 0.475f, 0.045f), matBody);
+            CreateBox("FrontLowerRight",  vis, new Vector3( 0.520f, 0.320f, 0.365f), new Vector3(0.330f, 0.475f, 0.045f), matBody);
+
+            // Crisp dark panel seam lines + upper-right brushed-silver "IBM 1403" badge
+            CreateBox("SeamHorizontal", vis, new Vector3(0.145f, 0.562f, 0.389f), new Vector3(1.080f, 0.006f, 0.004f), p.MatteBlack);
+            CreateBox("SeamVerticalL",  vis, new Vector3(-0.398f, 0.565f, 0.389f), new Vector3(0.006f, 0.960f, 0.004f), p.MatteBlack);
+            CreateQuad("ModelBadge1403", vis, new Vector3(0.56f, 0.985f, 0.390f), new Vector3(0f, 180f, 0f), new Vector3(0.14f, 0.028f, 1f), p.Badge1403);
+
+            // 3. Center Recessed Lower Paper Input Alcove framed in Brushed Aluminum (1403-detail.jpg!)
+            //    Holds the kraft cardboard fanfold box + continuous greenbar paper feeding up into the print throat!
+            CreateBox("AlcoveBackWall", vis, new Vector3(0.105f, 0.315f, 0.10f), new Vector3(0.49f, 0.46f, 0.02f), p.MatteBlack);
+            CreateBox("AlcoveFloor",    vis, new Vector3(0.105f, 0.095f, 0.24f), new Vector3(0.49f, 0.02f, 0.28f), p.MatteBlack);
+            CreateBox("AlcoveFrameTop", vis, new Vector3(0.105f, 0.550f, 0.378f), new Vector3(0.51f, 0.022f, 0.032f), p.Aluminum);
+            CreateBox("AlcoveFrameBot", vis, new Vector3(0.105f, 0.095f, 0.378f), new Vector3(0.51f, 0.022f, 0.032f), p.Aluminum);
+            CreateBox("AlcoveFrameL",   vis, new Vector3(-0.140f, 0.322f, 0.378f), new Vector3(0.022f, 0.470f, 0.032f), p.Aluminum);
+            CreateBox("AlcoveFrameR",   vis, new Vector3( 0.350f, 0.322f, 0.378f), new Vector3(0.022f, 0.470f, 0.032f), p.Aluminum);
+
+            // Cardboard fanfold supply carton sitting inside alcove + continuous greenbar sheet rising into throat
+            CreateBox("PaperCartonBox", vis, new Vector3(0.105f, 0.175f, 0.25f), new Vector3(0.41f, 0.14f, 0.26f), matCarton);
+            var feedWeb = CreateBox("AlcovePaperWeb", vis, new Vector3(0.105f, 0.385f, 0.22f), new Vector3(0.36f, 0.32f, 0.008f), p.Greenbar);
+            feedWeb.transform.localRotation = Quaternion.Euler(-14f, 0f, 0f);
+
+            // Thin brushed-aluminum beltline trim between charcoal lower body and white acoustic canopy
+            CreateBox("BeltlineTrim", vis, new Vector3(0f, 1.055f, 0f), new Vector3(1.44f, 0.014f, 0.78f), p.Aluminum);
+
+            // 4. Full-Width Off-White Motorized Acoustic Hood Canopy (y = 1.06..1.35m, matching 1403-detail2.jpg)
+            CreateBox("CanopyLeftSection",  vis, new Vector3(-0.495f, 1.205f, 0f),     new Vector3(0.44f, 0.285f, 0.76f), matCanopy);
+            CreateBox("CanopyRightSection", vis, new Vector3( 0.495f, 1.205f, 0f),     new Vector3(0.44f, 0.285f, 0.76f), matCanopy);
+            CreateBox("CanopyRearBridge",   vis, new Vector3( 0.000f, 1.205f, -0.22f), new Vector3(0.56f, 0.285f, 0.32f), matCanopy);
+            CreateBox("CanopyTopRoof",      vis, new Vector3( 0.000f, 1.345f, -0.02f), new Vector3(1.43f, 0.018f, 0.74f), matCanopy);
+
+            // 5. Center Brushed-Aluminum Framed Acoustic Viewing Window + Internal 1416 Print-Train & Live GreenbarStack
+            CreateBox("CarriageInteriorWell", vis, new Vector3(0f, 1.195f, 0.06f), new Vector3(0.56f, 0.25f, 0.44f), p.MatteBlack);
+            CreateCylinder("UpperTractorShaft", vis, new Vector3(0f, 1.275f, 0.14f), new Vector3(0f, 0f, 90f), new Vector3(0.022f, 0.26f, 0.022f), p.Aluminum);
+            CreateCylinder("LowerTractorShaft", vis, new Vector3(0f, 1.145f, 0.18f), new Vector3(0f, 0f, 90f), new Vector3(0.026f, 0.26f, 0.026f), p.Aluminum);
+            CreateBox("PrintTrainCartridge1416", vis, new Vector3(0f, 1.195f, 0.22f), new Vector3(0.50f, 0.044f, 0.036f), p.SteelFrame);
+
+            // Live animated GreenbarStack curving cleanly behind the viewing window
+            var greenbarSheet = CreateBox("GreenbarStack", vis, new Vector3(0f, 1.220f, 0.12f), new Vector3(0.44f, 0.22f, 0.014f), p.Greenbar);
+            greenbarSheet.transform.localRotation = Quaternion.Euler(-22f, 0f, 0f);
+
+            // Aluminum window frame + clear smoked acrylic acoustic glass
+            CreateBox("WinFrameL", vis, new Vector3(-0.275f, 1.205f, 0.376f), new Vector3(0.018f, 0.275f, 0.020f), p.Aluminum);
+            CreateBox("WinFrameR", vis, new Vector3( 0.275f, 1.205f, 0.376f), new Vector3(0.018f, 0.275f, 0.020f), p.Aluminum);
+            CreateBox("WinFrameTop", vis, new Vector3(0f, 1.338f, 0.376f), new Vector3(0.568f, 0.018f, 0.020f), p.Aluminum);
+            CreateBox("WinFrameBot", vis, new Vector3(0f, 1.072f, 0.376f), new Vector3(0.568f, 0.018f, 0.020f), p.Aluminum);
+            CreateBox("ClearWindowFront", vis, new Vector3(0f, 1.205f, 0.368f), new Vector3(0.54f, 0.255f, 0.010f), p.ClearAcrylic);
+
+            // 6. Recessed 4x4 Backlit Operator Control Panel in Upper-Left of White Acoustic Canopy (1403-detail.jpg!)
+            //    Left 2 cols: Status & Error Indicator Lenses (Ready/Not Ready, Print/Sync Check, Form/End-of-Forms, Cover Open)
+            //    Right 2 cols: Pushbuttons (Check Reset, Space, Carriage Restore, Cover Open/Close, Green START, Red STOP)
+            var panelPivot = new GameObject("OperatorPanel1403N1").transform;
+            panelPivot.SetParent(vis, false);
+            panelPivot.localPosition = new Vector3(-0.525f, 1.210f, 0.378f);
+            panelPivot.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+
+            CreateBox("PanelBezel1403", panelPivot, Vector3.zero, new Vector3(0.285f, 0.235f, 0.014f), p.PebbleGrey);
+            CreateBox("PanelPlate1403", panelPivot, new Vector3(0f, 0f, 0.008f), new Vector3(0.268f, 0.218f, 0.006f), p.Aluminum);
+
+            // 4x4 Grid of Large Square Backlit Lenses & Pushbuttons (cols 0..3 left-to-right, rows 0..3 top-to-bottom)
+            for (int row = 0; row < 4; row++)
             {
-                foreach (float z in cz)
+                float py = 0.070f - row * 0.048f;
+                for (int k = 0; k < 4; k++)
                 {
-                    CreateCylinder($"CasterWheel_{x:F1}_{z:F1}", vis, new Vector3(x, 0.042f, z), new Vector3(0f, 0f, 90f), new Vector3(0.084f, 0.018f, 0.084f), p.Charcoal);
-                    CreateBox($"CasterFork_{x:F1}_{z:F1}", vis, new Vector3(x, 0.085f, z), new Vector3(0.052f, 0.048f, 0.062f), p.SteelFrame);
-                    CreateBox($"FrameLeg_{x:F1}_{z:F1}", vis, new Vector3(x, 0.28f, z), new Vector3(0.052f, 0.36f, 0.052f), p.SteelFrame);
+                    float px = -0.090f + k * 0.060f;
+                    Material lensMat;
+                    string lensName = $"N1Key_{row}_{k}";
+
+                    if (k <= 1)
+                    {
+                        // Left 2 columns: Backlit Status & Fault Indicator Lenses
+                        if (row == 0 && k == 0)
+                        {
+                            lensName = "ReadyLed";    // Top-left READY lens — driven live by Printer1403Unit
+                            lensMat = p.Led;
+                        }
+                        else if (row == 0 && k == 1)
+                        {
+                            lensName = "NotReadyLed"; // Top-right NOT READY lens — driven live by Printer1403Unit
+                            lensMat = p.Led;
+                        }
+                        else
+                        {
+                            lensMat = matLensDim;
+                        }
+                    }
+                    else
+                    {
+                        // Right 2 columns: Operator Manual Control Pushbuttons
+                        if (row == 3 && k == 2)
+                        {
+                            lensName = "StartButton1403"; // Green START (emissive-capable backlit pushbutton)
+                            lensMat = p.Led;
+                        }
+                        else if (row == 3 && k == 3)
+                        {
+                            lensName = "StopButton1403";  // Red STOP (emissive-capable backlit pushbutton)
+                            lensMat = p.Led;
+                        }
+                        else if (row == 2 && k == 3)
+                        {
+                            lensName = "CoverButton1403"; // Red/Amber Motorized Cover Switch
+                            lensMat = matBtnRed;
+                        }
+                        else
+                        {
+                            lensMat = matBtnBlue;         // Blue CHECK RESET / SPACE / CARRIAGE RESTORE / NPRO
+                        }
+                    }
+
+                    var keyGo = CreateBox(lensName, panelPivot, new Vector3(px, py, 0.015f), new Vector3(0.048f, 0.038f, 0.012f), lensMat);
+                    if (lensName == "ReadyLed" && unit != null)
+                        unit.ReadyLedRenderer = keyGo.GetComponent<Renderer>();
                 }
-                CreateBox($"SideRail_{x:F1}", vis, new Vector3(x, 0.135f, 0f), new Vector3(0.046f, 0.046f, 0.64f), p.SteelFrame);
-            }
-            CreateBox("FrontCrossRail", vis, new Vector3(0f, 0.135f, 0.25f), new Vector3(1.18f, 0.044f, 0.044f), p.SteelFrame);
-            CreateBox("RearCrossRail", vis, new Vector3(0f, 0.135f, -0.25f), new Vector3(1.18f, 0.044f, 0.044f), p.SteelFrame);
-
-            // Dual front foot-brake lock pedals on lower crossbar
-            CreateBox("BrakePedalL", vis, new Vector3(-0.34f, 0.115f, 0.31f), new Vector3(0.09f, 0.025f, 0.09f), p.SteelFrame);
-            CreateBox("BrakePedalR", vis, new Vector3(0.24f, 0.115f, 0.31f), new Vector3(0.09f, 0.025f, 0.09f), p.SteelFrame);
-
-            // Center lower sheet-metal paper chute & rear fanfold greenbar stack
-            CreateBox("CenterPaperChute", vis, new Vector3(-0.04f, 0.29f, -0.02f), new Vector3(0.48f, 0.34f, 0.42f), p.OffWhite);
-            CreateBox("RearPaperTray", vis, new Vector3(-0.04f, 0.16f, -0.44f), new Vector3(0.52f, 0.025f, 0.34f), p.SteelFrame);
-            CreateBox("RearSupplyStack", vis, new Vector3(-0.04f, 0.24f, -0.44f), new Vector3(0.46f, 0.13f, 0.28f), p.Greenbar);
-
-            // Middle Main Cabinet (y = 0.46..1.04m) — IBM Classic Blue matching room cabinets, split into left column + wide front door
-            // Recessed inner charcoal seam core (20mm inset on all outer faces to prevent any z-fighting)
-            CreateBox("MainCabinetCore", vis, new Vector3(0f, 0.75f, 0f), new Vector3(1.34f, 0.55f, 0.74f), p.Charcoal);
-            CreateBox("LeftColumnPanel", vis, new Vector3(-0.56f, 0.75f, 0.005f), new Vector3(0.26f, 0.575f, 0.775f), p.IbmBlue);
-            CreateBox("MainFrontDoor", vis, new Vector3(0.135f, 0.75f, 0.005f), new Vector3(1.11f, 0.575f, 0.775f), p.IbmBlue);
-
-            // Bottom recessed door-release latch handle + upper-right model badge
-            CreateBox("DoorLatchPocket", vis, new Vector3(0.10f, 0.495f, 0.394f), new Vector3(0.14f, 0.048f, 0.015f), p.Charcoal);
-            CreateBox("DoorLatchBar", vis, new Vector3(0.10f, 0.508f, 0.398f), new Vector3(0.12f, 0.016f, 0.014f), p.Aluminum);
-            CreateQuad("ModelBadge1403", vis, new Vector3(0.52f, 0.985f, 0.396f), new Vector3(0f, 180f, 0f), new Vector3(0.16f, 0.030f, 1f), p.Badge1403);
-
-            // Beltline overhanging ledge separating main cabinet from upper carriage (y = 1.055m)
-            CreateBox("BeltlineLedge", vis, new Vector3(0f, 1.055f, 0.008f), new Vector3(1.42f, 0.032f, 0.80f), p.PebbleGrey);
-
-            // Upper Carriage Section 1: Left Operator Control Box (y = 1.07..1.37m)
-            CreateBox("LeftControlHousing", vis, new Vector3(-0.55f, 1.22f, 0.015f), new Vector3(0.25f, 0.295f, 0.75f), p.PebbleGrey);
-            CreateQuad("ControlFace1403", vis, new Vector3(-0.55f, 1.215f, 0.394f), new Vector3(0f, 180f, 0f), new Vector3(0.22f, 0.25f, 1f), p.Ctrl1403);
-            var readyLed = CreateBox("ReadyLed", vis, new Vector3(-0.47f, 1.325f, 0.396f), new Vector3(0.038f, 0.018f, 0.012f), p.Led);
-            if (unit != null) unit.ReadyLedRenderer = readyLed.GetComponent<Renderer>();
-
-            // Upper Carriage Section 2: Center Transparent Tractor/Chain Window (x = -0.42..+0.30)
-            CreateBox("CarriageInteriorWell", vis, new Vector3(-0.06f, 1.19f, -0.02f), new Vector3(0.70f, 0.24f, 0.68f), p.Charcoal);
-            CreateCylinder("UpperTractorShaft", vis, new Vector3(-0.06f, 1.28f, 0.16f), new Vector3(0f, 0f, 90f), new Vector3(0.022f, 0.33f, 0.022f), p.Aluminum);
-            CreateCylinder("LowerTractorShaft", vis, new Vector3(-0.06f, 1.15f, 0.18f), new Vector3(0f, 0f, 90f), new Vector3(0.026f, 0.33f, 0.026f), p.Aluminum);
-            CreateBox("PrintChainGate", vis, new Vector3(-0.06f, 1.215f, 0.21f), new Vector3(0.64f, 0.045f, 0.035f), p.SteelFrame);
-            for (int r = 0; r < 11; r++)
-            {
-                float rx = -0.34f + r * 0.056f;
-                CreateBox($"GateRib_{r}", vis, new Vector3(rx, 1.235f, 0.225f), new Vector3(0.008f, 0.14f, 0.015f), p.Aluminum);
             }
 
-            // Live animated GreenbarStack visible right inside the transparent tractor hood!
-            var greenbarSheet = CreateBox("GreenbarStack", vis, new Vector3(-0.06f, 1.22f, 0.12f), new Vector3(0.48f, 0.21f, 0.016f), p.Greenbar);
-            greenbarSheet.transform.localRotation = Quaternion.Euler(-16f, 0f, 0f);
-
-            // Brushed aluminum window mullions + hinged clear plexiglass cover
-            CreateBox("WindowMullionL", vis, new Vector3(-0.415f, 1.22f, 0.01f), new Vector3(0.024f, 0.295f, 0.74f), p.Aluminum);
-            CreateBox("WindowMullionR", vis, new Vector3(0.295f, 1.22f, 0.01f), new Vector3(0.024f, 0.295f, 0.74f), p.Aluminum);
-            CreateBox("ClearWindowFront", vis, new Vector3(-0.06f, 1.22f, 0.372f), new Vector3(0.69f, 0.275f, 0.012f), p.ClearAcrylic);
-            CreateBox("ClearWindowTop", vis, new Vector3(-0.06f, 1.362f, 0.01f), new Vector3(0.69f, 0.012f, 0.72f), p.ClearAcrylic);
-
-            // Upper Carriage Section 3: Right Drive Cover (x = +0.31..+0.68)
-            CreateBox("RightDriveCover", vis, new Vector3(0.495f, 1.22f, 0.01f), new Vector3(0.38f, 0.295f, 0.74f), p.PebbleGrey);
-
-            var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 1.372f, 0.385f), new Vector3(1.38f, 0.024f, 0.018f), p.Aluminum);
+            var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 1.358f, 0.375f), new Vector3(1.40f, 0.018f, 0.016f), p.Aluminum);
             if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
 
             var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
             if (col != null)
             {
-                col.center = new Vector3(0f, 0.70f, -0.04f);
-                col.size = new Vector3(1.46f, 1.40f, 0.96f);
+                col.center = new Vector3(0f, 0.68f, 0f);
+                col.size = new Vector3(1.48f, 1.38f, 0.86f);
             }
         }
 

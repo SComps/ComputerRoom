@@ -19,6 +19,9 @@ namespace ComputerRoom.Devices
         private Vector3 _greenbarBasePos;
         private Transform _dotMatrixHead;
         private Vector3 _dotMatrixHeadBasePos;
+        private Renderer _notReadyLedRenderer;
+        private Renderer _startButtonRenderer;
+        private Renderer _stopButtonRenderer;
         private int _lastTotalIo = -1;
         private float _printActivityTimer;
         private AudioSource _printSource;
@@ -193,9 +196,10 @@ namespace ComputerRoom.Devices
             {
                 bool has3287 = VisualRoot.Find("IBM3287_Authentic_v3") != null;
                 bool hasPro = VisualRoot.Find("IBMProprinterXL_v1") != null;
+                bool has1403N1 = VisualRoot.Find("IBM1403_ModelN1_v2") != null;
                 visualMatches = (norm == "3287" && has3287) ||
                                 (norm == "Proprinter" && hasPro) ||
-                                (norm == "1403" && !has3287 && !hasPro);
+                                (norm == "1403" && has1403N1 && !has3287 && !hasPro);
             }
 
             VisualStyle = norm;
@@ -217,7 +221,7 @@ namespace ComputerRoom.Devices
 
         protected override Vector3 DymoLabelLocalPosition => IsTabletopDotMatrixVisual
             ? new Vector3(0.22f, 0.885f, 0.214f)
-            : new Vector3(-0.55f, 0.985f, 0.398f);
+            : new Vector3(-0.54f, 0.92f, 0.382f);
 
         protected override string DymoLabelText
         {
@@ -319,6 +323,11 @@ namespace ComputerRoom.Devices
 
         public void RebindVisualReferences()
         {
+            _notReadyLedRenderer = null;
+            _startButtonRenderer = null;
+            _stopButtonRenderer = null;
+            _lastLedState = -1;
+
             if (VisualRoot != null)
             {
                 _greenbarStack = VisualRoot.Find("GreenbarStack");
@@ -328,6 +337,19 @@ namespace ComputerRoom.Devices
                 _dotMatrixHead = VisualRoot.Find("DotMatrixPrintHead");
                 if (_dotMatrixHead != null)
                     _dotMatrixHeadBasePos = _dotMatrixHead.localPosition;
+
+                var panel = VisualRoot.Find("OperatorPanel1403N1");
+                if (panel != null)
+                {
+                    var readyTf = panel.Find("ReadyLed");
+                    if (readyTf != null) ReadyLedRenderer = readyTf.GetComponent<Renderer>();
+                    var notReadyTf = panel.Find("NotReadyLed");
+                    if (notReadyTf != null) _notReadyLedRenderer = notReadyTf.GetComponent<Renderer>();
+                    var startTf = panel.Find("StartButton1403");
+                    if (startTf != null) _startButtonRenderer = startTf.GetComponent<Renderer>();
+                    var stopTf = panel.Find("StopButton1403");
+                    if (stopTf != null) _stopButtonRenderer = stopTf.GetComponent<Renderer>();
+                }
             }
         }
 
@@ -988,7 +1010,11 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
-                    ledState = printingNow ? 3 : 2;
+                    var mgr = RoomDeviceManager.Instance;
+                    bool online = mgr == null ||
+                                  (mgr.LatestSnapshot != null && mgr.LatestSnapshot.Connected) ||
+                                  (mgr.Client != null && mgr.Client.IsSimulated);
+                    ledState = printingNow ? 3 : (online ? 2 : 0);
                 }
 
                 bool animate = ledState == 3 || ledState == 1;
@@ -1008,7 +1034,7 @@ namespace ComputerRoom.Devices
                         }
                         case 2: // Online / Connected & Ready
                             c = new Color(0.15f, 1.0f, 0.35f);
-                            intensity = IsClusterPrinter3287 ? 2.4f : 1.0f;
+                            intensity = IsClusterPrinter3287 ? 2.4f : 1.6f;
                             break;
                         case 1: // Connecting (pulsing amber)
                         {
@@ -1017,19 +1043,53 @@ namespace ComputerRoom.Devices
                             intensity = 0.8f + pulse * 1.6f;
                             break;
                         }
-                        default: // Offline / Disconnected (dim red)
-                            c = new Color(0.85f, 0.12f, 0.08f);
-                            intensity = 0.45f;
+                        default: // Offline / Disconnected
+                            c = IsClusterPrinter3287 ? new Color(0.85f, 0.12f, 0.08f) : new Color(0.14f, 0.24f, 0.16f);
+                            intensity = IsClusterPrinter3287 ? 0.45f : 0.0f;
                             break;
                     }
 
-                    if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
-                    ReadyLedRenderer.GetPropertyBlock(_ledMpb);
-                    _ledMpb.SetColor(BaseColorId, c);
-                    _ledMpb.SetColor(EmissionColorId, c * intensity);
-                    ReadyLedRenderer.SetPropertyBlock(_ledMpb);
+                    ApplyPanelLensGlow(ReadyLedRenderer, c, intensity);
+
+                    // IBM 1403 Model N1 4x4 backlit operator lenses & START/STOP pushbuttons
+                    if (_notReadyLedRenderer != null)
+                    {
+                        bool notReady = ledState == 0;
+                        ApplyPanelLensGlow(
+                            _notReadyLedRenderer,
+                            notReady ? new Color(1.0f, 0.68f, 0.10f) : new Color(0.26f, 0.24f, 0.20f),
+                            notReady ? 1.8f : 0.0f);
+                    }
+
+                    if (_startButtonRenderer != null)
+                    {
+                        bool active = ledState >= 2;
+                        ApplyPanelLensGlow(
+                            _startButtonRenderer,
+                            active ? new Color(0.16f, 0.85f, 0.34f) : new Color(0.12f, 0.38f, 0.18f),
+                            active ? (ledState == 3 ? 1.4f : 0.75f) : 0.0f);
+                    }
+
+                    if (_stopButtonRenderer != null)
+                    {
+                        bool stopped = ledState == 0;
+                        ApplyPanelLensGlow(
+                            _stopButtonRenderer,
+                            stopped ? new Color(0.95f, 0.18f, 0.12f) : new Color(0.42f, 0.12f, 0.10f),
+                            stopped ? 1.5f : 0.0f);
+                    }
                 }
             }
+        }
+
+        private void ApplyPanelLensGlow(Renderer target, Color baseColor, float emissionIntensity)
+        {
+            if (target == null) return;
+            if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
+            target.GetPropertyBlock(_ledMpb);
+            _ledMpb.SetColor(BaseColorId, baseColor);
+            _ledMpb.SetColor(EmissionColorId, emissionIntensity > 0.001f ? baseColor * emissionIntensity : Color.black);
+            target.SetPropertyBlock(_ledMpb);
         }
     }
 }

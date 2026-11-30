@@ -146,10 +146,12 @@ namespace ComputerRoom.Devices
             var existingEaselCheck = GameObject.Find("BlinkenlichtenEasel");
             bool needsEaselUpgrade = existingEaselCheck == null || existingEaselCheck.transform.Find("PoleSign_v2") == null;
             bool needs3287Upgrade = Printer3287 == null || Printer3287.VisualRoot == null || Printer3287.VisualRoot.Find("IBM3287_Authentic_v3") == null;
+            bool needs1403Upgrade = Printer1403 != null && Printer1403.VisualStyle == "1403" &&
+                                    (Printer1403.VisualRoot == null || Printer1403.VisualRoot.Find("IBM1403_ModelN1_v2") == null);
 
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
-                (Printer1403 != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot)) ||
+                needs1403Upgrade ||
                 (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
                 CardPunchUnit == null ||
                 needs3287Upgrade ||
@@ -206,7 +208,7 @@ namespace ComputerRoom.Devices
                 OperatorConsole.RefreshDymoLabel();
             }
 
-            if (Printer1403 != null && Printer1403.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot))
+            if (needs1403Upgrade && Printer1403 != null && Printer1403.VisualRoot != null)
             {
                 Printer1403.IsClusterPrinter3287 = false;
                 DeviceModelBuilder.Populate1403PrinterVisuals(Printer1403, Printer1403.VisualRoot, palette);
