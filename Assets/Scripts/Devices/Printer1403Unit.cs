@@ -39,8 +39,11 @@ namespace ComputerRoom.Devices
         private float _lineStepCooldown;
         private bool _headSweepRight = true;
         private float _headSweepProgress = 1f;
-        private const int MaxQueuedLines1403 = 180;
-        private const int MaxQueuedLines3287 = 40;
+        private const float MaxContinuousPrintEffectSeconds = 30.0f;
+        private const float PrintJobIdleResetSeconds = 2.5f;
+        private float _continuousPrintEffectElapsed;
+        private float _lastPrintDataReceivedTime = -999f;
+        private bool _printEffectCappedForJob;
 
         // Per-job PDF accumulator for system line printers (1403/3211/3203; excludes 3287 ProPrinter XL)
         private static byte[] _cachedPlexMonoBytes;
@@ -298,6 +301,9 @@ namespace ComputerRoom.Devices
             _printActivityTimer = 0f;
             _queuedLinesToPrint = 0;
             _lineStepCooldown = 0f;
+            _continuousPrintEffectElapsed = 0f;
+            _lastPrintDataReceivedTime = -999f;
+            _printEffectCappedForJob = false;
             _startupQuietUntil = Time.unscaledTime + 5.0f;
             RefreshSpoolFileBaseline();
         }
@@ -380,8 +386,28 @@ namespace ComputerRoom.Devices
         {
             if (lines <= 0)
                 return;
-            int cap = IsClusterPrinter3287 ? MaxQueuedLines3287 : MaxQueuedLines1403;
-            _queuedLinesToPrint = Mathf.Min(cap, _queuedLinesToPrint + lines);
+
+            float now = Time.unscaledTime;
+            if ((now - _lastPrintDataReceivedTime) >= PrintJobIdleResetSeconds &&
+                _queuedLinesToPrint == 0 && _printActivityTimer <= 0f)
+            {
+                _continuousPrintEffectElapsed = 0f;
+                _printEffectCappedForJob = false;
+            }
+            _lastPrintDataReceivedTime = now;
+
+            if (_printEffectCappedForJob)
+                return;
+
+            float remainingSec = Mathf.Max(0f, MaxContinuousPrintEffectSeconds - _continuousPrintEffectElapsed);
+            int maxLinesForRemainingBudget = Mathf.FloorToInt(remainingSec * GetAuthenticLinesPerSecond());
+            if (maxLinesForRemainingBudget <= 0)
+            {
+                _printEffectCappedForJob = true;
+                return;
+            }
+
+            _queuedLinesToPrint = Mathf.Min(maxLinesForRemainingBudget, _queuedLinesToPrint + lines);
         }
 
         private string ResolveSpoolFilePath()
@@ -936,6 +962,24 @@ namespace ComputerRoom.Devices
             if (_pendingPdfJobBuffer.Length > 0 && (Time.unscaledTime - _lastSpoolAppendTime) >= PdfJobInactivitySeconds)
             {
                 FlushPendingPdfJob();
+            }
+
+            // Cap continuous animation & sound effects to 30s per job (data/PDF capture continues unaffected)
+            if (_queuedLinesToPrint > 0 || _printActivityTimer > 0f)
+            {
+                _continuousPrintEffectElapsed += Time.deltaTime;
+                if (_continuousPrintEffectElapsed >= MaxContinuousPrintEffectSeconds)
+                {
+                    _printEffectCappedForJob = true;
+                    _queuedLinesToPrint = 0;
+                    _printActivityTimer = 0f;
+                    _lineStepCooldown = 0f;
+                }
+            }
+            else if ((Time.unscaledTime - _lastPrintDataReceivedTime) >= PrintJobIdleResetSeconds)
+            {
+                _continuousPrintEffectElapsed = 0f;
+                _printEffectCappedForJob = false;
             }
 
             // One crisp impact/pass sound per queued line printed
