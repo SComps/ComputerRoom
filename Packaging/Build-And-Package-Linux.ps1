@@ -246,9 +246,9 @@ echo "To remove completely, run: rm -rf \"$INSTALL_DIR\""
 '@
 Write-UnixLfFile (Join-Path $BuildDir "uninstall.sh") $uninstallSh
 
-if ($buildFullTk5 -and (Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5Dst "mvs"))) {
-    Write-Host "      Copying mvs-tk5 into $Tk5Dst via robocopy..." -ForegroundColor Yellow
-    & robocopy $Tk5Src $Tk5Dst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+if ($buildFullTk5 -and (Test-Path $Tk5Src)) {
+    Write-Host "      Syncing mvs-tk5 into $Tk5Dst via robocopy /MIR..." -ForegroundColor Yellow
+    & robocopy $Tk5Src $Tk5Dst /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if ($LASTEXITCODE -ge 8) {
         throw "robocopy failed with exit code $LASTEXITCODE"
     }

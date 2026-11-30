@@ -124,9 +124,9 @@ $buildFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 Write-Host "[2/4] Verifying USER_GUIDE.md (Variant: $Variant)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
 
-if ($buildFullTk5 -and (Test-Path $Tk5Src) -and -not (Test-Path (Join-Path $Tk5Dst "mvs.bat"))) {
-    Write-Host "      Copying mvs-tk5 into $Tk5Dst via robocopy..." -ForegroundColor Yellow
-    & robocopy $Tk5Src $Tk5Dst /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+if ($buildFullTk5 -and (Test-Path $Tk5Src)) {
+    Write-Host "      Syncing mvs-tk5 into $Tk5Dst via robocopy /MIR..." -ForegroundColor Yellow
+    & robocopy $Tk5Src $Tk5Dst /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if ($LASTEXITCODE -ge 8) {
         throw "robocopy mvs-tk5 failed with exit code $LASTEXITCODE"
     }
