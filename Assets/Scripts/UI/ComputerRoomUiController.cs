@@ -1268,6 +1268,25 @@ namespace ComputerRoom.UI
             GUI.backgroundColor = Color.white;
         }
 
+        private void DrawPrinterSilenceButton(Printer1403Unit printer, RoomConfig cfg)
+        {
+            if (printer == null || cfg == null) return;
+            bool silenced = printer.IsSilenced;
+            GUI.backgroundColor = silenced ? new Color(0.82f, 0.56f, 0.16f) : new Color(0.22f, 0.62f, 0.34f);
+            if (GUILayout.Button(silenced ? "Silenced (Unmute)" : "Silence Printer", GUILayout.Width(132), GUILayout.Height(24)))
+            {
+                bool next = !silenced;
+                printer.SetSilenced(next);
+                cfg.SetPrinterSilenced(printer.CuuAddress, next);
+                RoomConfigService.Save(cfg);
+                RoomProfileService.SaveProfile(cfg.ProfileName, cfg);
+                _actionFeedback = next
+                    ? $"Silenced printer {printer.CuuAddress} (still printing & capturing output, saved for this profile)."
+                    : $"Restored sound for printer {printer.CuuAddress} (saved for this profile).";
+            }
+            GUI.backgroundColor = Color.white;
+        }
+
         private void DrawPrinter1403Body(Printer1403Unit printer)
         {
             if (printer.IsClusterPrinter3287)
@@ -1284,12 +1303,12 @@ namespace ComputerRoom.UI
             {
                 GUILayout.BeginHorizontal(GUI.skin.box);
                 GUILayout.Label("Printer Appearance & Sound:", GUILayout.Width(175));
-                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 86);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 86);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 86);
-                DrawPrinterStyleButton(printer, cfg, "IBM Proprinter XL", "Proprinter", 128);
+                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 82);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 82);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 82);
+                DrawPrinterStyleButton(printer, cfg, "Proprinter XL", "Proprinter", 104);
                 GUILayout.FlexibleSpace();
-                GUILayout.Label($"Active: {printer.VisualStyle}");
+                DrawPrinterSilenceButton(printer, cfg);
                 GUILayout.EndHorizontal();
                 GUILayout.Space(4);
             }
@@ -1518,6 +1537,8 @@ namespace ComputerRoom.UI
                 printer.Clear3287Buffer();
                 _actionFeedback = "Cleared 3287 print buffer.";
             }
+            GUILayout.FlexibleSpace();
+            DrawPrinterSilenceButton(printer, RoomDeviceManager.Instance?.Config);
             if (GUILayout.Button("Save .txt", GUILayout.Width(80)))
             {
                 _actionFeedback = printer.Save3287BufferToDisk();

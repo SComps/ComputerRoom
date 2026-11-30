@@ -166,6 +166,7 @@ namespace ComputerRoom.Core
         public bool LockSavedTerminalConnections = false;
         public List<TerminalModelPreference> SavedTerminalModels = new List<TerminalModelPreference>();
         public List<PrinterStylePreference> SavedPrinterStyles = new List<PrinterStylePreference>();
+        public List<string> SilencedPrinterCuus = new List<string>();
         public List<TerminalStylePreference> SavedTerminalStyles = new List<TerminalStylePreference>();
         public List<TerminalLastConnectionPreference> SavedTerminalLastConnections = new List<TerminalLastConnectionPreference>();
         public bool AudioMuted = false;
@@ -279,6 +280,8 @@ namespace ComputerRoom.Core
                 SavedTerminalModels = new List<TerminalModelPreference>();
             if (SavedPrinterStyles == null)
                 SavedPrinterStyles = new List<PrinterStylePreference>();
+            if (SilencedPrinterCuus == null)
+                SilencedPrinterCuus = new List<string>();
             if (SavedTerminalStyles == null)
                 SavedTerminalStyles = new List<TerminalStylePreference>();
             AudioMasterVolume = Mathf.Clamp01(AudioMasterVolume);
@@ -317,6 +320,8 @@ namespace ComputerRoom.Core
                 SavedTerminalModels = new List<TerminalModelPreference>();
             if (SavedPrinterStyles == null)
                 SavedPrinterStyles = new List<PrinterStylePreference>();
+            if (SilencedPrinterCuus == null)
+                SilencedPrinterCuus = new List<string>();
             if (SavedTerminalStyles == null)
                 SavedTerminalStyles = new List<TerminalStylePreference>();
 
@@ -372,6 +377,8 @@ namespace ComputerRoom.Core
                 return;
             if (SavedPrinterStyles == null)
                 SavedPrinterStyles = new List<PrinterStylePreference>();
+            if (SilencedPrinterCuus == null)
+                SilencedPrinterCuus = new List<string>();
             if (SavedTerminalStyles == null)
                 SavedTerminalStyles = new List<TerminalStylePreference>();
 
@@ -394,6 +401,36 @@ namespace ComputerRoom.Core
             }
 
             SavedPrinterStyles.Add(new PrinterStylePreference { Cuu = key, Style = norm });
+        }
+
+        public bool IsPrinterSilenced(string cuu)
+        {
+            if (SilencedPrinterCuus == null || string.IsNullOrWhiteSpace(cuu))
+                return false;
+            string key = cuu.Trim().ToUpperInvariant();
+            for (int i = 0; i < SilencedPrinterCuus.Count; i++)
+            {
+                if (string.Equals((SilencedPrinterCuus[i] ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public void SetPrinterSilenced(string cuu, bool silenced)
+        {
+            if (string.IsNullOrWhiteSpace(cuu))
+                return;
+            if (SilencedPrinterCuus == null)
+                SilencedPrinterCuus = new List<string>();
+
+            string key = cuu.Trim().ToUpperInvariant();
+            for (int i = SilencedPrinterCuus.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals((SilencedPrinterCuus[i] ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                    SilencedPrinterCuus.RemoveAt(i);
+            }
+            if (silenced)
+                SilencedPrinterCuus.Add(key);
         }
 
         public string GetTerminalLastConnection(string cuu)

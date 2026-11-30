@@ -952,7 +952,10 @@ namespace ComputerRoom.Devices
                         unit.BoundPrinters = new List<HerculesDeviceInfo> { linePrinters[i] };
                         unit.BindHerculesDevice(linePrinters[i]);
                         if (Config != null)
+                        {
                             unit.ApplyVisualStyle(Config.GetPrinterVisualStyle(linePrinters[i].CuuAddress, linePrinters[i].DeviceType));
+                            unit.SetSilenced(Config.IsPrinterSilenced(linePrinters[i].CuuAddress));
+                        }
                     }
                     else
                     {
@@ -998,6 +1001,8 @@ namespace ComputerRoom.Devices
                         unit.UnitId = $"PRINTER-{clusterPrinters[i].CuuAddress}";
                         unit.BoundPrinters = new List<HerculesDeviceInfo> { clusterPrinters[i] };
                         unit.BindHerculesDevice(clusterPrinters[i]);
+                        if (Config != null)
+                            unit.SetSilenced(Config.IsPrinterSilenced(clusterPrinters[i].CuuAddress));
                     }
                     else
                     {

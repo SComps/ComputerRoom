@@ -246,8 +246,16 @@ namespace ComputerRoom.Devices
         }
 
         public bool IsPrinting => _printActivityTimer > 0f;
+        public bool IsSilenced { get; private set; }
         public bool IsSockDevPrinter => BoundDeviceInfo != null && BoundDeviceInfo.IsSockDev;
         public override string DisplayName => $"{UnitDisplayName} [{CuuAddress}]";
+
+        public void SetSilenced(bool silenced)
+        {
+            IsSilenced = silenced;
+            if (silenced && _printSource != null)
+                _printSource.Stop();
+        }
 
         public static bool IsClusterDeviceType(string deviceType) =>
             HerculesDevlistParser.IsClusterPrinterDeviceType(deviceType);
@@ -268,12 +276,14 @@ namespace ComputerRoom.Devices
                                 : (_isConnecting3287
                                     ? $"CONNECTING (LU {luLabel})..."
                                     : $"OFFLINE (LU {luLabel}) — Click to connect"));
-                        return $"{state} • IBM {DeviceModel} ({CuuAddress})";
+                        string silentTag = IsSilenced ? " • Silenced" : "";
+                        return $"{state} • IBM {DeviceModel} ({CuuAddress}){silentTag}";
                     }
                     string target = !string.IsNullOrWhiteSpace(BoundDeviceInfo.AttachedResource) && BoundDeviceInfo.AttachedResource != "*"
                         ? System.IO.Path.GetFileName(BoundDeviceInfo.AttachedResource)
                         : "Spool / Cluster";
-                    return $"{(IsPrinting ? "PRINTING" : "Online")} • IBM {DeviceModel} ({target}) • Click to inspect output";
+                    string lineSilentTag = IsSilenced ? " • Silenced" : "";
+                    return $"{(IsPrinting ? "PRINTING" : "Online")} • IBM {DeviceModel} ({target}){lineSilentTag} • Click to inspect output";
                 }
                 return IsClusterPrinter3287
                     ? "IBM 3287 Tabletop Cluster Printer — Click to inspect terminal printouts"
@@ -1000,7 +1010,7 @@ namespace ComputerRoom.Devices
                     _headSweepProgress = 0f;
                 }
 
-                if (_printSource != null)
+                if (_printSource != null && !IsSilenced)
                 {
                     AudioClip clip;
                     if (IsClusterPrinter3287 || VisualStyle == "3287")
