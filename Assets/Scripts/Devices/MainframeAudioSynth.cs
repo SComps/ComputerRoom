@@ -492,26 +492,49 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildBeamSpringKeyClick()
         {
-            // Authentic IBM 3278/3279 Beam-Spring keyboard + internal solenoid clack (~45ms):
-            // crisp initial key-switch click followed 4ms later by a punchy hollow metallic solenoid "thock"
-            int len = Mathf.RoundToInt(SampleRate * 0.045f);
+            // Realistic IBM 3278/3279 Beam-Spring + Solenoid mechanical clack (~42ms):
+            // Pure percussive broadband transients (NO tonal piezo sine waves):
+            //   1) Crisp dry keycap-switch snap (0-4ms)
+            //   2) Heavy hollow steel-case solenoid "clack-thock" (3-28ms) with subtle mechanical rebound at 11ms
+            int len = Mathf.RoundToInt(SampleRate * 0.042f);
             var data = new float[len];
-            var rng = new System.Random(32780);
+            var rng = new System.Random(32781);
 
+            float lp1 = 0f, lp2 = 0f, hpPrev = 0f;
             for (int i = 0; i < len; i++)
             {
                 float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                // Initial switch snap
-                float snap = Mathf.Exp(-t * 420f) * (white * 0.55f + Mathf.Sin(2f * Mathf.PI * 2650f * t) * 0.45f);
-                // Solenoid striker thock (starts at 3.5ms)
-                float ts = t - 0.0035f;
-                float solenoid = ts > 0f
-                    ? Mathf.Exp(-ts * 145f) * (Mathf.Sin(2f * Mathf.PI * 520f * ts) * 0.55f
-                                             + Mathf.Sin(2f * Mathf.PI * 1380f * ts) * 0.30f
-                                             + white * 0.25f)
-                    : 0f;
-                data[i] = Mathf.Clamp((snap * 0.48f + solenoid * 0.62f), -1f, 1f);
+
+                // High-passed crackle for dry mechanical snap
+                float hp = white - hpPrev * 0.86f;
+                hpPrev = white;
+
+                // Two-stage low-pass noise for woody/steel chassis thock (no pure pitch!)
+                lp1 += (white - lp1) * 0.14f;
+                lp2 += (lp1 - lp2) * 0.14f;
+                float bodyNoise = lp1 - lp2 * 0.55f;
+
+                // 1) Initial dry beam-spring actuation snap (0..4ms)
+                float snapEnv = Mathf.Exp(-t * 950f);
+                float snap = hp * snapEnv * 0.72f;
+
+                // 2) Heavy internal solenoid hammer clack (starts at 3ms)
+                float ts = t - 0.0030f;
+                float solenoid = 0f;
+                if (ts > 0f)
+                {
+                    float attack = ts < 0.0008f ? (ts / 0.0008f) : 1f;
+                    float clackEnv = Mathf.Exp(-ts * 195f) * attack;
+                    float sharpHit = Mathf.Exp(-ts * 680f) * hp * 0.42f;
+                    solenoid = (bodyNoise * 2.2f * clackEnv + sharpHit) * 0.78f;
+                }
+
+                // 3) Subtle secondary steel rebound tick at 11.5ms
+                float tr = t - 0.0115f;
+                float rebound = tr > 0f ? hp * Mathf.Exp(-tr * 820f) * 0.18f : 0f;
+
+                data[i] = (float)System.Math.Tanh((snap + solenoid + rebound) * 1.35);
             }
 
             var clip = AudioClip.Create("BeamSpringKeyClick", len, 1, SampleRate, false);
@@ -521,21 +544,35 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildModelMKeyClick()
         {
-            // Authentic IBM Model M (3472 InfoWindow) buckling-spring click (~38ms):
-            // sharp bright metallic spring-buckle transient + subtle high-frequency spring ping
-            int len = Mathf.RoundToInt(SampleRate * 0.038f);
+            // Realistic IBM Model M (3472 InfoWindow) buckling-spring mechanical click (~34ms):
+            // Pure percussive broadband snap + hollow ABS keycap-on-steel-plate clack (zero piezo tone)
+            int len = Mathf.RoundToInt(SampleRate * 0.034f);
             var data = new float[len];
-            var rng = new System.Random(34720);
+            var rng = new System.Random(34721);
 
+            float lp1 = 0f, lp2 = 0f, hpPrev = 0f;
             for (int i = 0; i < len; i++)
             {
                 float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                float click = Mathf.Exp(-t * 520f) * (white * 0.60f + Mathf.Sin(2f * Mathf.PI * 3400f * t) * 0.40f);
-                float ping = Mathf.Exp(-t * 175f) * (Mathf.Sin(2f * Mathf.PI * 2150f * t) * 0.32f
-                                                   + Mathf.Sin(2f * Mathf.PI * 4300f * t) * 0.16f);
-                float bottom = Mathf.Exp(-t * 210f) * Mathf.Sin(2f * Mathf.PI * 390f * t) * 0.25f;
-                data[i] = Mathf.Clamp((click * 0.52f + ping * 0.45f + bottom), -1f, 1f);
+
+                float hp = white - hpPrev * 0.90f;
+                hpPrev = white;
+
+                lp1 += (white - lp1) * 0.22f;
+                lp2 += (lp1 - lp2) * 0.18f;
+                float plateClack = lp1 - lp2 * 0.70f;
+
+                // Razor-sharp buckling-spring snap (0..2.2ms)
+                float snap = hp * Mathf.Exp(-t * 1350f) * 0.82f;
+
+                // Hollow ABS keycap bottom-out on curved steel backplate (starts at 1.8ms)
+                float tb = t - 0.0018f;
+                float clack = tb > 0f
+                    ? (plateClack * 1.95f * Mathf.Exp(-tb * 240f) + hp * Mathf.Exp(-tb * 780f) * 0.28f) * 0.68f
+                    : 0f;
+
+                data[i] = (float)System.Math.Tanh((snap + clack) * 1.30);
             }
 
             var clip = AudioClip.Create("ModelMKeyClick", len, 1, SampleRate, false);
