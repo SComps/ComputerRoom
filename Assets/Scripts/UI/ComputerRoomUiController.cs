@@ -953,8 +953,15 @@ namespace ComputerRoom.UI
         {
             if (unit is Terminal3279Unit term)
             {
-                var luTag = !string.IsNullOrWhiteSpace(term.LuName) ? $"  [LU: {term.LuName}]" : "";
-                return $"{term.UnitDisplayName} — CUU {term.CuuAddress}{luTag}  ({term.ResolvedHerculesHost}:{term.ResolvedHerculesPort})";
+                string host = term.IsBuiltInConnected && term.BuiltInSession != null && !string.IsNullOrEmpty(term.BuiltInSession.ConnectedHost)
+                    ? term.BuiltInSession.ConnectedHost
+                    : term.ActiveTargetHost;
+                int port = term.IsBuiltInConnected && term.BuiltInSession != null && term.BuiltInSession.ConnectedPort > 0
+                    ? term.BuiltInSession.ConnectedPort
+                    : term.ActiveTargetPort;
+                string lu = term.ActiveTargetLu;
+                var luTag = !string.IsNullOrWhiteSpace(lu) ? $"  [LU: {lu}]" : "";
+                return $"{term.UnitDisplayName} — CUU {term.CuuAddress}{luTag}  ({host}:{port})";
             }
             if (unit is Printer1403Unit prt && prt.BoundDeviceInfo != null)
             {

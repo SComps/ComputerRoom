@@ -186,7 +186,8 @@ namespace ComputerRoom.Devices
                     string hostPort = BuiltInSession != null && !string.IsNullOrEmpty(BuiltInSession.ConnectedHost)
                         ? $"{BuiltInSession.ConnectedHost}:{BuiltInSession.ConnectedPort}"
                         : $"{ActiveTargetHost}:{ActiveTargetPort}";
-                    return $"j3270 LIVE • {hostPort} • {CuuAddress} • Click to open terminal";
+                    string luPrefix = !string.IsNullOrWhiteSpace(ActiveTargetLu) ? $"{ActiveTargetLu}@" : "";
+                    return $"j3270 LIVE • {luPrefix}{hostPort} • {CuuAddress} • Click to open terminal";
                 }
                 return BoundDeviceInfo != null
                     ? $"j3270 3279 Display • {BoundDeviceInfo.CuuAddress} (Unconnected) • Click to configure & connect"
