@@ -1133,9 +1133,11 @@ namespace ComputerRoom.Devices
                 if (!isTcam)
                     terms.Add(t);
             }
+            const int StandbyUserTerminalCount = 6;
+            bool useStandbyUserTerminals = terms.Count == 0;
             if (Terminals.Count > 0 && Terminals[0] != null)
             {
-                int targetTerms = Mathf.Min(terms.Count, 12);
+                int targetTerms = useStandbyUserTerminals ? StandbyUserTerminalCount : Mathf.Min(terms.Count, 12);
                 while (Terminals.Count < targetTerms)
                 {
                     int idx = Terminals.Count;
@@ -1170,6 +1172,18 @@ namespace ComputerRoom.Devices
                     unit.BindHerculesDevice(terms[i]);
                     if (Config != null)
                         unit.ApplyVisualStyle(Config.GetTerminalVisualStyle(unit.CuuAddress, useModernZ));
+                }
+                else if (useStandbyUserTerminals && i < StandbyUserTerminalCount)
+                {
+                    unit.gameObject.SetActive(true);
+                    unit.BindHerculesDevice(null);
+                    unit.CuuAddress = $"T{i + 1:000}";
+                    unit.LuName = "";
+                    unit.TerminalGroup = "";
+                    unit.UnitDisplayName = $"User Terminal {i + 1} (Standby)";
+                    if (Config != null)
+                        unit.ApplyVisualStyle(Config.GetTerminalVisualStyle(unit.CuuAddress, useModernZ));
+                    unit.RefreshDymoLabel();
                 }
                 else
                 {
@@ -1345,7 +1359,7 @@ namespace ComputerRoom.Devices
                 for (int i = 0; i < Terminals.Count; i++)
                 {
                     var unit = Terminals[i];
-                    if (unit == null || !unit.gameObject.activeInHierarchy)
+                    if (unit == null || !unit.gameObject.activeInHierarchy || unit.BoundDeviceInfo == null)
                         continue;
                     if (unit.IsBuiltInConnected)
                     {

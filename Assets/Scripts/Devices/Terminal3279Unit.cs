@@ -103,7 +103,20 @@ namespace ComputerRoom.Devices
             if (visualMatches || VisualRoot == null)
                 return;
 
-            var palette = DeviceMaterialPalette.CreateRuntimeFallback();
+            Material existingScreen = ScreenRenderer != null ? ScreenRenderer.sharedMaterial : null;
+            Material existingKbd = null;
+            Material existingDesk = null;
+            if (VisualRoot != null)
+            {
+                var kbd = VisualRoot.Find("Keyboard3270_Detailed/KbdKeycapDeck")
+                    ?? VisualRoot.Find("Keyboard3279_Detailed/KbdKeycapDeck")
+                    ?? VisualRoot.Find("KeyboardModelM122/KbdKeycapDeck");
+                if (kbd != null) existingKbd = kbd.GetComponent<Renderer>()?.sharedMaterial;
+                var dsk = VisualRoot.Find("DeskTop");
+                if (dsk != null) existingDesk = dsk.GetComponent<Renderer>()?.sharedMaterial;
+            }
+
+            var palette = DeviceMaterialPalette.CreateRuntimeFallback(existingScreen, existingKbd, existingDesk);
             if (norm == "3279")
                 DeviceModelBuilder.Populate3279TerminalVisuals(this, VisualRoot, palette);
             else if (norm == "3472")

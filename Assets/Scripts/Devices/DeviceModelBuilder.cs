@@ -166,7 +166,12 @@ namespace ComputerRoom.Devices
         {
             if (visualRoot == null) return;
             for (int i = visualRoot.childCount - 1; i >= 0; i--)
-                SafeDestroy(visualRoot.GetChild(i).gameObject);
+            {
+                var child = visualRoot.GetChild(i);
+                child.gameObject.SetActive(false);
+                child.SetParent(null, false);
+                SafeDestroy(child.gameObject);
+            }
         }
 
         private static void MarkSculpted(Transform vis)
@@ -752,7 +757,7 @@ namespace ComputerRoom.Devices
             var hi = CreateBox("PowerLed", vis, new Vector3(-0.242f, crtCy + 0.145f, 0.136f), new Vector3(0.012f, 0.010f, 0.006f), p.Led);
             highlightRenderer = hi.GetComponent<Renderer>();
 
-            // Heavy sloped off-white 3279 beam-spring keyboard with dark upper header & green/red side keys
+            // Heavy sloped off-white 3279 beam-spring keyboard with dark upper header, detailed keycap deck & green/red side keys
             var kbRoot = new GameObject("Keyboard3279_Detailed").transform;
             kbRoot.SetParent(vis, false);
             kbRoot.localPosition = new Vector3(0f, 0.774f, 0.235f);
@@ -763,21 +768,28 @@ namespace ComputerRoom.Devices
             CreateBox("KbIbmBadge", kbRoot, new Vector3(-0.195f, 0.047f, -0.082f), new Vector3(0.046f, 0.004f, 0.018f), p.Aluminum);
             CreateBox("KbTopBlue1", kbRoot, new Vector3(0.155f, 0.048f, -0.082f), new Vector3(0.022f, 0.008f, 0.020f), matBlueKey);
             CreateBox("KbTopBlue2", kbRoot, new Vector3(0.190f, 0.048f, -0.082f), new Vector3(0.022f, 0.008f, 0.020f), matBlueKey);
-            CreateBox("KbKeyWell",  kbRoot, new Vector3(0f, 0.032f, 0.004f), new Vector3(0.46f, 0.008f, 0.115f), p.MatteBlack);
-            CreateBox("KbAlphaWhite", kbRoot, new Vector3(-0.015f, 0.040f, 0.002f), new Vector3(0.285f, 0.012f, 0.082f), p.OffWhite);
-            CreateBox("KbSpaceBar",   kbRoot, new Vector3(-0.015f, 0.040f, 0.052f), new Vector3(0.165f, 0.012f, 0.018f), p.Charcoal);
-            CreateBox("KbLeftCluster", kbRoot, new Vector3(-0.195f, 0.040f, 0.006f), new Vector3(0.048f, 0.012f, 0.092f), p.Charcoal);
-            CreateBox("KbRightCluster", kbRoot, new Vector3(0.192f, 0.040f, 0.012f), new Vector3(0.052f, 0.012f, 0.072f), p.Charcoal);
-            CreateBox("KbRightGreenKey", kbRoot, new Vector3(0.178f, 0.042f, -0.032f), new Vector3(0.022f, 0.014f, 0.020f), matGreenKey);
-            CreateBox("KbRightRedKey",   kbRoot, new Vector3(0.206f, 0.042f, -0.032f), new Vector3(0.022f, 0.014f, 0.020f), matRedSwitch);
+            CreateBox("KbKeyWell",  kbRoot, new Vector3(0f, 0.032f, 0.004f), new Vector3(0.46f, 0.008f, 0.118f), p.MatteBlack);
+
+            // High-res textured QWERTY keycap deck + sculpted 3D individual side key clusters
+            var alphaDeck = CreateBox("KbdKeycapDeck", kbRoot, new Vector3(-0.012f, 0.039f, 0.004f), new Vector3(0.305f, 0.010f, 0.104f), p.KeyboardTop);
+            _ = alphaDeck;
+            for (int r = 0; r < 4; r++)
+            {
+                float kz = -0.034f + r * 0.023f;
+                CreateBox($"KbLeftKeyA_{r}", kbRoot, new Vector3(-0.206f, 0.041f, kz), new Vector3(0.018f, 0.011f, 0.018f), p.Charcoal);
+                CreateBox($"KbLeftKeyB_{r}", kbRoot, new Vector3(-0.184f, 0.041f, kz), new Vector3(0.018f, 0.011f, 0.018f), p.Charcoal);
+                CreateBox($"KbRightKeyA_{r}", kbRoot, new Vector3(0.174f, 0.041f, kz), new Vector3(0.018f, 0.011f, 0.018f), r == 0 ? matGreenKey : p.Charcoal);
+                CreateBox($"KbRightKeyB_{r}", kbRoot, new Vector3(0.196f, 0.041f, kz), new Vector3(0.018f, 0.011f, 0.018f), r == 0 ? matRedSwitch : p.Charcoal);
+                CreateBox($"KbRightKeyC_{r}", kbRoot, new Vector3(0.218f, 0.041f, kz), new Vector3(0.018f, 0.011f, 0.018f), p.Charcoal);
+            }
         }
 
         private static void Build3472MonitorAndKeyboard(
             Transform vis, in DeviceMaterialPalette p, string screenObjectName,
             out Renderer screenRenderer, out Renderer highlightRenderer)
         {
-            Material matTaupe = Make3287Mat(new Color(0.56f, 0.55f, 0.50f), 0.06f, 0.34f);
-            Material matLogicBase = Make3287Mat(new Color(0.60f, 0.59f, 0.54f), 0.08f, 0.36f);
+            Material matTaupe = CloneTinted(p.PebbleGrey, new Color(0.56f, 0.55f, 0.50f));
+            Material matLogicBase = CloneTinted(p.PebbleGrey, new Color(0.60f, 0.59f, 0.54f));
             Material matBlueBtn = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
 
             // Slim flat taupe-grey IBM 3472 logic base on the desk (with side louvers + rear BNC coax & DB-25 port)
@@ -805,30 +817,67 @@ namespace ComputerRoom.Devices
             CreateRoundedExtrusion("Bezel3472Taupe", vis, new Vector3(0f, crtCy, 0.095f), 0.455f, 0.355f, 0.036f, 0.024f, matTaupe);
             CreateBox("InfoWindowBadge", vis, new Vector3(-0.155f, crtCy + 0.152f, 0.115f), new Vector3(0.072f, 0.018f, 0.005f), matBlueBtn);
 
-            // Live CrtScreen / ConsoleScreen seated cleanly inside the taupe bezel
-            var screenGo = CreateBox(screenObjectName, vis, new Vector3(0f, crtCy - 0.004f, 0.116f), new Vector3(0.375f, 0.272f, 0.008f), p.Screen3279);
+            // Live CrtScreen / ConsoleScreen seated cleanly proud of the taupe bezel
+            var screenGo = CreateBox(screenObjectName, vis, new Vector3(0f, crtCy - 0.004f, 0.118f), new Vector3(0.375f, 0.272f, 0.008f), p.Screen3279);
             screenRenderer = screenGo.GetComponent<Renderer>();
 
             var hi = CreateBox("PowerLed", vis, new Vector3(0.185f, crtCy - 0.156f, 0.116f), new Vector3(0.018f, 0.008f, 0.006f), p.Led);
             highlightRenderer = hi.GetComponent<Renderer>();
 
-            // Iconic IBM Model M 122-key "Battleship" Keyboard (matching 3472-front.jpg)
+            // Iconic IBM Model M 122-key "Battleship" Keyboard with individual sculpted keycaps (matching 3472-front.jpg)
             var kbRoot = new GameObject("KeyboardModelM122").transform;
             kbRoot.SetParent(vis, false);
             kbRoot.localPosition = new Vector3(0f, 0.772f, 0.228f);
             kbRoot.localRotation = Quaternion.Euler(8f, 0f, 0f);
 
-            CreateBox("ModelMCase",      kbRoot, new Vector3(0f, 0.012f, 0f), new Vector3(0.55f, 0.030f, 0.225f), p.OffWhite);
-            CreateBox("ModelMOvalBadge", kbRoot, new Vector3(-0.225f, 0.030f, -0.078f), new Vector3(0.032f, 0.004f, 0.018f), p.Aluminum);
-            // 24 PF keys in 2 rows across upper deck
-            CreateBox("ModelMPfRow1", kbRoot, new Vector3(-0.045f, 0.032f, -0.080f), new Vector3(0.245f, 0.011f, 0.017f), p.PebbleGrey);
-            CreateBox("ModelMPfRow2", kbRoot, new Vector3(-0.045f, 0.032f, -0.058f), new Vector3(0.245f, 0.011f, 0.017f), p.PebbleGrey);
-            // Left 10-key function bank, main QWERTY block, inverted-T nav cluster & right numpad
-            CreateBox("ModelMLeft10",  kbRoot, new Vector3(-0.225f, 0.030f, 0.025f), new Vector3(0.052f, 0.011f, 0.098f), p.PebbleGrey);
-            CreateBox("ModelMQwerty",  kbRoot, new Vector3(-0.045f, 0.030f, 0.022f), new Vector3(0.275f, 0.011f, 0.094f), p.OffWhite);
-            CreateBox("ModelMSpace",   kbRoot, new Vector3(-0.045f, 0.030f, 0.078f), new Vector3(0.145f, 0.011f, 0.017f), p.OffWhite);
-            CreateBox("ModelMArrows",  kbRoot, new Vector3(0.132f, 0.030f, 0.025f), new Vector3(0.056f, 0.011f, 0.098f), p.PebbleGrey);
-            CreateBox("ModelMNumpad",  kbRoot, new Vector3(0.218f, 0.030f, 0.025f), new Vector3(0.088f, 0.011f, 0.098f), p.OffWhite);
+            CreateBox("ModelMCase",      kbRoot, new Vector3(0f, 0.012f, 0f), new Vector3(0.56f, 0.030f, 0.23f), p.OffWhite);
+            CreateBox("ModelMOvalBadge", kbRoot, new Vector3(-0.230f, 0.029f, -0.080f), new Vector3(0.032f, 0.004f, 0.018f), p.Aluminum);
+            CreateBox("ModelMKeyWell",   kbRoot, new Vector3(0f, 0.026f, 0.012f), new Vector3(0.525f, 0.006f, 0.185f), p.Charcoal);
+
+            // 24 PF keys in 2 rows of 12 individual sculpted keys across upper deck
+            for (int row = 0; row < 2; row++)
+            {
+                float pz = -0.080f + row * 0.020f;
+                for (int col = 0; col < 12; col++)
+                {
+                    float px = -0.158f + col * 0.020f + (col / 4) * 0.008f;
+                    Material pfMat = ((col / 4) % 2 == 0) ? p.PebbleGrey : p.OffWhite;
+                    CreateBox($"PFKey_{row}_{col}", kbRoot, new Vector3(px, 0.034f, pz), new Vector3(0.016f, 0.011f, 0.016f), pfMat);
+                }
+            }
+
+            // Left 10-key function cluster (2 cols x 5 rows)
+            for (int r = 0; r < 5; r++)
+            {
+                float kz = -0.018f + r * 0.021f;
+                CreateBox($"MLeftA_{r}", kbRoot, new Vector3(-0.236f, 0.033f, kz), new Vector3(0.017f, 0.010f, 0.017f), p.PebbleGrey);
+                CreateBox($"MLeftB_{r}", kbRoot, new Vector3(-0.215f, 0.033f, kz), new Vector3(0.017f, 0.010f, 0.017f), p.PebbleGrey);
+            }
+
+            // Main QWERTY deck using high-res textured keycap plate + sculpted bottom spacebar row
+            CreateBox("KbdKeycapDeck", kbRoot, new Vector3(-0.048f, 0.032f, 0.022f), new Vector3(0.285f, 0.010f, 0.104f), p.KeyboardTop);
+
+            // Inverted-T navigation & cursor cluster
+            for (int c = 0; c < 3; c++)
+            {
+                float nx = 0.114f + c * 0.019f;
+                CreateBox($"MNavTop_{c}", kbRoot, new Vector3(nx, 0.033f, -0.018f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
+                CreateBox($"MNavMid_{c}", kbRoot, new Vector3(nx, 0.033f,  0.003f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
+                CreateBox($"MNavBot_{c}", kbRoot, new Vector3(nx, 0.033f,  0.066f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
+            }
+            CreateBox("MNavUp", kbRoot, new Vector3(0.133f, 0.033f, 0.045f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
+
+            // Right numeric keypad (4 cols x 5 rows)
+            for (int r = 0; r < 5; r++)
+            {
+                float kz = -0.018f + r * 0.021f;
+                for (int c = 0; c < 4; c++)
+                {
+                    float kx = 0.184f + c * 0.020f;
+                    Material km = (c == 3 || r == 0) ? p.PebbleGrey : p.OffWhite;
+                    CreateBox($"MNumpad_{r}_{c}", kbRoot, new Vector3(kx, 0.033f, kz), new Vector3(0.016f, 0.010f, 0.017f), km);
+                }
+            }
         }
 
         /// <summary>
@@ -897,12 +946,12 @@ namespace ComputerRoom.Devices
             var v2Marker = new GameObject("IBM3287_Authentic_v2");
             v2Marker.transform.SetParent(vis, false);
 
-            // Custom local materials for authentic 3287 accents (warm ivory tractor arms, orange rocker, dark-red LED window, white fanfold)
-            Material matIvoryArm = Make3287Mat(new Color(0.87f, 0.85f, 0.74f), 0.05f, 0.36f);
-            Material matOrangeSwitch = Make3287Mat(new Color(0.92f, 0.32f, 0.08f), 0.08f, 0.45f, 0.25f);
-            Material matRedWindow = Make3287Mat(new Color(0.24f, 0.03f, 0.03f), 0.12f, 0.78f);
-            Material matWhitePaper = Make3287Mat(new Color(0.95f, 0.95f, 0.93f), 0.02f, 0.16f);
-            Material matTinsel = Make3287Mat(new Color(0.84f, 0.80f, 0.62f), 0.85f, 0.78f);
+            // Clone compiled scene palette materials so URP shader variants are 100% valid in standalone builds (never magenta!)
+            Material matIvoryArm = CloneTinted(p.OffWhite, new Color(0.87f, 0.85f, 0.74f));
+            Material matOrangeSwitch = CloneTinted(p.ButtonRed != null ? p.ButtonRed : p.OffWhite, new Color(0.92f, 0.34f, 0.08f));
+            Material matRedWindow = CloneTinted(p.Charcoal, new Color(0.28f, 0.04f, 0.04f));
+            Material matWhitePaper = CloneTinted(p.OffWhite, new Color(0.96f, 0.96f, 0.94f));
+            Material matTinsel = CloneTinted(p.Aluminum, new Color(0.86f, 0.82f, 0.64f));
 
             // Compact Printer Workstation Stand (0.94m wide x 0.68m deep, matching 3279 terminal desks)
             CreateBox("StandTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(0.94f, 0.045f, 0.68f), p.Desk, keepCollider: true);
@@ -1076,18 +1125,13 @@ namespace ComputerRoom.Devices
             }
         }
 
-        private static Material Make3287Mat(Color color, float metallic, float smoothness, float emissionStrength = 0f)
+        private static Material CloneTinted(Material source, Color tint)
         {
-            var mat = new Material(ComputerRoom.Core.SafeShaderCache.LitShader);
-            mat.SetColor("_BaseColor", color);
-            mat.color = color;
-            mat.SetFloat("_Metallic", metallic);
-            mat.SetFloat("_Smoothness", smoothness);
-            if (emissionStrength > 0.001f)
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", color * emissionStrength);
-            }
+            var mat = source != null ? new Material(source) : new Material(ComputerRoom.Core.SafeShaderCache.LitShader);
+            mat.SetColor("_BaseColor", tint);
+            mat.color = tint;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
+            mat.mainTexture = null;
             return mat;
         }
 
