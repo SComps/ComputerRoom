@@ -374,6 +374,8 @@ namespace j3270
         void OnBytesTransferred(long bytes);
         void OnComplete(string errorOrNull);
         void OnAborted(string error);
+        void ScheduleCompletionFallback(string pendingErrorOrNull, int delayMs);
+        void CancelCompletionFallback();
         void Send3270Record(byte[] record);
         void SendAidFromFt(byte aid);
     }
@@ -918,6 +920,7 @@ namespace j3270
         private long _recnum = 1;
         private bool _dftEof;
         private bool _messageFlag;
+        private string _pendingHostError;
         private long _bytesTransferred;
         private int _hostLrecl;
         private string _hostRecfm = "";
@@ -941,6 +944,7 @@ namespace j3270
             _recnum = 1;
             _dftEof = false;
             _messageFlag = false;
+            _pendingHostError = null;
             _bytesTransferred = 0;
             _hostLrecl = 0;
             _hostRecfm = "";
@@ -1095,10 +1099,13 @@ namespace j3270
                 name.IndexOf("MSG", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 _messageFlag = true;
+                _pendingHostError = null;
+                _cb.CancelCompletionFallback();
             }
             else
             {
                 _messageFlag = false;
+                _pendingHostError = null;
                 _cb.OnModeRunning(FTMode.Dft);
             }
 
@@ -1224,11 +1231,15 @@ namespace j3270
 
             string upper = msg.ToUpperInvariant();
             if (upper.StartsWith("TRANS03") || upper.Contains("COMPLETE") || upper.Contains("TRANSFERRED") || upper.Contains("SUCCESS") || upper.Contains("DFH0500"))
-                _cb.OnComplete(null);
+                _pendingHostError = null;
             else if (upper.StartsWith("TRANS") || upper.StartsWith("DFH") || upper.Contains("ERROR") || upper.Contains("FAILED") || upper.Contains("ABORT") || upper.Contains("NOT FOUND"))
-                _cb.OnAborted(string.IsNullOrEmpty(msg) ? "Transfer aborted by host." : msg);
+                _pendingHostError = string.IsNullOrEmpty(msg) ? "Transfer aborted by host." : msg;
             else
-                _cb.OnComplete(null);
+                _pendingHostError = null;
+
+            // Keep DFT active until the host's FT:MSG TR_CLOSE_REQ arrives and is acknowledged
+            // with RbCloseAck, so IND$FILE exits cleanly back to READY without extra Enter keys.
+            _cb.ScheduleCompletionFallback(_pendingHostError, 2000);
         }
 
         private void WriteDownloadData(byte[] data, int offset, int length, FTConfig cfg)
@@ -1566,10 +1577,30 @@ namespace j3270
 
         private void DftCloseRequest()
         {
-            try { FlushRemainingDownload(); } catch { }
+            if (!_messageFlag)
+            {
+                // Closing FT:DATA stream: flush/close local file, acknowledge close, and stay in
+                // FTState.Running so we also handle the host's subsequent FT:MSG (TRANS03) stream.
+                try { FlushRemainingDownload(); } catch { }
+                try { _input?.Dispose(); } catch { }
+                try { _output?.Dispose(); } catch { }
+                _input = null;
+                _output = null;
+                _cb.Send3270Record((byte[])FTConstants.RbCloseAck.Clone());
+                _cb.ScheduleCompletionFallback(null, 2500);
+                return;
+            }
+
+            // Closing FT:MSG stream: acknowledge close so host IND$FILE exits cleanly back to READY.
+            _cb.CancelCompletionFallback();
             _cb.Send3270Record((byte[])FTConstants.RbCloseAck.Clone());
             if (_cb.CurrentState != FTState.None)
-                _cb.OnComplete(null);
+            {
+                if (!string.IsNullOrEmpty(_pendingHostError))
+                    _cb.OnAborted(_pendingHostError);
+                else
+                    _cb.OnComplete(null);
+            }
         }
 
         private void DftAbort(string message, int code)
@@ -1744,6 +1775,27 @@ namespace j3270
         void IFtEngineCallbacks.OnAborted(string error)
         {
             FinishTransfer(false, $"IND$FILE aborted: {error}");
+        }
+
+        void IFtEngineCallbacks.ScheduleCompletionFallback(string pendingErrorOrNull, int delayMs)
+        {
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = new Timer(_ =>
+            {
+                if (CurrentState != FTState.None)
+                {
+                    if (!string.IsNullOrEmpty(pendingErrorOrNull))
+                        FinishTransfer(false, $"IND$FILE aborted: {pendingErrorOrNull}");
+                    else
+                        FinishTransfer(true, $"IND$FILE complete ({BytesTransferred:N0} bytes {(Config != null && Config.IsReceive ? "downloaded" : "uploaded")} via {ActiveMode}).");
+                }
+            }, null, Math.Max(500, delayMs), Timeout.Infinite);
+        }
+
+        void IFtEngineCallbacks.CancelCompletionFallback()
+        {
+            _timeoutTimer?.Dispose();
+            _timeoutTimer = null;
         }
 
         void IFtEngineCallbacks.Send3270Record(byte[] record) =>

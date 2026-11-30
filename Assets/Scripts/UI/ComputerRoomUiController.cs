@@ -79,7 +79,7 @@ namespace ComputerRoom.UI
         private bool _ftIsAppend;
         private string _ftHostDataset = "'HERC01.TEST.CNTL(TEST1)'";
         private string _ftLocalPath = "";
-        private string _ftExtraOptions = "RECFM(F) LRECL(80) BLKSIZE(3120) SPACE(5,5) TRACKS";
+        private string _ftExtraOptions = "";
 
         // Unconnected user 3279 terminal connection selector state
         private string _termHostInput = "";
