@@ -765,6 +765,9 @@ namespace ComputerRoom.UI
             if (e == null || e.type != EventType.KeyDown || console == null)
                 return;
 
+            // Never let IMGUI buttons ("2D Log" / "Step Back") hold focus or intercept Tab/Space/Enter
+            GUI.FocusControl(null);
+
             switch (e.keyCode)
             {
                 case KeyCode.Return:
@@ -780,6 +783,9 @@ namespace ComputerRoom.UI
                     console.ClearInput();
                     e.Use();
                     return;
+                case KeyCode.Tab:
+                    e.Use();
+                    return;
                 case KeyCode.UpArrow:
                     console.HistoryUp();
                     e.Use();
@@ -788,6 +794,13 @@ namespace ComputerRoom.UI
                     console.HistoryDown();
                     e.Use();
                     return;
+            }
+
+            // Consume duplicate character-only KeyDown events (\t, \r, \n, \b) so IMGUI never cycles button focus
+            if (e.character == '\t' || e.character == '\r' || e.character == '\n' || e.character == '\b')
+            {
+                e.Use();
+                return;
             }
 
             if (e.character >= 0x20 && e.character <= 0x7E)
@@ -897,6 +910,16 @@ namespace ComputerRoom.UI
 
         private void DrawDeviceWindow(BaseDeviceUnit unit)
         {
+            // Intercept terminal keyboard input BEFORE drawing any window/toolbar buttons so
+            // Tab, Shift+Tab, Space, Enter, Arrows, and PF keys are never stolen by IMGUI button focus.
+            if (unit is Terminal3279Unit connectedTerm && connectedTerm.IsBuiltInConnected)
+            {
+                string focusedControl = GUI.GetNameOfFocusedControl();
+                bool ftTextFocused = _showIndFilePanel && !string.IsNullOrEmpty(focusedControl) && focusedControl.StartsWith("Ft", StringComparison.Ordinal);
+                if (!ftTextFocused)
+                    HandleJ3270KeyboardInput(connectedTerm);
+            }
+
             const float top = 68f;
             float w = Mathf.Min(940f, UiWidth - 40f);
             float h = Mathf.Min(700f, UiHeight - (top + 14f));

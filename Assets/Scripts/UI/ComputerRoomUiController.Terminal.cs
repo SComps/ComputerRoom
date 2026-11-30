@@ -128,11 +128,6 @@ namespace ComputerRoom.UI
 
             if (term.IsBuiltInConnected && term.BuiltInScreenTexture != null)
             {
-                string focusedControl = GUI.GetNameOfFocusedControl();
-                bool ftTextFocused = !string.IsNullOrEmpty(focusedControl) && focusedControl.StartsWith("Ft", StringComparison.Ordinal);
-                if (!ftTextFocused)
-                    HandleJ3270KeyboardInput(term);
-
                 // Dynamically fill all available vertical space so the entire CRT and AID/PF key bar are never clipped
                 var crtRect = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true), GUILayout.MinHeight(160f));
                 GUI.DrawTexture(crtRect, term.BuiltInScreenTexture, ScaleMode.ScaleToFit);
@@ -641,6 +636,9 @@ namespace ComputerRoom.UI
             if (e == null || e.type != EventType.KeyDown || term.BuiltInSession == null)
                 return;
 
+            // Keep IMGUI button focus clear so Tab, Space, Enter, and Arrows always go to the 3270 screen
+            GUI.FocusControl(null);
+
             var session = term.BuiltInSession;
             int pfShiftOffset = e.shift ? 12 : 0;
 
@@ -722,6 +720,14 @@ namespace ComputerRoom.UI
                 case KeyCode.F10: term.PlayKeyClick(); session.SendPf(10 + pfShiftOffset); e.Use(); return;
                 case KeyCode.F11: term.PlayKeyClick(); session.SendPf(11 + pfShiftOffset); e.Use(); return;
                 case KeyCode.F12: term.PlayKeyClick(); session.SendPf(12 + pfShiftOffset); e.Use(); return;
+            }
+
+            // Unity IMGUI emits a second KeyDown with keyCode == None and character == '\t'/'\r'/'\n'/'\b'.
+            // Consume these control characters so IMGUI never uses '\t' to cycle focus onto GUI buttons.
+            if (e.character == '\t' || e.character == '\r' || e.character == '\n' || e.character == '\b')
+            {
+                e.Use();
+                return;
             }
 
             if (e.character >= 0x20 && e.character <= 0x7E)
