@@ -341,10 +341,15 @@ namespace ComputerRoom.Core
             });
         }
 
-        public string GetPrinterVisualStyle(string cuu)
+        public string GetPrinterVisualStyle(string cuu, string defaultDeviceModel = "1403")
         {
+            string fallback = !string.IsNullOrWhiteSpace(defaultDeviceModel) &&
+                              defaultDeviceModel.Trim().StartsWith("3211", StringComparison.OrdinalIgnoreCase)
+                ? "3211"
+                : "1403";
+
             if (SavedPrinterStyles == null || string.IsNullOrWhiteSpace(cuu))
-                return "1403";
+                return fallback;
 
             string key = cuu.Trim().ToUpperInvariant();
             for (int i = 0; i < SavedPrinterStyles.Count; i++)
@@ -352,12 +357,13 @@ namespace ComputerRoom.Core
                 var pref = SavedPrinterStyles[i];
                 if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
                 {
+                    if (string.Equals(pref.Style, "3211", StringComparison.OrdinalIgnoreCase)) return "3211";
                     if (string.Equals(pref.Style, "3287", StringComparison.OrdinalIgnoreCase)) return "3287";
                     if (string.Equals(pref.Style, "Proprinter", StringComparison.OrdinalIgnoreCase)) return "Proprinter";
                     return "1403";
                 }
             }
-            return "1403";
+            return fallback;
         }
 
         public void SetPrinterVisualStyle(string cuu, string style)
@@ -370,9 +376,11 @@ namespace ComputerRoom.Core
                 SavedTerminalStyles = new List<TerminalStylePreference>();
 
             string key = cuu.Trim().ToUpperInvariant();
-            string norm = string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
-                ? "3287"
-                : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403");
+            string norm = string.Equals(style, "3211", StringComparison.OrdinalIgnoreCase)
+                ? "3211"
+                : (string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
+                    ? "3287"
+                    : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403"));
 
             for (int i = 0; i < SavedPrinterStyles.Count; i++)
             {

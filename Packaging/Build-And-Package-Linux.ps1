@@ -148,15 +148,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_DIR="$HOME/ComputerRoom"
 DESKTOP_ID="computer-room"
-APP_TITLE="IBM Mainframe Computer Room"
+APP_TITLE="Computer Room"
 if [ -d "$SCRIPT_DIR/VM370CE.V1.R1.2" ]; then
     DEFAULT_DIR="$HOME/ComputerRoom-VM370"
     DESKTOP_ID="computer-room-vm370"
-    APP_TITLE="IBM Mainframe Computer Room (VM370)"
+    APP_TITLE="VM-370CE Computer Room"
 elif [ -d "$SCRIPT_DIR/mvs-tk5" ]; then
     DEFAULT_DIR="$HOME/ComputerRoom-TK5"
     DESKTOP_ID="computer-room-tk5"
-    APP_TITLE="IBM Mainframe Computer Room (TK5)"
+    APP_TITLE="TK5 Computer Room"
 fi
 INSTALL_DIR="${1:-$DEFAULT_DIR}"
 APP_MENU_DIR="$HOME/.local/share/applications"

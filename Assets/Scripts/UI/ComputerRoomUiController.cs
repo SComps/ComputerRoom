@@ -1277,14 +1277,15 @@ namespace ComputerRoom.UI
             var cfg = RoomDeviceManager.Instance?.Config;
             var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
 
-            // Allow switching any Hercules 1403 line printer's 3D cabinet, table, speed & sound between 1403, 3287, and Proprinter XL
-            if (cfg != null && (string.IsNullOrEmpty(printer.DeviceModel) || printer.DeviceModel.StartsWith("1403", StringComparison.OrdinalIgnoreCase)))
+            // Allow switching any system line printer (1403 / 3211 / 3203) between 1403, 3211+3811, 3287, and Proprinter XL
+            if (cfg != null)
             {
                 GUILayout.BeginHorizontal(GUI.skin.box);
                 GUILayout.Label("Printer Appearance & Sound:", GUILayout.Width(175));
-                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 95);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 95);
-                DrawPrinterStyleButton(printer, cfg, "IBM Proprinter XL", "Proprinter", 135);
+                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 86);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 86);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 86);
+                DrawPrinterStyleButton(printer, cfg, "IBM Proprinter XL", "Proprinter", 128);
                 GUILayout.FlexibleSpace();
                 GUILayout.Label($"Active: {printer.VisualStyle}");
                 GUILayout.EndHorizontal();

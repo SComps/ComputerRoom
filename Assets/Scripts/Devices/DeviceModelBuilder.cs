@@ -505,6 +505,141 @@ namespace ComputerRoom.Devices
         }
 
         // =====================================================================
+        // 1b. IBM 3211 HIGH-SPEED LINE PRINTER + ATTACHED IBM 3811 CONTROL UNIT
+        //     (2,000 LPM S/370 era: IBM Classic Blue front doors, off-white side
+        //     panels & motorized acoustic top hood, black-bezel 4x4 backlit
+        //     operator panel, center viewing window, aluminum-framed lower paper
+        //     alcove with cascading greenbar web, and flush-mounted 3811 control
+        //     unit on the right)
+        // =====================================================================
+        public static void Populate3211PrinterVisuals(
+            Printer1403Unit unit,
+            Transform vis,
+            in DeviceMaterialPalette p)
+        {
+            ClearVisualRoot(vis);
+            MarkSculpted(vis);
+
+            var marker = new GameObject("IBM3211_3811_v1");
+            marker.transform.SetParent(vis, false);
+
+            Material matPlinth = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
+            Material matBodyBlue = p.IbmBlue;
+            Material matSideWhite = p.OffWhite;
+            Material matHood = p.OffWhite;
+            Material matBtnBlue = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
+            Material matBtnRed = p.ButtonRed != null ? p.ButtonRed : p.Charcoal;
+            Material matLensDim = p.PebbleGrey;
+
+            // 1. Continuous Recessed Matte-Black Plinth beneath both 3211 & 3811 (total width = 1.88m)
+            CreateBox("Plinth3211_3811", vis, new Vector3(0f, 0.042f, -0.01f), new Vector3(1.82f, 0.084f, 0.68f), matPlinth);
+
+            // 2. IBM 3211 Printer Lower Cabinet (Left section: x = -0.94..+0.38, center = -0.28, y = 0.08..1.04m)
+            CreateBox("Body3211Rear", vis, new Vector3(-0.28f, 0.56f, -0.14f), new Vector3(1.30f, 0.96f, 0.48f), p.PebbleGrey);
+            CreateBox("Body3211LeftWhite", vis, new Vector3(-0.935f, 0.56f, 0.0f), new Vector3(0.022f, 0.96f, 0.74f), matSideWhite);
+            CreateBox("Body3211LeftTrim", vis, new Vector3(-0.922f, 0.56f, 0.365f), new Vector3(0.014f, 0.96f, 0.024f), matPlinth);
+
+            // Upper full-width IBM Blue front door (y = 0.64..1.04m) + horizontal seam
+            CreateBox("Door3211UpperFront", vis, new Vector3(-0.28f, 0.84f, 0.368f), new Vector3(1.30f, 0.40f, 0.024f), matBodyBlue);
+            CreateBox("Door3211HorizSeam", vis, new Vector3(-0.28f, 0.638f, 0.376f), new Vector3(1.30f, 0.008f, 0.012f), matPlinth);
+            CreateBox("Badge3211Plate", vis, new Vector3(-0.78f, 0.985f, 0.382f), new Vector3(0.11f, 0.024f, 0.008f), p.Aluminum);
+
+            // Lower IBM Blue doors flanking the center paper alcove (y = 0.08..0.634m)
+            CreateBox("Door3211LowerLeft", vis, new Vector3(-0.73f, 0.357f, 0.368f), new Vector3(0.38f, 0.554f, 0.024f), matBodyBlue);
+            CreateBox("Door3211LowerRight", vis, new Vector3(0.17f, 0.357f, 0.368f), new Vector3(0.38f, 0.554f, 0.024f), matBodyBlue);
+            CreateBox("Deck3211Top", vis, new Vector3(-0.28f, 1.045f, 0.0f), new Vector3(1.32f, 0.020f, 0.76f), matPlinth);
+
+            // 3. Center Recessed Aluminum-Framed Paper Stacker Alcove (x = -0.54..-0.02, center = -0.28, y = 0.08..0.63m)
+            CreateBox("AlcoveBack3211", vis, new Vector3(-0.28f, 0.355f, 0.14f), new Vector3(0.50f, 0.53f, 0.02f), matPlinth);
+            CreateBox("AlcoveSideL3211", vis, new Vector3(-0.53f, 0.355f, 0.25f), new Vector3(0.02f, 0.53f, 0.24f), matPlinth);
+            CreateBox("AlcoveSideR3211", vis, new Vector3(-0.03f, 0.355f, 0.25f), new Vector3(0.02f, 0.53f, 0.24f), matPlinth);
+            CreateBox("AlcoveFloor3211", vis, new Vector3(-0.28f, 0.095f, 0.25f), new Vector3(0.50f, 0.024f, 0.24f), p.Charcoal);
+            CreateBox("AlcoveFrameTop3211", vis, new Vector3(-0.28f, 0.625f, 0.376f), new Vector3(0.54f, 0.020f, 0.018f), p.Aluminum);
+            CreateBox("AlcoveFrameBot3211", vis, new Vector3(-0.28f, 0.090f, 0.376f), new Vector3(0.54f, 0.020f, 0.018f), p.Aluminum);
+            CreateBox("AlcoveFrameL3211", vis, new Vector3(-0.54f, 0.357f, 0.376f), new Vector3(0.020f, 0.554f, 0.018f), p.Aluminum);
+            CreateBox("AlcoveFrameR3211", vis, new Vector3(-0.02f, 0.357f, 0.376f), new Vector3(0.020f, 0.554f, 0.018f), p.Aluminum);
+
+            // Cascading Greenbar Continuous Fanfold Paper inside Alcove
+            CreateBox("GreenbarStack", vis, new Vector3(-0.32f, 0.140f, 0.26f), new Vector3(0.32f, 0.075f, 0.20f), p.Greenbar);
+            var webCascade = CreateBox("GreenbarCascade3211", vis, new Vector3(-0.32f, 0.385f, 0.24f), new Vector3(0.31f, 0.44f, 0.008f), p.Greenbar);
+            webCascade.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+
+            // 4. Off-White Motorized Acoustic Top Hood on 3211 (y = 1.055..1.295m, x = -0.92..+0.36)
+            CreateBox("Hood3211Rear", vis, new Vector3(-0.28f, 1.175f, -0.06f), new Vector3(1.28f, 0.235f, 0.60f), matHood);
+            CreateBox("Hood3211LeftFront", vis, new Vector3(-0.74f, 1.175f, 0.28f), new Vector3(0.36f, 0.235f, 0.16f), matHood);
+            CreateBox("Hood3211RightFront", vis, new Vector3(0.16f, 1.175f, 0.28f), new Vector3(0.40f, 0.235f, 0.16f), matHood);
+            CreateBox("Hood3211TopCap", vis, new Vector3(-0.28f, 1.292f, 0.02f), new Vector3(1.28f, 0.020f, 0.69f), matHood);
+            CreateBox("Hood3211IbmLogo", vis, new Vector3(0.285f, 1.255f, 0.364f), new Vector3(0.068f, 0.024f, 0.008f), matPlinth);
+
+            // 5. Center Brushed-Aluminum-Framed Viewing Window in Acoustic Hood (x = -0.26)
+            CreateBox("WindowWell3211", vis, new Vector3(-0.26f, 1.175f, 0.23f), new Vector3(0.50f, 0.20f, 0.22f), matPlinth);
+            CreateBox("TractorBar3211", vis, new Vector3(-0.26f, 1.205f, 0.24f), new Vector3(0.44f, 0.028f, 0.028f), p.Aluminum);
+            var hoodPaper = CreateBox("HoodGreenbar3211", vis, new Vector3(-0.30f, 1.160f, 0.26f), new Vector3(0.34f, 0.165f, 0.008f), p.Greenbar);
+            hoodPaper.transform.localRotation = Quaternion.Euler(22f, 0f, 0f);
+            CreateBox("WinFrameTop3211", vis, new Vector3(-0.26f, 1.278f, 0.358f), new Vector3(0.54f, 0.016f, 0.016f), p.Aluminum);
+            CreateBox("WinFrameBot3211", vis, new Vector3(-0.26f, 1.070f, 0.358f), new Vector3(0.54f, 0.016f, 0.016f), p.Aluminum);
+            CreateBox("WinFrameL3211", vis, new Vector3(-0.522f, 1.174f, 0.358f), new Vector3(0.016f, 0.220f, 0.016f), p.Aluminum);
+            CreateBox("WinFrameR3211", vis, new Vector3(0.002f, 1.174f, 0.358f), new Vector3(0.016f, 0.220f, 0.016f), p.Aluminum);
+            CreateBox("ClearWindow3211", vis, new Vector3(-0.26f, 1.174f, 0.356f), new Vector3(0.50f, 0.195f, 0.010f), p.ClearAcrylic);
+
+            // 6. Recessed Matte-Black 4x4 Backlit Operator Panel on Left of Acoustic Hood (matches 3211-black-white.png)
+            var panelPivot = new GameObject("OperatorPanel1403N1").transform;
+            panelPivot.SetParent(vis, false);
+            panelPivot.localPosition = new Vector3(-0.74f, 1.178f, 0.365f);
+            panelPivot.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+
+            CreateBox("PanelBezel3211", panelPivot, Vector3.zero, new Vector3(0.245f, 0.210f, 0.014f), p.Aluminum);
+            CreateBox("PanelPlate3211", panelPivot, new Vector3(0f, 0f, 0.008f), new Vector3(0.230f, 0.195f, 0.006f), matPlinth);
+
+            for (int row = 0; row < 4; row++)
+            {
+                float py = 0.064f - row * 0.043f;
+                for (int k = 0; k < 4; k++)
+                {
+                    float px = -0.078f + k * 0.052f;
+                    Material lensMat;
+                    string lensName = $"N1Key_{row}_{k}";
+
+                    if (k <= 1)
+                    {
+                        if (row == 0 && k == 0) { lensName = "ReadyLed"; lensMat = p.Led; }
+                        else if (row == 0 && k == 1) { lensName = "NotReadyLed"; lensMat = p.Led; }
+                        else { lensMat = matLensDim; }
+                    }
+                    else
+                    {
+                        if (row == 3 && k == 2) { lensName = "StartButton1403"; lensMat = p.Led; }
+                        else if (row == 3 && k == 3) { lensName = "StopButton1403"; lensMat = p.Led; }
+                        else if (row == 2 && k == 3) { lensName = "CoverButton1403"; lensMat = matBtnRed; }
+                        else { lensMat = matBtnBlue; }
+                    }
+
+                    var keyGo = CreateBox(lensName, panelPivot, new Vector3(px, py, 0.015f), new Vector3(0.040f, 0.032f, 0.012f), lensMat);
+                    if (lensName == "ReadyLed" && unit != null)
+                        unit.ReadyLedRenderer = keyGo.GetComponent<Renderer>();
+                }
+            }
+
+            // 7. Attached IBM 3811 Printer Control Unit (Flush on Right: x = +0.38..+0.94, center = +0.66, y = 0.08..1.045m)
+            CreateBox("Seam3211_3811", vis, new Vector3(0.376f, 0.56f, 0.0f), new Vector3(0.014f, 0.96f, 0.76f), matPlinth);
+            CreateBox("Body3811Core", vis, new Vector3(0.66f, 0.56f, -0.01f), new Vector3(0.55f, 0.96f, 0.72f), p.PebbleGrey);
+            CreateBox("Door3811Front", vis, new Vector3(0.66f, 0.56f, 0.368f), new Vector3(0.55f, 0.96f, 0.024f), matBodyBlue);
+            CreateBox("Badge3811Plate", vis, new Vector3(0.47f, 0.985f, 0.382f), new Vector3(0.11f, 0.024f, 0.008f), p.Aluminum);
+            CreateBox("Top3811Deck", vis, new Vector3(0.66f, 1.048f, 0.0f), new Vector3(0.56f, 0.024f, 0.76f), matSideWhite);
+            CreateBox("Right3811White", vis, new Vector3(0.935f, 0.56f, 0.0f), new Vector3(0.022f, 0.96f, 0.74f), matSideWhite);
+
+            var hi = CreateBox("HighlightBar", vis, new Vector3(-0.28f, 1.304f, 0.362f), new Vector3(1.26f, 0.018f, 0.016f), p.Aluminum);
+            if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
+
+            var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
+            if (col != null)
+            {
+                col.center = new Vector3(0f, 0.66f, 0f);
+                col.size = new Vector3(1.92f, 1.34f, 0.84f);
+            }
+        }
+
+        // =====================================================================
         // 2. IBM 3505 PUNCHED CARD READER (IBM Blue 2-door lower cabinet, cream
         //    countertop, left dual output stackers, right 2-row button panel &
         //    tall vertical brushed-aluminum card input hopper)

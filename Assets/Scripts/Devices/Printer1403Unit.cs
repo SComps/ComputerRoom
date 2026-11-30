@@ -176,7 +176,7 @@ namespace ComputerRoom.Devices
             }
         }
 
-        public string VisualStyle { get; private set; } = "1403"; // "1403", "3287", or "Proprinter"
+        public string VisualStyle { get; private set; } = "1403"; // "1403", "3211", "3287", or "Proprinter"
         public bool IsTabletopDotMatrixVisual =>
             IsClusterPrinter3287 ||
             string.Equals(VisualStyle, "3287", StringComparison.OrdinalIgnoreCase) ||
@@ -187,9 +187,11 @@ namespace ComputerRoom.Devices
             if (IsClusterPrinter3287)
                 return;
 
-            string norm = string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
-                ? "3287"
-                : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403");
+            string norm = string.Equals(style, "3211", StringComparison.OrdinalIgnoreCase)
+                ? "3211"
+                : (string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
+                    ? "3287"
+                    : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403"));
 
             bool visualMatches = false;
             if (VisualRoot != null && VisualRoot.childCount > 0)
@@ -197,9 +199,11 @@ namespace ComputerRoom.Devices
                 bool has3287 = VisualRoot.Find("IBM3287_Authentic_v3") != null;
                 bool hasPro = VisualRoot.Find("IBMProprinterXL_v1") != null;
                 bool has1403N1 = VisualRoot.Find("IBM1403_ModelN1_v2") != null;
+                bool has3211 = VisualRoot.Find("IBM3211_3811_v1") != null;
                 visualMatches = (norm == "3287" && has3287) ||
                                 (norm == "Proprinter" && hasPro) ||
-                                (norm == "1403" && has1403N1 && !has3287 && !hasPro);
+                                (norm == "3211" && has3211) ||
+                                (norm == "1403" && has1403N1 && !has3211 && !has3287 && !hasPro);
             }
 
             VisualStyle = norm;
@@ -211,6 +215,8 @@ namespace ComputerRoom.Devices
                 DeviceModelBuilder.Populate3287PrinterVisuals(this, VisualRoot, palette);
             else if (norm == "Proprinter")
                 DeviceModelBuilder.PopulateProprinterXlVisuals(this, VisualRoot, palette);
+            else if (norm == "3211")
+                DeviceModelBuilder.Populate3211PrinterVisuals(this, VisualRoot, palette);
             else
                 DeviceModelBuilder.Populate1403PrinterVisuals(this, VisualRoot, palette);
 
@@ -221,12 +227,15 @@ namespace ComputerRoom.Devices
 
         protected override Vector3 DymoLabelLocalPosition => IsTabletopDotMatrixVisual
             ? new Vector3(0.22f, 0.885f, 0.214f)
-            : new Vector3(-0.54f, 0.92f, 0.382f);
+            : (VisualStyle == "3211"
+                ? new Vector3(-0.74f, 0.90f, 0.386f)
+                : new Vector3(-0.54f, 0.92f, 0.382f));
 
         protected override string DymoLabelText
         {
             get
             {
+                if (!IsClusterPrinter3287 && VisualStyle == "3211") return $"{CuuAddress}  3211";
                 if (!IsClusterPrinter3287 && VisualStyle == "3287") return $"{CuuAddress}  3287";
                 if (!IsClusterPrinter3287 && VisualStyle == "Proprinter") return $"{CuuAddress}  PROPR";
                 return $"{CuuAddress}  {DeviceModel}";
@@ -360,8 +369,8 @@ namespace ComputerRoom.Devices
                 return 1.75f;  // Authentic IBM 3287 Model 2 (120 CPS bidirectional 7-wire matrix, ~570ms/line)
             if (VisualStyle == "Proprinter")
                 return 3.8f;   // Authentic 1985 IBM Proprinter XL (200 CPS 9-pin draft, ~260ms/line)
-            if (model.StartsWith("3211"))
-                return 26.0f;  // IBM 3211 high-speed train printer (~38ms per line)
+            if (VisualStyle == "3211" || model.StartsWith("3211"))
+                return 26.0f;  // IBM 3211 high-speed train printer (~2,000 LPM / ~38ms per line)
             if (model.StartsWith("3203"))
                 return 20.0f;  // IBM 3203 (~50ms per line)
             return 17.5f;      // IBM 1403-N1 chain printer (~57ms per line)
