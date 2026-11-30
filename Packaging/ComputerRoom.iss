@@ -34,19 +34,19 @@
 [Setup]
 #if BundleEdition == "Vm370Ce"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}
-AppName=IBM Mainframe Computer Room (VM/370-CE)
+AppName=VM-370CE Computer Room
 DefaultDirName={autopf}\ComputerRoom-VM370
-DefaultGroupName=IBM Mainframe Computer Room (VM370)
+DefaultGroupName=VM-370CE Computer Room
 #elif Str(IncludeTk5) != "0"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
-AppName=IBM Mainframe Computer Room (MVS TK5)
+AppName=TK5 Computer Room
 DefaultDirName={autopf}\ComputerRoom-TK5
-DefaultGroupName=IBM Mainframe Computer Room (TK5)
+DefaultGroupName=TK5 Computer Room
 #else
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}
-AppName=IBM Mainframe Computer Room (Viewer Only)
+AppName=Computer Room
 DefaultDirName={autopf}\ComputerRoom
-DefaultGroupName=IBM Mainframe Computer Room
+DefaultGroupName=Computer Room
 #endif
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
@@ -134,23 +134,23 @@ Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Chec
 
 [Icons]
 #if BundleEdition == "Vm370Ce"
-Name: "{group}\IBM Mainframe Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\IBM Mainframe Computer Room (VM370 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\VM-370CE Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM Mainframe Computer Room (VM370)"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM Mainframe Computer Room (VM370)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall VM-370CE Computer Room"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #elif Str(IncludeTk5) != "0"
-Name: "{group}\IBM Mainframe Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\IBM Mainframe Computer Room (TK5 First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\TK5 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM Mainframe Computer Room (TK5)"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM Mainframe Computer Room (TK5)"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall TK5 Computer Room"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #else
-Name: "{group}\IBM Mainframe Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\IBM Mainframe Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
+Name: "{group}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+Name: "{group}\Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
-Name: "{group}\Uninstall IBM Mainframe Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IBM Mainframe Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Uninstall Computer Room"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 #endif
 
 [Run]
