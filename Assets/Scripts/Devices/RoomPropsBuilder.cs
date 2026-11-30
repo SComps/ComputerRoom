@@ -61,8 +61,9 @@ namespace ComputerRoom.Devices
             // 1. Live Circular Analog Wall Clock (high center of North wall, visible across the room)
             BuildAnalogWallClock(root, new Vector3(0f, 2.60f, halfD - 0.04f), 180f, p.Charcoal, p.Aluminum, matRed, matClock);
 
-            // 2. Halon 1301 Warning Sign & Red Strobe/Horn (South wall right of Exit Door)
-            BuildHalonStation(root, new Vector3(1.38f, 1.72f, -halfD + 0.05f), 0f, p.Charcoal, matRed, matHalon);
+            // 2. Halon 1301 Warning Sign & Red Strobe/Horn (South wall pier left of Exit Door)
+            float southScaleX = Mathf.Max(1f, roomWidth / 22f);
+            BuildHalonStation(root, new Vector3(1.38f * southScaleX, 1.72f, -halfD + 0.065f), 0f, p.Charcoal, matRed, matHalon);
 
             // 3. "NO SMOKING / NO FOOD OR DRINK" Notice Sign (solid West wall between pin-up & schedule board)
             BuildWallSign("NoSmokingSign", root, new Vector3(-halfW + 0.04f, 1.68f, 2.75f), 90f, 0.48f, 0.32f, p.Charcoal, matNoSmoke);
