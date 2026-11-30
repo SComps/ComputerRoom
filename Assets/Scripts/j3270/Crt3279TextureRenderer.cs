@@ -348,9 +348,10 @@ namespace j3270
 
         /// <summary>
         /// Renders plain text (such as live Hercules 0009 syslog output) onto the 24x80 CRT texture
-        /// in classic green-on-black phosphor with a cyan status line on row 25.
+        /// in classic green-on-black phosphor with an optional interactive command line on row 24
+        /// and a cyan status line on row 25.
         /// </summary>
-        public void RenderPlainText(string bodyText, string statusFooter)
+        public void RenderPlainText(string bodyText, string statusFooter, string commandPromptLine = null, bool showCursor = false)
         {
             EnsureFontBaked();
             EnsureDimensions(24, 80);
@@ -363,6 +364,7 @@ namespace j3270
             var green = new Color32(82, 245, 118, 255);
             var amber = new Color32(255, 210, 72, 255);
             var cyan = new Color32(100, 210, 255, 255);
+            var promptCol = new Color32(120, 255, 145, 255);
 
             string[] rawLines;
             if (string.IsNullOrEmpty(bodyText))
@@ -380,15 +382,29 @@ namespace j3270
                 rawLines = _cachedPlainTextLines;
             }
 
-            int start = Math.Max(0, rawLines.Length - 24);
+            bool hasPrompt = commandPromptLine != null;
+            int maxBodyRows = hasPrompt ? 23 : 24;
+            int start = Math.Max(0, rawLines.Length - maxBodyRows);
             int row = 0;
-            for (int i = start; i < rawLines.Length && row < 24; i++, row++)
+            for (int i = start; i < rawLines.Length && row < maxBodyRows; i++, row++)
             {
                 string line = rawLines[i] ?? "";
                 if (line.Length > 80) line = line.Substring(0, 80);
                 bool highlight = line.StartsWith("HHC016") || line.StartsWith("/");
                 Color32 lineColor = highlight ? amber : green;
                 DrawString(line, 0, row * CellH, lineColor, highlight);
+            }
+
+            if (hasPrompt)
+            {
+                int promptY = 23 * CellH;
+                string cmdText = commandPromptLine.Length > 79 ? commandPromptLine.Substring(0, 79) : commandPromptLine;
+                DrawString(cmdText, 0, promptY, promptCol, true);
+                if (showCursor)
+                {
+                    int curX = Math.Min(79, cmdText.Length) * CellW;
+                    FillRect(curX, promptY + 2, CellW - 2, CellH - 4, promptCol);
+                }
             }
 
             int oiaY = 24 * CellH;

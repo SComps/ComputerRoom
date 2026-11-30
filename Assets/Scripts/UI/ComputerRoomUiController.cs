@@ -143,6 +143,7 @@ namespace ComputerRoom.UI
         private Texture2D _panelBgTex;
         private Texture2D _whiteTex;
         private Terminal3279Unit _focused3DTerminal;
+        private OperatorConsoleUnit _focused3DConsole;
         private FirstPersonController _fpsController;
         private float _uiScale = 1f;
         private float UiWidth => Screen.width / _uiScale;
@@ -251,11 +252,17 @@ namespace ComputerRoom.UI
 
         private void HandleFocus3DRequested(IInteractableDevice device)
         {
+            if (device is OperatorConsoleUnit console)
+            {
+                Enter3DConsoleFocus(console);
+                return;
+            }
             if (device is not Terminal3279Unit term)
                 return;
 
             _showSettings = false;
             _activeDevice = null;
+            _focused3DConsole = null;
             _focused3DTerminal = term;
             _actionFeedback = "";
             _panelOpenedAt = Time.unscaledTime;
@@ -273,10 +280,30 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.Set3DTerminalFocused(true);
         }
 
+        private void Enter3DConsoleFocus(OperatorConsoleUnit console)
+        {
+            _showSettings = false;
+            _activeDevice = null;
+            _focused3DTerminal = null;
+            _focused3DConsole = console;
+            _actionFeedback = "";
+            _panelOpenedAt = Time.unscaledTime;
+
+            RoomDeviceManager.Instance?.AlertSystem?.AcknowledgeAndClear();
+            console.IsInteractiveFocused = true;
+            _ = console.RefreshScreenAsync();
+
+            if (_fpsController == null)
+                _fpsController = FindAnyObjectByType<FirstPersonController>();
+            Transform targetScreen = console.ScreenRenderer != null ? console.ScreenRenderer.transform : console.transform;
+            _fpsController?.Enter3DTerminalFocus(targetScreen);
+            ComputerRoomUiState.Set3DTerminalFocused(true);
+        }
+
         private void ToggleSettings()
         {
-            // Never steal F10 while a 3279 terminal screen is open or 3D-focused — F10 must pass through as PF10!
-            if (_activeDevice is Terminal3279Unit || _focused3DTerminal != null)
+            // Never steal F10 while a 3279 terminal or 0009 console is open or 3D-focused
+            if (_activeDevice is Terminal3279Unit || _focused3DTerminal != null || _focused3DConsole != null)
                 return;
 
             if (_showSettings)
@@ -304,8 +331,13 @@ namespace ComputerRoom.UI
         {
             if (_showSettings && RoomDeviceManager.Instance?.Config != null)
                 RoomAudioMix.ApplyFromConfig(RoomDeviceManager.Instance.Config);
-            if (_focused3DTerminal != null)
+            if (_focused3DTerminal != null || _focused3DConsole != null)
             {
+                if (_focused3DConsole != null)
+                {
+                    _focused3DConsole.IsInteractiveFocused = false;
+                    _focused3DConsole = null;
+                }
                 _focused3DTerminal = null;
                 if (_fpsController == null)
                     _fpsController = FindAnyObjectByType<FirstPersonController>();
@@ -614,7 +646,7 @@ namespace ComputerRoom.UI
 
             try
             {
-                if (_focused3DTerminal == null)
+                if (_focused3DTerminal == null && _focused3DConsole == null)
                     DrawTopHud();
 
                 if (_showFirstRunWizard)
@@ -646,6 +678,12 @@ namespace ComputerRoom.UI
                 if (_focused3DTerminal != null)
                 {
                     DrawFocused3DTerminalBar(_focused3DTerminal);
+                    return;
+                }
+
+                if (_focused3DConsole != null)
+                {
+                    DrawFocused3DConsoleBar(_focused3DConsole);
                     return;
                 }
 
@@ -692,6 +730,71 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
+        }
+
+        private void DrawFocused3DConsoleBar(OperatorConsoleUnit console)
+        {
+            HandleConsole3DKeyboardInput(console);
+
+            GamepadPromptHelper.GetControllerLabels(out _, out string closeBtn, out _, out bool hasPad);
+            string focusExitHint = hasPad ? $"Esc / {closeBtn} / Y" : "Esc";
+            float barW = Mathf.Min(1020f, UiWidth - 36f);
+            var barRect = new Rect((UiWidth - barW) * 0.5f, UiHeight - 48f, barW, 36f);
+
+            GUILayout.BeginArea(barRect, _hudBadgeStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"3D CONSOLE: Hercules {console.CuuAddress}  •  Type commands directly on screen  •  Enter=Send  •  Up/Down=History");
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("2D Log", GUILayout.Width(72), GUILayout.Height(24)))
+            {
+                var c = console;
+                CloseAllPanels();
+                HandleDeviceInteracted(c);
+            }
+            if (GUILayout.Button($"Step Back ({focusExitHint})", GUILayout.Width(hasPad ? 160 : 120), GUILayout.Height(24)))
+            {
+                CloseAllPanels();
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+        }
+
+        private static void HandleConsole3DKeyboardInput(OperatorConsoleUnit console)
+        {
+            var e = Event.current;
+            if (e == null || e.type != EventType.KeyDown || console == null)
+                return;
+
+            switch (e.keyCode)
+            {
+                case KeyCode.Return:
+                case KeyCode.KeypadEnter:
+                    _ = console.SubmitCommandAsync();
+                    e.Use();
+                    return;
+                case KeyCode.Backspace:
+                    console.Backspace();
+                    e.Use();
+                    return;
+                case KeyCode.Delete:
+                    console.ClearInput();
+                    e.Use();
+                    return;
+                case KeyCode.UpArrow:
+                    console.HistoryUp();
+                    e.Use();
+                    return;
+                case KeyCode.DownArrow:
+                    console.HistoryDown();
+                    e.Use();
+                    return;
+            }
+
+            if (e.character >= 0x20 && e.character <= 0x7E)
+            {
+                console.TypeChar(e.character);
+                e.Use();
+            }
         }
 
         private void DrawTopHud()
@@ -782,11 +885,11 @@ namespace ComputerRoom.UI
                 var t = Interaction.CurrentTarget;
                 GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
                 string badge = hasPad ? $"[E / {interactBtn}]" : "[E]";
-                string focusHint = (t is Terminal3279Unit)
+                string focusHint = (t is Terminal3279Unit || t is OperatorConsoleUnit)
                     ? (hasPad ? "   •   [T / Y / R-Click] Focus 3D Screen" : "   •   [T / R-Click] Focus 3D Screen")
                     : "";
                 var text = $"{badge}  {t.DisplayName}{focusHint}\n{t.StatusSummary}";
-                float promptW = (t is Terminal3279Unit) ? 620f : 520f;
+                float promptW = (t is Terminal3279Unit || t is OperatorConsoleUnit) ? 620f : 520f;
                 var rect = new Rect(cx - promptW * 0.5f, UiHeight - 96, promptW, 56);
                 GUI.Box(rect, text, _promptStyle);
             }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using ComputerRoom.Core;
 using j3270;
 using UnityEngine;
 
@@ -15,8 +16,128 @@ namespace ComputerRoom.Devices
 
         private Crt3279TextureRenderer _crtRenderer;
         private Material _screenMaterialInstance;
+        private AudioSource _keyClickSource;
         private float _pollTimer = 2.5f;
         private bool _isPolling;
+        private bool _isModern3472;
+
+        // Direct-on-3D-CRT interactive command state (herc ====> ...)
+        public bool IsInteractiveFocused { get; set; }
+        private string _cachedSyslog = "";
+        private string _commandInput = "";
+        private readonly List<string> _cmdHistory = new List<string>();
+        private int _historyIndex = -1;
+        private bool _cursorBlinkOn = true;
+        private float _cursorBlinkTimer;
+
+        public void PlayKeyClick()
+        {
+            if (RoomAudioMix.Muted || RoomAudioMix.MasterVolume <= 0.001f)
+                return;
+            if (_keyClickSource == null)
+            {
+                _keyClickSource = gameObject.AddComponent<AudioSource>();
+                _keyClickSource.spatialBlend = 0.2f;
+                _keyClickSource.playOnAwake = false;
+                _keyClickSource.loop = false;
+            }
+            var clip = _isModern3472 ? MainframeAudioSynth.ModelMKeyClick : MainframeAudioSynth.BeamSpringKeyClick;
+            if (clip != null)
+            {
+                _keyClickSource.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
+                _keyClickSource.PlayOneShot(clip, 0.28f * RoomAudioMix.MasterVolume);
+            }
+        }
+
+        public void TypeChar(char ch)
+        {
+            if (_commandInput.Length >= 66)
+                return;
+            _commandInput += ch;
+            _cursorBlinkOn = true;
+            _cursorBlinkTimer = 0f;
+            PlayKeyClick();
+            RenderSyslogToCrt(_cachedSyslog);
+        }
+
+        public void Backspace()
+        {
+            if (_commandInput.Length == 0)
+                return;
+            _commandInput = _commandInput.Substring(0, _commandInput.Length - 1);
+            _cursorBlinkOn = true;
+            _cursorBlinkTimer = 0f;
+            PlayKeyClick();
+            RenderSyslogToCrt(_cachedSyslog);
+        }
+
+        public void ClearInput()
+        {
+            if (_commandInput.Length == 0)
+                return;
+            _commandInput = "";
+            _historyIndex = -1;
+            PlayKeyClick();
+            RenderSyslogToCrt(_cachedSyslog);
+        }
+
+        public void HistoryUp()
+        {
+            if (_cmdHistory.Count == 0)
+                return;
+            if (_historyIndex < 0)
+                _historyIndex = _cmdHistory.Count - 1;
+            else if (_historyIndex > 0)
+                _historyIndex--;
+            _commandInput = _cmdHistory[_historyIndex];
+            _cursorBlinkOn = true;
+            _cursorBlinkTimer = 0f;
+            RenderSyslogToCrt(_cachedSyslog);
+        }
+
+        public void HistoryDown()
+        {
+            if (_cmdHistory.Count == 0 || _historyIndex < 0)
+                return;
+            if (_historyIndex < _cmdHistory.Count - 1)
+            {
+                _historyIndex++;
+                _commandInput = _cmdHistory[_historyIndex];
+            }
+            else
+            {
+                _historyIndex = -1;
+                _commandInput = "";
+            }
+            _cursorBlinkOn = true;
+            _cursorBlinkTimer = 0f;
+            RenderSyslogToCrt(_cachedSyslog);
+        }
+
+        public async Task SubmitCommandAsync()
+        {
+            PlayKeyClick();
+            string cmd = (_commandInput ?? "").Trim();
+            _commandInput = "";
+            _historyIndex = -1;
+            RenderSyslogToCrt(_cachedSyslog);
+
+            if (string.IsNullOrEmpty(cmd) || RoomDeviceManager.Instance?.Client == null)
+                return;
+
+            if (_cmdHistory.Count == 0 || _cmdHistory[_cmdHistory.Count - 1] != cmd)
+                _cmdHistory.Add(cmd);
+            if (_cmdHistory.Count > 40)
+                _cmdHistory.RemoveAt(0);
+
+            try
+            {
+                await RoomDeviceManager.Instance.Client.SendCommandAsync(cmd);
+                await Task.Delay(120);
+                await RefreshScreenAsync();
+            }
+            catch { }
+        }
 
         protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.326f, 0.172f);
         protected override string DymoLabelText => $"{CuuAddress}  SYSCONS";
@@ -30,6 +151,7 @@ namespace ComputerRoom.Devices
 
         public void ApplyEraVisual(bool useModern3472)
         {
+            _isModern3472 = useModern3472;
             if (VisualRoot == null)
                 return;
 
@@ -79,12 +201,24 @@ namespace ComputerRoom.Devices
 
         private void Update()
         {
+            if (IsInteractiveFocused)
+            {
+                _cursorBlinkTimer += Time.unscaledDeltaTime;
+                if (_cursorBlinkTimer >= 0.50f)
+                {
+                    _cursorBlinkTimer = 0f;
+                    _cursorBlinkOn = !_cursorBlinkOn;
+                    RenderSyslogToCrt(_cachedSyslog);
+                }
+            }
+
             var mgr = RoomDeviceManager.Instance;
             if (_isPolling || mgr == null || mgr.Client == null || mgr.IsStartingUp || mgr.StartupFailed || mgr.LatestSnapshot == null)
                 return;
 
+            float interval = IsInteractiveFocused ? 1.2f : PollIntervalSeconds;
             _pollTimer += Time.unscaledDeltaTime;
-            if (_pollTimer < PollIntervalSeconds)
+            if (_pollTimer < interval)
                 return;
             _pollTimer = 0f;
 
@@ -114,6 +248,7 @@ namespace ComputerRoom.Devices
 
         public void RenderSyslogToCrt(string syslogText)
         {
+            _cachedSyslog = syslogText ?? "";
             EnsureScreenRenderer();
             if (_screenMaterialInstance == null)
                 return;
@@ -124,7 +259,8 @@ namespace ComputerRoom.Devices
             var endpoint = RoomDeviceManager.Instance?.Client != null
                 ? RoomDeviceManager.Instance.Client.EndpointUrl
                 : "Hercules";
-            _crtRenderer.RenderPlainText(syslogText, $" HERCULES {CuuAddress} SYSCONS  |  {endpoint}  (LIVE)");
+            string promptLine = $"herc ====> {_commandInput}";
+            _crtRenderer.RenderPlainText(_cachedSyslog, $" HERCULES {CuuAddress} SYSCONS  |  {endpoint}  (LIVE)", promptLine, IsInteractiveFocused && _cursorBlinkOn);
 
             // Anti-glare matte CRT surface so overhead fluorescent lights never wash out the 0009 screen
             if (_screenMaterialInstance.HasProperty("_Smoothness"))
