@@ -776,11 +776,11 @@ namespace ComputerRoom.Devices
             CreateBox("PowerRockerBezel",  panelPivot, new Vector3(-0.228f, 0.006f, 0.009f), new Vector3(0.020f, 0.032f, 0.008f), p.Charcoal);
             CreateBox("PowerRockerSwitch", panelPivot, new Vector3(-0.228f, 0.006f, 0.014f), new Vector3(0.013f, 0.024f, 0.010f), matOrangeSwitch);
 
-            // Dark ruby-red translucent status window with glowing red LED indicators
+            // Dark ruby-red translucent status window with prominent live ONLINE/READY LED indicator
             CreateBox("StatusLedWindow", panelPivot, new Vector3(-0.148f, 0.006f, 0.009f), new Vector3(0.118f, 0.068f, 0.006f), matRedWindow);
-            var readyLed = CreateBox("ReadyLed", panelPivot, new Vector3(-0.190f, 0.026f, 0.014f), new Vector3(0.014f, 0.010f, 0.004f), p.Led);
+            var readyLed = CreateBox("ReadyLed", panelPivot, new Vector3(-0.184f, 0.024f, 0.015f), new Vector3(0.028f, 0.014f, 0.006f), p.Led);
             if (unit != null) unit.ReadyLedRenderer = readyLed.GetComponent<Renderer>();
-            CreateBox("StatusLed2", panelPivot, new Vector3(-0.166f, 0.026f, 0.014f), new Vector3(0.012f, 0.008f, 0.004f), matOrangeSwitch);
+            CreateBox("StatusLed2", panelPivot, new Vector3(-0.144f, 0.024f, 0.014f), new Vector3(0.016f, 0.010f, 0.004f), matOrangeSwitch);
 
             // Two crisp rows of sculpted 3D IBM-blue square pushbuttons (6 upper + 6 lower + 3 right function keys)
             for (int k = 0; k < 6; k++)

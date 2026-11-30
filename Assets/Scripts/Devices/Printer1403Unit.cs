@@ -23,7 +23,7 @@ namespace ComputerRoom.Devices
         private float _printActivityTimer;
         private AudioSource _printSource;
         private MaterialPropertyBlock _ledMpb;
-        private bool _lastLedPrinting = true;
+        private int _lastLedState = -1;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
@@ -195,8 +195,14 @@ namespace ComputerRoom.Devices
                     if (IsClusterPrinter3287)
                     {
                         string luLabel = Resolve3287LuName();
-                        string state = IsPrinting ? "PRINTING" : (Is3287Connected ? $"3287 LIVE (LU {luLabel})" : $"Online (LU {luLabel})");
-                        return $"{state} • IBM {DeviceModel} ({CuuAddress}) • Click to inspect output";
+                        string state = IsPrinting
+                            ? $"PRINTING (LU {luLabel})"
+                            : (Is3287Connected
+                                ? $"ONLINE / READY (LU {luLabel})"
+                                : (_isConnecting3287
+                                    ? $"CONNECTING (LU {luLabel})..."
+                                    : $"OFFLINE (LU {luLabel}) — Click to connect"));
+                        return $"{state} • IBM {DeviceModel} ({CuuAddress})";
                     }
                     string target = !string.IsNullOrWhiteSpace(BoundDeviceInfo.AttachedResource) && BoundDeviceInfo.AttachedResource != "*"
                         ? System.IO.Path.GetFileName(BoundDeviceInfo.AttachedResource)
@@ -916,21 +922,46 @@ namespace ComputerRoom.Devices
             if (ReadyLedRenderer != null)
             {
                 bool printingNow = _printActivityTimer > 0f;
-                if (printingNow || _lastLedPrinting)
+                int ledState;
+                if (IsClusterPrinter3287)
                 {
-                    _lastLedPrinting = printingNow;
+                    ledState = printingNow ? 3 : (Is3287Connected ? 2 : (_isConnecting3287 ? 1 : 0));
+                }
+                else
+                {
+                    ledState = printingNow ? 3 : 2;
+                }
+
+                bool animate = ledState == 3 || ledState == 1;
+                if (animate || ledState != _lastLedState)
+                {
+                    _lastLedState = ledState;
                     Color c;
                     float intensity;
-                    if (printingNow)
+                    switch (ledState)
                     {
-                        bool flash = (Time.time * 12f) % 1f < 0.55f;
-                        c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(1.0f, 0.78f, 0.20f);
-                        intensity = flash ? 2.6f : 1.2f;
-                    }
-                    else
-                    {
-                        c = new Color(0.15f, 0.75f, 0.30f);
-                        intensity = 1.0f;
+                        case 3: // Printing
+                        {
+                            bool flash = (Time.time * 12f) % 1f < 0.55f;
+                            c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(1.0f, 0.78f, 0.20f);
+                            intensity = flash ? 2.8f : 1.4f;
+                            break;
+                        }
+                        case 2: // Online / Connected & Ready
+                            c = new Color(0.15f, 1.0f, 0.35f);
+                            intensity = IsClusterPrinter3287 ? 2.4f : 1.0f;
+                            break;
+                        case 1: // Connecting (pulsing amber)
+                        {
+                            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+                            c = new Color(1.0f, 0.72f, 0.12f);
+                            intensity = 0.8f + pulse * 1.6f;
+                            break;
+                        }
+                        default: // Offline / Disconnected (dim red)
+                            c = new Color(0.85f, 0.12f, 0.08f);
+                            intensity = 0.45f;
+                            break;
                     }
 
                     if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
