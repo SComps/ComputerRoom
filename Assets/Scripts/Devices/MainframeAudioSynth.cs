@@ -190,79 +190,87 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildPrinter3287Line()
         {
-            // Authentic 1980s IBM ProPrinter XL / 3287 9-pin dot-matrix screech (~240ms per line):
-            // narrow-pulse solenoid harmonic screech (1.25kHz + 2.5kHz + 3.75kHz + 5.0kHz),
-            // character-cluster gating, carriage stepper whine, and platen line-feed tick.
-            int len = Mathf.RoundToInt(SampleRate * 0.24f);
+            // Authentic IBM 3287 Model 2 (120 CPS bidirectional 7x8 wire-matrix cluster printer, ~550ms per line):
+            //   - Heavy 7-wire ballistic solenoid chatter (~880-1040 Hz fundamental + metallic harmonics)
+            //   - Realistic word-burst / space-gap cadence across the print line
+            //   - Smooth DC-servo carriage sweep whine with acceleration & braking ramp (220->310->240 Hz)
+            //   - Heavy cast-aluminum/steel platen resonance + crisp mechanical tractor-feed ratchet at line end
+            int len = Mathf.RoundToInt(SampleRate * 0.55f);
             var data = new float[len];
-            var rng = new System.Random(32879);
+            var rng = new System.Random(32872);
 
             float phasePin = 0f;
             float phaseCarriage = 0f;
+            float phaseBody = 0f;
             float hpPrev = 0f;
             float gateTarget = 1f;
             float gateEnv = 1f;
             int nextGateChange = 0;
-            float pinFreq = 1240f;
+            float pinFreq = 940f;
 
             for (int i = 0; i < len; i++)
             {
                 float u = (float)i / len;
 
-                // Character-cluster density modulation across the line (mimics words + brief spaces)
+                // Word-burst & inter-word space modulation across the ~60-character line
                 if (i >= nextGateChange)
                 {
-                    // Short bursts of 8-22ms with occasional tiny 4-9ms word-space dips
-                    bool isGap = rng.NextDouble() < 0.18;
-                    gateTarget = isGap ? 0.14f : (0.72f + (float)rng.NextDouble() * 0.28f);
-                    // Slight pin-chord frequency shift depending on how many needles fire on this character
-                    pinFreq = 1180f + (float)rng.NextDouble() * 240f;
-                    nextGateChange = i + rng.Next(isGap ? 180 : 380, isGap ? 420 : 1050);
+                    bool isGap = rng.NextDouble() < 0.22;
+                    gateTarget = isGap ? 0.08f : (0.74f + (float)rng.NextDouble() * 0.26f);
+                    // Slight 7-wire solenoid chord pitch variation depending on pin density per character
+                    pinFreq = 870f + (float)rng.NextDouble() * 175f;
+                    nextGateChange = i + rng.Next(isGap ? 220 : 520, isGap ? 560 : 1450);
                 }
-                gateEnv += (gateTarget - gateEnv) * 0.045f;
+                gateEnv += (gateTarget - gateEnv) * 0.055f;
 
                 float sample = 0f;
-                if (u < 0.84f)
+                if (u < 0.85f)
                 {
-                    // Main 9-pin screech sweep
-                    float sweepEnv = u < 0.03f ? (u / 0.03f)
-                                   : (u > 0.78f ? (0.84f - u) / 0.06f : 1f);
+                    float passU = u / 0.85f;
+                    float sweepEnv = passU < 0.03f ? (passU / 0.03f)
+                                   : (passU > 0.94f ? (1f - passU) / 0.06f : 1f);
 
+                    // 7-wire ballistic solenoid pulse train (punchier, deeper than thin consumer 9-pin screech)
                     phasePin += pinFreq / SampleRate;
                     if (phasePin >= 1f) phasePin -= 1f;
 
-                    // Narrow duty-cycle pulse train creates the nasal, buzzy dot-matrix harmonic screech
-                    float pulse = phasePin < 0.22f ? 1f : -0.28f;
-                    float harm = Mathf.Sin(2f * Mathf.PI * phasePin) * 0.35f
+                    float pulse = phasePin < 0.26f ? 1f : -0.32f;
+                    float harm = Mathf.Sin(2f * Mathf.PI * phasePin) * 0.42f
                                + Mathf.Sin(4f * Mathf.PI * phasePin) * 0.30f
-                               + Mathf.Sin(6f * Mathf.PI * phasePin) * 0.24f
-                               + Mathf.Sin(8f * Mathf.PI * phasePin) * 0.18f;
+                               + Mathf.Sin(6f * Mathf.PI * phasePin) * 0.20f
+                               + Mathf.Sin(8f * Mathf.PI * phasePin) * 0.12f;
 
-                    // Carriage motor whine (~370Hz)
-                    phaseCarriage += 370f / SampleRate;
+                    // Heavy IBM platen/enclosure body resonance (~255 Hz mechanical thrum during impacts)
+                    phaseBody += 255f / SampleRate;
+                    if (phaseBody >= 1f) phaseBody -= 1f;
+                    float bodyThrum = Mathf.Sin(2f * Mathf.PI * phaseBody) * 0.22f;
+
+                    // Bidirectional DC-servo carriage motor whine (accelerates at start, brakes at turnaround)
+                    float servoSpeed = passU < 0.08f ? Mathf.Lerp(0.72f, 1.0f, passU / 0.08f)
+                                     : (passU > 0.90f ? Mathf.Lerp(1.0f, 0.76f, (passU - 0.90f) / 0.10f) : 1.0f);
+                    phaseCarriage += (305f * servoSpeed) / SampleRate;
                     if (phaseCarriage >= 1f) phaseCarriage -= 1f;
-                    float carriage = (phaseCarriage * 2f - 1f) * 0.16f;
+                    float carriage = (Mathf.Sin(2f * Mathf.PI * phaseCarriage) * 0.65f + (phaseCarriage * 2f - 1f) * 0.35f) * 0.14f;
 
-                    // Crisp papery impact hiss (high-passed white noise)
+                    // Crisp ribbon/paper strike transient
                     float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                    float hp = white - hpPrev * 0.78f;
+                    float hp = white - hpPrev * 0.75f;
                     hpPrev = white;
 
-                    float raw = (pulse * 0.42f + harm * 0.38f + hp * 0.26f) * gateEnv + carriage;
-                    // Soft metallic saturation for authentic solenoid-on-platen bite
-                    sample = (float)System.Math.Tanh(raw * 1.45) * sweepEnv * 0.56f;
+                    float raw = (pulse * 0.38f + harm * 0.36f + bodyThrum + hp * 0.24f) * gateEnv + carriage;
+                    sample = (float)System.Math.Tanh(raw * 1.40) * sweepEnv * 0.56f;
                 }
-                else if (u >= 0.87f && u < 0.98f)
+                else if (u >= 0.87f && u < 0.985f)
                 {
-                    // Platen tractor line-feed stepper zip ("bzzt-tick")
-                    float fu = (u - 0.87f) / 0.11f;
-                    float feedEnv = Mathf.Sin(fu * Mathf.PI);
+                    // Mechanical tractor-feed solenoid ratchet advance ("ch-chunk")
+                    float fu = (u - 0.87f) / 0.115f;
+                    float clickEnv = Mathf.Exp(-fu * 7.5f) * 0.75f + Mathf.Sin(fu * Mathf.PI) * 0.45f;
                     float t = (float)i / SampleRate;
                     float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                    float stepper = Mathf.Sin(2f * Mathf.PI * 520f * t) * 0.45f
-                                  + Mathf.Sin(2f * Mathf.PI * 1040f * t) * 0.25f
-                                  + white * 0.30f;
-                    sample = stepper * feedEnv * 0.30f;
+                    float ratchet = Mathf.Sin(2f * Mathf.PI * 390f * t) * 0.48f
+                                  + Mathf.Sin(2f * Mathf.PI * 780f * t) * 0.28f
+                                  + white * 0.32f;
+                    sample = ratchet * clickEnv * 0.34f;
                 }
 
                 data[i] = sample;

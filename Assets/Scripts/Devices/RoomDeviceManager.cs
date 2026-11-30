@@ -139,13 +139,14 @@ namespace ComputerRoom.Devices
 
             var existingEaselCheck = GameObject.Find("BlinkenlichtenEasel");
             bool needsEaselUpgrade = existingEaselCheck == null || existingEaselCheck.transform.Find("PoleSign_v2") == null;
+            bool needs3287Upgrade = Printer3287 == null || Printer3287.VisualRoot == null || Printer3287.VisualRoot.Find("IBM3287_Authentic_v2") == null;
 
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
                 (Printer1403 != null && !DeviceModelBuilder.IsAlreadySculpted(Printer1403.VisualRoot)) ||
                 (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
                 CardPunchUnit == null ||
-                Printer3287 == null ||
+                needs3287Upgrade ||
                 needsEaselUpgrade ||
                 GameObject.Find("GreenbarPinupPoster") == null ||
                 GameObject.Find("IBM_029_Keypunch_Prop") == null ||
@@ -266,6 +267,12 @@ namespace ComputerRoom.Devices
                 p3287Unit.RebindVisualReferences();
                 p3287Unit.RefreshDymoLabel();
                 Printer3287 = p3287Unit;
+            }
+            else if (needs3287Upgrade && Printer3287.VisualRoot != null)
+            {
+                DeviceModelBuilder.Populate3287PrinterVisuals(Printer3287, Printer3287.VisualRoot, palette);
+                Printer3287.RebindVisualReferences();
+                Printer3287.RefreshDymoLabel();
             }
 
             if (MvsConsoleTerminal != null && MvsConsoleTerminal.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot))

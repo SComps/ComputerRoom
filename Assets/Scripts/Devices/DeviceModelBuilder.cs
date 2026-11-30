@@ -692,10 +692,12 @@ namespace ComputerRoom.Devices
         }
 
         // =====================================================================
-        // 5. IBM 3287 TABLETOP CLUSTER PRINTER (Proprinter-XL-inspired wide
-        //    wedge dot-matrix chassis on a compact printer stand: protruding
-        //    angled front-left control pod, dark bottom paper feed slot,
-        //    ribbed smoked-acrylic platen cover, internal printhead & greenbar)
+        // 5. IBM 3287 TABLETOP CLUSTER PRINTER (Authentic IBM 3287 Model 1/2:
+        //    blocky off-white chassis, recessed sloped black front control panel
+        //    with orange power rocker, dark-red LED status window, twin rows of
+        //    IBM blue square pushbuttons & thumbwheels, right ribbed platen knob,
+        //    ivory tractor arms, chrome rods, sprockets, anti-static tinsel bar,
+        //    chrome wire paper-catcher basket & continuous perforated fanfold)
         // =====================================================================
         public static void Populate3287PrinterVisuals(
             Printer1403Unit unit,
@@ -705,66 +707,202 @@ namespace ComputerRoom.Devices
             ClearVisualRoot(vis);
             MarkSculpted(vis);
 
+            // Version marker so runtime auto-upgrade replaces legacy ProPrinter-XL geometry
+            var v2Marker = new GameObject("IBM3287_Authentic_v2");
+            v2Marker.transform.SetParent(vis, false);
+
+            // Custom local materials for authentic 3287 accents (warm ivory tractor arms, orange rocker, dark-red LED window, white fanfold)
+            Material matIvoryArm = Make3287Mat(new Color(0.87f, 0.85f, 0.74f), 0.05f, 0.36f);
+            Material matOrangeSwitch = Make3287Mat(new Color(0.92f, 0.32f, 0.08f), 0.08f, 0.45f, 0.25f);
+            Material matRedWindow = Make3287Mat(new Color(0.24f, 0.03f, 0.03f), 0.12f, 0.78f);
+            Material matWhitePaper = Make3287Mat(new Color(0.95f, 0.95f, 0.93f), 0.02f, 0.16f);
+            Material matTinsel = Make3287Mat(new Color(0.84f, 0.80f, 0.62f), 0.85f, 0.78f);
+
             // Compact Printer Workstation Stand (0.94m wide x 0.68m deep, matching 3279 terminal desks)
             CreateBox("StandTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(0.94f, 0.045f, 0.68f), p.Desk, keepCollider: true);
             CreateBox("StandLegL", vis, new Vector3(-0.42f, 0.36f, 0f), new Vector3(0.05f, 0.72f, 0.60f), p.Charcoal, keepCollider: true);
             CreateBox("StandLegR", vis, new Vector3(0.42f, 0.36f, 0f), new Vector3(0.05f, 0.72f, 0.60f), p.Charcoal, keepCollider: true);
             CreateBox("LowerPaperShelf", vis, new Vector3(0f, 0.22f, -0.02f), new Vector3(0.80f, 0.028f, 0.46f), p.SteelFrame);
-            CreateBox("FanfoldSupplyBox", vis, new Vector3(0f, 0.31f, -0.02f), new Vector3(0.44f, 0.14f, 0.32f), p.Greenbar);
+            CreateBox("FanfoldSupplyBox", vis, new Vector3(0f, 0.31f, -0.02f), new Vector3(0.44f, 0.14f, 0.32f), matWhitePaper);
 
-            // Tabletop Wedge Dot-Matrix Chassis (y = 0.765..0.93m)
-            CreateBox("ChassisLowerBase", vis, new Vector3(0f, 0.785f, 0.0f), new Vector3(0.66f, 0.045f, 0.42f), p.Charcoal);
-            CreateBox("ChassisRearDeck", vis, new Vector3(0.06f, 0.855f, -0.10f), new Vector3(0.54f, 0.13f, 0.22f), p.OffWhite);
-            CreateBox("ChassisFrontSlope", vis, new Vector3(0.075f, 0.835f, 0.11f), new Vector3(0.51f, 0.095f, 0.20f), p.OffWhite);
-            CreateBox("ChassisLeftBay", vis, new Vector3(-0.255f, 0.848f, 0.0f), new Vector3(0.15f, 0.125f, 0.42f), p.OffWhite);
-            CreateBox("ChassisRightCheek", vis, new Vector3(0.315f, 0.848f, 0.0f), new Vector3(0.04f, 0.125f, 0.42f), p.OffWhite);
+            // Rubber feet & dark lower sub-frame plinth (y = 0.763..0.782m)
+            CreateBox("ChassisSubFrame", vis, new Vector3(0f, 0.774f, 0.0f), new Vector3(0.64f, 0.022f, 0.46f), p.Charcoal);
 
-            // Left deck model badge + pitch/font reference decal + side cooling louvers
-            CreateQuad("ModelBadge3287", vis, new Vector3(-0.255f, 0.912f, 0.04f), new Vector3(90f, 180f, 0f), new Vector3(0.10f, 0.024f, 1f), p.Badge3287);
-            CreateQuad("StatusChartDecal", vis, new Vector3(-0.255f, 0.912f, 0.135f), new Vector3(90f, 180f, 0f), new Vector3(0.115f, 0.095f, 1f), p.Chart3287);
-            for (int s = 0; s < 7; s++)
-                CreateBox($"VentSlot_{s}", vis, new Vector3(-0.332f, 0.855f, 0.04f + s * 0.022f), new Vector3(0.008f, 0.055f, 0.008f), p.PebbleGrey);
+            // Main Blocky Off-White IBM 3287 Enclosure (0.68m W x 0.22m H x 0.50m D, y = 0.78..1.00m)
+            // Lower full-width front skirt below recessed control panel
+            CreateBox("ChassisFrontSkirt", vis, new Vector3(0f, 0.818f, 0.195f), new Vector3(0.68f, 0.072f, 0.11f), p.OffWhite);
+            // Thick squared left & right front cheek pillars flanking the recessed black control panel
+            CreateBox("ChassisLeftPillar",  vis, new Vector3(-0.295f, 0.892f, 0.0f), new Vector3(0.090f, 0.215f, 0.50f), p.OffWhite);
+            CreateBox("ChassisRightPillar", vis, new Vector3( 0.295f, 0.892f, 0.0f), new Vector3(0.090f, 0.215f, 0.50f), p.OffWhite);
+            // Upper front bridge above control panel & rear chassis body behind platen well
+            CreateBox("ChassisFrontBridge", vis, new Vector3(0f, 0.968f, 0.190f), new Vector3(0.50f, 0.062f, 0.12f), p.OffWhite);
+            CreateBox("ChassisRearBody",    vis, new Vector3(0f, 0.892f, -0.145f), new Vector3(0.50f, 0.215f, 0.21f), p.OffWhite);
+            CreateBox("ChassisMidFloor",    vis, new Vector3(0f, 0.825f, 0.045f), new Vector3(0.50f, 0.080f, 0.22f), p.Charcoal);
 
-            // Protruding Angled Dark-Charcoal Front-Left Control Pod (unit-scale pivot so face & LED aren't squished!)
-            var podPivot = new GameObject("ControlPod3287Pivot").transform;
-            podPivot.SetParent(vis, false);
-            podPivot.localPosition = new Vector3(-0.24f, 0.812f, 0.222f);
-            podPivot.localRotation = Quaternion.Euler(-32f, 0f, 0f);
-            CreateBox("ControlPod3287", podPivot, Vector3.zero, new Vector3(0.135f, 0.085f, 0.055f), p.Charcoal);
-            CreateQuad("ControlPodFace", podPivot, new Vector3(0f, 0f, 0.030f), new Vector3(0f, 180f, 0f), new Vector3(0.122f, 0.075f, 1f), p.Pod3287);
-            var readyLed = CreateBox("ReadyLed", podPivot, new Vector3(-0.032f, 0.024f, 0.032f), new Vector3(0.018f, 0.010f, 0.006f), p.Led);
-            if (unit != null) unit.ReadyLedRenderer = readyLed.GetComponent<Renderer>();
-
-            // Dark-Charcoal Lower-Front Sheet/Envelope Feed Apron across bottom right
-            CreateBox("FrontPaperApron", vis, new Vector3(0.075f, 0.782f, 0.225f), new Vector3(0.49f, 0.026f, 0.065f), p.Charcoal);
-
-            // Internal Platen Well: silver carriage rod, dot-matrix printhead, bail lever & GreenbarStack
-            CreateBox("PlatenWell", vis, new Vector3(0.065f, 0.865f, 0.005f), new Vector3(0.46f, 0.055f, 0.14f), p.Charcoal);
-            CreateCylinder("CarriageShaft", vis, new Vector3(0.065f, 0.875f, 0.015f), new Vector3(0f, 0f, 90f), new Vector3(0.016f, 0.22f, 0.016f), p.Aluminum);
-            CreateBox("DotMatrixPrintHead", vis, new Vector3(-0.04f, 0.882f, 0.025f), new Vector3(0.058f, 0.036f, 0.048f), p.Charcoal);
-            CreateBox("PaperBailLever", vis, new Vector3(-0.165f, 0.895f, 0.015f), new Vector3(0.014f, 0.052f, 0.08f), p.Charcoal);
-
-            var greenbarSheet = CreateBox("GreenbarStack", vis, new Vector3(0.065f, 0.905f, -0.055f), new Vector3(0.38f, 0.14f, 0.010f), p.Greenbar);
-            greenbarSheet.transform.localRotation = Quaternion.Euler(48f, 0f, 0f);
-
-            // Hinged Smoked-Clear Ribbed Acrylic Acoustic Platen Cover
-            var cover = CreateBox("SmokedPlatenCover", vis, new Vector3(0.065f, 0.912f, 0.012f), new Vector3(0.465f, 0.014f, 0.155f), p.ClearAcrylic);
-            cover.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
-            for (int r = 0; r < 9; r++)
+            // Rear side cooling louver slots (both left & right sides near the back, matching ibm3287.jpg)
+            for (int side = -1; side <= 1; side += 2)
             {
-                float rx = -0.18f + r * 0.045f;
-                CreateBox($"AcrylicRib_{r}", cover.transform, new Vector3(rx, 0.55f, 0f), new Vector3(0.004f, 0.35f, 0.96f), p.Aluminum);
+                for (int s = 0; s < 9; s++)
+                {
+                    float lz = -0.22f + s * 0.017f;
+                    CreateBox($"SideLouver_{side}_{s}", vis, new Vector3(side * 0.342f, 0.935f, lz), new Vector3(0.006f, 0.088f, 0.007f), p.Charcoal);
+                }
             }
 
-            var hi = CreateBox("HighlightBar", vis, new Vector3(0.075f, 0.886f, 0.212f), new Vector3(0.49f, 0.016f, 0.014f), p.Aluminum);
+            // Right-side large ribbed charcoal platen hand-knob + recessed cover release slot
+            CreateCylinder("PlatenKnobAxle", vis, new Vector3(0.354f, 0.925f, -0.025f), new Vector3(0f, 0f, 90f), new Vector3(0.022f, 0.024f, 0.022f), p.Aluminum);
+            CreateCylinder("PlatenKnobCore", vis, new Vector3(0.376f, 0.925f, -0.025f), new Vector3(0f, 0f, 90f), new Vector3(0.072f, 0.026f, 0.072f), p.Charcoal);
+            for (int r = 0; r < 10; r++)
+            {
+                float ang = r * 36f * Mathf.Deg2Rad;
+                float ry = Mathf.Sin(ang) * 0.036f;
+                float rz = Mathf.Cos(ang) * 0.036f;
+                CreateBox($"KnobRib_{r}", vis, new Vector3(0.376f, 0.925f + ry, -0.025f + rz), new Vector3(0.046f, 0.006f, 0.006f), p.MatteBlack);
+            }
+            CreateBox("RightSideLatchSlot", vis, new Vector3(0.342f, 0.865f, 0.115f), new Vector3(0.008f, 0.016f, 0.034f), p.Charcoal);
+
+            // Square brushed-silver "IBM 3287" badge on the front-right shoulder top
+            CreateQuad("ModelBadge3287", vis, new Vector3(0.285f, 1.002f, 0.165f), new Vector3(90f, 180f, 0f), new Vector3(0.056f, 0.044f, 1f), p.Badge3287);
+
+            // Recessed Sloped Matte-Black Front Operator Control Panel (angled cleanly toward operator)
+            var panelPivot = new GameObject("ControlPanel3287Pivot").transform;
+            panelPivot.SetParent(vis, false);
+            panelPivot.localPosition = new Vector3(0f, 0.896f, 0.214f);
+            panelPivot.localRotation = Quaternion.Euler(-16f, 0f, 0f);
+
+            CreateBox("ControlPanelBacking", panelPivot, Vector3.zero, new Vector3(0.50f, 0.094f, 0.014f), p.MatteBlack);
+
+            // Far-left orange power rocker switch
+            CreateBox("PowerRockerBezel",  panelPivot, new Vector3(-0.228f, 0.006f, 0.009f), new Vector3(0.020f, 0.032f, 0.008f), p.Charcoal);
+            CreateBox("PowerRockerSwitch", panelPivot, new Vector3(-0.228f, 0.006f, 0.014f), new Vector3(0.013f, 0.024f, 0.010f), matOrangeSwitch);
+
+            // Dark ruby-red translucent status window with glowing red LED indicators
+            CreateBox("StatusLedWindow", panelPivot, new Vector3(-0.148f, 0.006f, 0.009f), new Vector3(0.118f, 0.068f, 0.006f), matRedWindow);
+            var readyLed = CreateBox("ReadyLed", panelPivot, new Vector3(-0.190f, 0.026f, 0.014f), new Vector3(0.014f, 0.010f, 0.004f), p.Led);
+            if (unit != null) unit.ReadyLedRenderer = readyLed.GetComponent<Renderer>();
+            CreateBox("StatusLed2", panelPivot, new Vector3(-0.166f, 0.026f, 0.014f), new Vector3(0.012f, 0.008f, 0.004f), matOrangeSwitch);
+
+            // Two crisp rows of sculpted 3D IBM-blue square pushbuttons (6 upper + 6 lower + 3 right function keys)
+            for (int k = 0; k < 6; k++)
+            {
+                float bx = -0.056f + k * 0.026f;
+                CreateBox($"BlueKeyTop_{k}", panelPivot, new Vector3(bx,  0.010f, 0.013f), new Vector3(0.018f, 0.016f, 0.012f), p.ButtonBlue);
+                CreateBox($"BlueKeyBot_{k}", panelPivot, new Vector3(bx, -0.016f, 0.013f), new Vector3(0.018f, 0.016f, 0.012f), p.ButtonBlue);
+            }
+            // Right-side function keys (Form Feed, Line Space, Test)
+            CreateBox("BlueKeyFn1", panelPivot, new Vector3(0.118f,  0.006f, 0.013f), new Vector3(0.019f, 0.016f, 0.012f), p.ButtonBlue);
+            CreateBox("BlueKeyFn2", panelPivot, new Vector3(0.118f, -0.018f, 0.013f), new Vector3(0.019f, 0.016f, 0.012f), p.ButtonBlue);
+            CreateBox("BlueKeyFn3", panelPivot, new Vector3(0.156f,  0.004f, 0.013f), new Vector3(0.019f, 0.016f, 0.012f), p.ButtonBlue);
+
+            // Two recessed rotary thumbwheel switches on far right of control panel
+            for (int w = 0; w < 2; w++)
+            {
+                float wx = 0.204f + w * 0.022f;
+                CreateBox($"ThumbwheelFrame_{w}", panelPivot, new Vector3(wx, -0.014f, 0.010f), new Vector3(0.018f, 0.032f, 0.008f), p.Charcoal);
+                CreateBox($"ThumbwheelDigit_{w}", panelPivot, new Vector3(wx, -0.014f, 0.015f), new Vector3(0.009f, 0.014f, 0.004f), p.OffWhite);
+            }
+
+            // Internal Platen Well: rubber platen roller, polished chrome carriage shaft & industrial 7-wire dot-matrix printhead
+            CreateBox("PlatenWell", vis, new Vector3(0f, 0.915f, 0.045f), new Vector3(0.49f, 0.095f, 0.19f), p.MatteBlack);
+            CreateCylinder("PlatenRoller", vis, new Vector3(0f, 0.940f, -0.005f), new Vector3(0f, 0f, 90f), new Vector3(0.044f, 0.235f, 0.044f), p.Charcoal);
+            CreateCylinder("CarriageShaft", vis, new Vector3(0f, 0.952f, 0.068f), new Vector3(0f, 0f, 90f), new Vector3(0.018f, 0.24f, 0.018f), p.Aluminum);
+
+            // Sculpted industrial IBM 3287 ballistic 7-wire printhead (animated bidirectionally by Printer1403Unit!)
+            var headRoot = new GameObject("DotMatrixPrintHead").transform;
+            headRoot.SetParent(vis, false);
+            headRoot.localPosition = new Vector3(0f, 0.962f, 0.056f);
+            CreateBox("HeadChassis", headRoot, Vector3.zero, new Vector3(0.064f, 0.044f, 0.058f), p.Charcoal);
+            CreateBox("HeadFinTop",  headRoot, new Vector3(0f, 0.024f, 0.004f), new Vector3(0.054f, 0.010f, 0.048f), p.Aluminum);
+            CreateBox("HeadNose",    headRoot, new Vector3(0f, -0.004f, -0.034f), new Vector3(0.024f, 0.026f, 0.016f), p.SteelFrame);
+
+            // Clear low acrylic tear-bar / acoustic shield across front of platen well
+            CreateBox("PlatenAcousticShield", vis, new Vector3(0f, 0.978f, 0.088f), new Vector3(0.485f, 0.012f, 0.072f), p.ClearAcrylic);
+
+            // Twin Cream/Ivory Tractor-Feed Side Arms rising from left & right of platen well
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float ax = side * 0.250f;
+                CreateBox($"TractorArmBase_{side}", vis, new Vector3(ax, 1.032f, 0.005f), new Vector3(0.054f, 0.082f, 0.21f), matIvoryArm);
+                CreateBox($"TractorArmCap_{side}",  vis, new Vector3(ax, 1.078f, -0.010f), new Vector3(0.048f, 0.026f, 0.18f), matIvoryArm);
+            }
+
+            // Dual Horizontal Chrome Tractor Guide Rods + Rear Pinch Roller Shaft with 4 Rubber Wheels
+            CreateCylinder("TractorRodFront", vis, new Vector3(0f, 1.045f,  0.045f), new Vector3(0f, 0f, 90f), new Vector3(0.013f, 0.24f, 0.013f), p.Aluminum);
+            CreateCylinder("TractorRodRear",  vis, new Vector3(0f, 1.072f, -0.015f), new Vector3(0f, 0f, 90f), new Vector3(0.012f, 0.24f, 0.012f), p.Aluminum);
+            CreateCylinder("PinchRollerRod",  vis, new Vector3(0f, 1.105f, -0.095f), new Vector3(0f, 0f, 90f), new Vector3(0.010f, 0.24f, 0.010f), p.Aluminum);
+            for (int w = 0; w < 4; w++)
+            {
+                float wx = -0.15f + w * 0.10f;
+                CreateCylinder($"PinchWheel_{w}", vis, new Vector3(wx, 1.105f, -0.095f), new Vector3(0f, 0f, 90f), new Vector3(0.032f, 0.008f, 0.032f), p.MatteBlack);
+            }
+
+            // Left & Right Adjustable Tractor-Feed Sprocket Clamps gripping the paper edges
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float tx = side * 0.145f;
+                CreateBox($"TractorClamp_{side}", vis, new Vector3(tx, 1.056f, 0.028f), new Vector3(0.030f, 0.078f, 0.076f), p.Charcoal);
+                CreateBox($"TractorLatch_{side}", vis, new Vector3(tx + side * 0.014f, 1.072f, 0.056f), new Vector3(0.012f, 0.044f, 0.022f), p.Aluminum);
+            }
+
+            // Shimmery Anti-Static Tinsel Bar stretched across the tractor paper exit (iconic 3287 detail!)
+            CreateCylinder("AntiStaticTinselBar", vis, new Vector3(0f, 1.148f, -0.068f), new Vector3(0f, 0f, 90f), new Vector3(0.018f, 0.235f, 0.018f), matTinsel);
+
+            // Arching Chrome-Wire Paper-Catcher Basket over the top rear of the 3287
+            for (int wire = 0; wire < 7; wire++)
+            {
+                float wx = -0.21f + wire * 0.070f;
+                var rail = CreateCylinder($"WireRackRail_{wire}", vis, new Vector3(wx, 1.192f, -0.115f), new Vector3(72f, 0f, 0f), new Vector3(0.0045f, 0.165f, 0.0045f), p.Aluminum);
+                var leg  = CreateCylinder($"WireRackLeg_{wire}",  vis, new Vector3(wx, 1.115f, -0.245f), new Vector3(-16f, 0f, 0f), new Vector3(0.0045f, 0.095f, 0.0045f), p.Aluminum);
+                _ = rail;
+                _ = leg;
+            }
+            CreateCylinder("WireRackCrossFront", vis, new Vector3(0f, 1.238f,  0.032f), new Vector3(0f, 0f, 90f), new Vector3(0.0055f, 0.22f, 0.0055f), p.Aluminum);
+            CreateCylinder("WireRackCrossMid",   vis, new Vector3(0f, 1.202f, -0.095f), new Vector3(0f, 0f, 90f), new Vector3(0.0055f, 0.22f, 0.0055f), p.Aluminum);
+            CreateCylinder("WireRackCrossRear",  vis, new Vector3(0f, 1.160f, -0.235f), new Vector3(0f, 0f, 90f), new Vector3(0.0055f, 0.22f, 0.0055f), p.Aluminum);
+
+            // Continuous Tractor-Feed White Paper Sheet ("GreenbarStack" — animated by Printer1403Unit!)
+            var paperRoot = new GameObject("GreenbarStack").transform;
+            paperRoot.SetParent(vis, false);
+            paperRoot.localPosition = new Vector3(0f, 1.075f, 0.005f);
+
+            // Vertical paper sheet rising from platen through the tractor sprockets
+            var sheetRise = CreateBox("PaperRise", paperRoot, new Vector3(0f, 0.025f, 0.015f), new Vector3(0.285f, 0.22f, 0.004f), matWhitePaper);
+            sheetRise.transform.localRotation = Quaternion.Euler(-14f, 0f, 0f);
+            // Draped top paper arching over the chrome wire basket toward the back
+            var sheetDrape = CreateBox("PaperDrape", paperRoot, new Vector3(0f, 0.140f, -0.105f), new Vector3(0.285f, 0.004f, 0.26f), matWhitePaper);
+            sheetDrape.transform.localRotation = Quaternion.Euler(18f, 0f, 0f);
+            // Subtle tractor pin-feed sprocket holes along left & right paper margins
+            for (int h = 0; h < 6; h++)
+            {
+                float hy = -0.045f + h * 0.030f;
+                CreateBox($"PerfL_{h}", sheetRise.transform, new Vector3(-0.465f, hy / 0.22f, 0.65f), new Vector3(0.018f, 0.028f, 0.5f), p.Charcoal);
+                CreateBox($"PerfR_{h}", sheetRise.transform, new Vector3( 0.465f, hy / 0.22f, 0.65f), new Vector3(0.018f, 0.028f, 0.5f), p.Charcoal);
+            }
+
+            var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 0.996f, 0.246f), new Vector3(0.66f, 0.014f, 0.012f), p.Aluminum);
             if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
 
             var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
             if (col != null)
             {
-                col.center = new Vector3(0f, 0.50f, 0f);
-                col.size = new Vector3(0.98f, 1.02f, 0.74f);
+                col.center = new Vector3(0f, 0.60f, 0f);
+                col.size = new Vector3(0.98f, 1.24f, 0.74f);
             }
+        }
+
+        private static Material Make3287Mat(Color color, float metallic, float smoothness, float emissionStrength = 0f)
+        {
+            var mat = new Material(ComputerRoom.Core.SafeShaderCache.LitShader);
+            mat.SetColor("_BaseColor", color);
+            mat.color = color;
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            if (emissionStrength > 0.001f)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", color * emissionStrength);
+            }
+            return mat;
         }
 
         public static void BuildBeamSpringKeyboard(Transform parent, Vector3 localPos, in DeviceMaterialPalette p)

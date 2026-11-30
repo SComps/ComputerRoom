@@ -279,7 +279,7 @@ namespace ComputerRoom.Devices
         {
             string model = (DeviceModel ?? "").ToUpperInvariant();
             if (IsClusterPrinter3287 || IsClusterDeviceType(model))
-                return 3.8f;   // IBM 3287 / ProPrinter XL dot-matrix (~260ms per line)
+                return 1.75f;  // Authentic IBM 3287 Model 2 (120 CPS bidirectional 7-wire matrix, ~570ms/line)
             if (model.StartsWith("3211"))
                 return 26.0f;  // IBM 3211 high-speed train printer (~38ms per line)
             if (model.StartsWith("3203"))
