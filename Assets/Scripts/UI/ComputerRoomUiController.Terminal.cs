@@ -64,15 +64,12 @@ namespace ComputerRoom.UI
                     _ = VaryConsoleAndSendEnterAsync(term);
             }
 
-            if (isUserTerm)
-            {
-                GUILayout.Space(6);
-                GUILayout.Label("Model:", GUILayout.Width(44));
-                DrawModelButton(term, "M2 24x80", 24, 80);
-                DrawModelButton(term, "M3 32x80", 32, 80);
-                DrawModelButton(term, "M4 43x80", 43, 80);
-                DrawModelButton(term, "M5 27x132", 27, 132);
-            }
+            GUILayout.Space(6);
+            GUILayout.Label("Model:", GUILayout.Width(44));
+            DrawModelButton(term, "M2 24x80", 24, 80);
+            DrawModelButton(term, "M3 32x80", 32, 80);
+            DrawModelButton(term, "M4 43x80", 43, 80);
+            DrawModelButton(term, "M5 27x132", 27, 132);
 
             if (cfg != null)
             {
@@ -452,7 +449,10 @@ namespace ComputerRoom.UI
             }
             else
             {
-                selected = altRows == 24 && altCols == 80;
+                var mgr = RoomDeviceManager.Instance;
+                var activeOs = MainframeOsProfiles.Parse(cfg?.MainframeOs).Os;
+                bool zosConsoleDefault = term.IsMvsConsole && (activeOs == MainframeOsType.Zos || (mgr != null && mgr.IsModernZMode));
+                selected = zosConsoleDefault ? (altRows == 43 && altCols == 80) : (altRows == 24 && altCols == 80);
             }
 
             if (selected)
@@ -460,7 +460,7 @@ namespace ComputerRoom.UI
             if (GUILayout.Button(label, GUILayout.Width(68), GUILayout.Height(26)))
             {
                 s?.SetTerminalModel(altRows, altCols);
-                if (!term.IsMvsConsole && cfg != null)
+                if (cfg != null)
                 {
                     cfg.SetSavedTerminalModel(term.CuuAddress, altRows, altCols);
                     RoomConfigService.Save(cfg);

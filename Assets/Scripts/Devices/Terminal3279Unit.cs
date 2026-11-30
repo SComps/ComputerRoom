@@ -324,12 +324,22 @@ namespace ComputerRoom.Devices
                 if (BuiltInSession == null)
                 {
                     int initRows = 24, initCols = 80;
-                    if (!IsMvsConsole &&
-                        RoomDeviceManager.Instance?.Config != null &&
-                        RoomDeviceManager.Instance.Config.TryGetSavedTerminalModel(CuuAddress, out int savedR, out int savedC))
+                    var mgr = RoomDeviceManager.Instance;
+                    if (mgr?.Config != null &&
+                        mgr.Config.TryGetSavedTerminalModel(CuuAddress, out int savedR, out int savedC))
                     {
                         initRows = savedR;
                         initCols = savedC;
+                    }
+                    else if (IsMvsConsole)
+                    {
+                        var activeOs = MainframeOsProfiles.Parse(mgr?.Config?.MainframeOs).Os;
+                        bool isZos = activeOs == MainframeOsType.Zos || (mgr != null && mgr.IsModernZMode);
+                        if (isZos)
+                        {
+                            initRows = 43; // IBM 3279 Model 4 (43x80) default for z/OS MCS Master Console
+                            initCols = 80;
+                        }
                     }
                     BuiltInSession = new J3270Session(initRows, initCols);
                 }
