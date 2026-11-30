@@ -92,8 +92,9 @@ namespace ComputerRoom.Devices
 
             if (RoomLightingController.Instance == null)
             {
+                float w = RoomScaler != null ? RoomScaler.CurrentWidth : 22f;
                 float d = RoomScaler != null ? RoomScaler.CurrentDepth : 19f;
-                RoomLightingController.CreateBesideExitDoor(RoomScaler != null ? RoomScaler.transform : null, d);
+                RoomLightingController.CreateBesideExitDoor(RoomScaler != null ? RoomScaler.transform : null, d, w);
             }
 
             if (Printer1403 != null && !Printers.Contains(Printer1403))

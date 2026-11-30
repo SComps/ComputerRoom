@@ -127,6 +127,8 @@ namespace ComputerRoom.Devices
             }
 
             // Keep perimeter wall-mounted props flush against walls whenever room expands dynamically
+            float southScaleX = width / 22f;
+            MoveIfFound("RoomLightingSwitch", new Vector3(-0.85f * southScaleX, 1.32f, -halfD + 0.06f));
             MoveIfFound("AnalogWallClock", new Vector3(0f, 2.60f, halfD - 0.04f));
             MoveIfFound("Halon1301_WarningStation", new Vector3(1.38f, 1.72f, -halfD + 0.05f));
             MoveIfFound("NoSmokingSign", new Vector3(-halfW + 0.04f, 1.68f, 2.75f));

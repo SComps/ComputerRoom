@@ -37,7 +37,7 @@ namespace ComputerRoom.Devices
         private static readonly Color NightAmbientEquator = new Color(0.028f, 0.036f, 0.054f);
         private static readonly Color NightAmbientGround = new Color(0.014f, 0.018f, 0.026f);
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0f, -0.14f, 0.032f);
+        protected override Vector3 DymoLabelLocalPosition => new Vector3(0f, -0.125f, 0.018f);
         protected override string DymoLabelText => "ROOM  LIGHTS";
 
         public override string DisplayName => "Data Center Room Lighting Switch";
@@ -45,11 +45,12 @@ namespace ComputerRoom.Devices
             ? "LIGHTS-OUT (NIGHT SHIFT) • Click or press [L] to turn overhead fluorescents ON"
             : "OVERHEAD LIGHTS ON (DAY SHIFT) • Click or press [L] for Lights-Out Mode";
 
-        public static RoomLightingController CreateBesideExitDoor(Transform parent, float roomDepth)
+        public static RoomLightingController CreateBesideExitDoor(Transform parent, float roomDepth, float roomWidth = 22f)
         {
             var go = new GameObject("RoomLightingSwitch");
             go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(-0.92f, 1.32f, -roomDepth * 0.5f + 0.05f);
+            float southScaleX = Mathf.Max(1f, roomWidth / 22f);
+            go.transform.position = new Vector3(-0.85f * southScaleX, 1.32f, -roomDepth * 0.5f + 0.06f);
             go.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
             var ctrl = go.AddComponent<RoomLightingController>();
             ctrl.UnitId = "ROOM-LIGHTS";
@@ -98,7 +99,10 @@ namespace ComputerRoom.Devices
             ivoryMat.SetColor(BaseColorId, new Color(0.92f, 0.90f, 0.82f));
             ivoryMat.SetFloat("_Smoothness", 0.50f);
 
-            // Brushed stainless-steel industrial switch wall plate
+            // Brushed stainless-steel industrial switch box + vertical conduit down to window sill (y=1.01)
+            MakePart("JunctionBackbox", transform, new Vector3(0f, 0f, -0.014f), new Vector3(0.145f, 0.21f, 0.026f), bodyMat);
+            MakePart("ConduitPost", transform, new Vector3(0f, -0.205f, -0.014f), new Vector3(0.032f, 0.21f, 0.026f), plateMat);
+            MakePart("ConduitFlange", transform, new Vector3(0f, -0.302f, -0.014f), new Vector3(0.068f, 0.018f, 0.044f), bodyMat);
             MakePart("WallPlate", transform, Vector3.zero, new Vector3(0.13f, 0.19f, 0.016f), plateMat);
             MakePart("SwitchRecess", transform, new Vector3(0f, 0.012f, 0.010f), new Vector3(0.044f, 0.072f, 0.012f), bodyMat);
 
