@@ -188,11 +188,18 @@ namespace ComputerRoom.Devices
                 ? "3287"
                 : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403");
 
-            if (string.Equals(VisualStyle, norm, StringComparison.OrdinalIgnoreCase) && VisualRoot != null && VisualRoot.childCount > 0)
-                return;
+            bool visualMatches = false;
+            if (VisualRoot != null && VisualRoot.childCount > 0)
+            {
+                bool has3287 = VisualRoot.Find("IBM3287_Authentic_v2") != null;
+                bool hasPro = VisualRoot.Find("IBMProprinterXL_v1") != null;
+                visualMatches = (norm == "3287" && has3287) ||
+                                (norm == "Proprinter" && hasPro) ||
+                                (norm == "1403" && !has3287 && !hasPro);
+            }
 
             VisualStyle = norm;
-            if (VisualRoot == null)
+            if (visualMatches || VisualRoot == null)
                 return;
 
             var palette = DeviceMaterialPalette.CreateRuntimeFallback();
