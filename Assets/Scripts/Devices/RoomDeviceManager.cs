@@ -739,6 +739,7 @@ namespace ComputerRoom.Devices
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
             if (OperatorConsole != null)
             {
+                OperatorConsole.ApplyEraVisual(useModernZ);
                 OperatorConsole.BoundConsoles = consoles;
                 HerculesDeviceInfo syscons = null;
                 foreach (var c in consoles)
@@ -833,6 +834,8 @@ namespace ComputerRoom.Devices
                 {
                     MvsConsoleTerminal.gameObject.SetActive(true);
                     MvsConsoleTerminal.BindHerculesDevice(mvsCon);
+                    if (Config != null)
+                        MvsConsoleTerminal.ApplyVisualStyle(Config.GetTerminalVisualStyle(MvsConsoleTerminal.CuuAddress, useModernZ));
                     if (MvsConsoleFallbackDesk != null)
                         MvsConsoleFallbackDesk.SetActive(false);
                 }
@@ -1159,6 +1162,8 @@ namespace ComputerRoom.Devices
                 {
                     unit.gameObject.SetActive(true);
                     unit.BindHerculesDevice(terms[i]);
+                    if (Config != null)
+                        unit.ApplyVisualStyle(Config.GetTerminalVisualStyle(unit.CuuAddress, useModernZ));
                 }
                 else
                 {

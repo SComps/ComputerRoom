@@ -74,6 +74,15 @@ namespace ComputerRoom.UI
                 DrawModelButton(term, "M5 27x132", 27, 132);
             }
 
+            if (cfg != null)
+            {
+                GUILayout.Space(6);
+                GUILayout.Label("Style:", GUILayout.Width(38));
+                DrawTerminalStyleButton(term, cfg, "3278");
+                DrawTerminalStyleButton(term, cfg, "3279");
+                DrawTerminalStyleButton(term, cfg, "3472");
+            }
+
             if (isUserTerm && session != null)
             {
                 GUILayout.Space(6);
@@ -415,6 +424,20 @@ namespace ComputerRoom.UI
                 "  Choose a saved host from the dropdown above or type a new Host, Port,\n" +
                 "  and optional LU name, then click Connect.",
                 _monoStyle, GUILayout.ExpandHeight(true));
+        }
+
+        private void DrawTerminalStyleButton(Terminal3279Unit term, RoomConfig cfg, string styleKey)
+        {
+            bool active = string.Equals(term.VisualStyle, styleKey, StringComparison.OrdinalIgnoreCase);
+            GUI.backgroundColor = active ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+            if (GUILayout.Button(styleKey, GUILayout.Width(42), GUILayout.Height(24)) && !active)
+            {
+                term.ApplyVisualStyle(styleKey);
+                cfg.SetTerminalVisualStyle(term.CuuAddress, styleKey);
+                RoomConfigService.Save(cfg);
+                _actionFeedback = $"Switched terminal {term.CuuAddress} appearance to IBM {styleKey} (saved).";
+            }
+            GUI.backgroundColor = Color.white;
         }
 
         private void DrawModelButton(Terminal3279Unit term, string label, int altRows, int altCols)

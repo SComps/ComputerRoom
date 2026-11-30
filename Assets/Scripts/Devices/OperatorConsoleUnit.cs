@@ -28,6 +28,22 @@ namespace ComputerRoom.Devices
             EnsureScreenRenderer();
         }
 
+        public void ApplyEraVisual(bool useModern3472)
+        {
+            if (VisualRoot == null)
+                return;
+
+            string expectedMarker = useModern3472 ? "Console0009_3472_v2" : "Console0009_3279_v2";
+            if (VisualRoot.Find(expectedMarker) != null)
+                return;
+
+            var palette = DeviceMaterialPalette.CreateRuntimeFallback();
+            DeviceModelBuilder.PopulateOperatorConsoleVisuals(this, VisualRoot, palette, useModern3472);
+            RebindVisualReferences();
+            RefreshDymoLabel();
+            _pollTimer = PollIntervalSeconds; // trigger immediate screen repaint on next Update
+        }
+
         public override string StatusSummary =>
             BoundDeviceInfo != null
                 ? $"{BoundDeviceInfo.DeviceType} ({BoundDeviceInfo.CuuAddress}) • {(BoundDeviceInfo.IsOpen ? "Active" : "Standby")} • Click for live Hercules console & commands"

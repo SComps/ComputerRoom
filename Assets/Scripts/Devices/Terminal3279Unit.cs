@@ -58,6 +58,46 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public string VisualStyle { get; private set; } = "3278"; // "3278", "3279", or "3472"
+
+        public void ApplyVisualStyle(string style)
+        {
+            string norm = string.Equals(style, "3279", StringComparison.OrdinalIgnoreCase)
+                ? "3279"
+                : (string.Equals(style, "3472", StringComparison.OrdinalIgnoreCase) ? "3472" : "3278");
+
+            bool visualMatches = false;
+            if (VisualRoot != null && VisualRoot.childCount > 0)
+            {
+                bool has3279 = VisualRoot.Find("IBM3279_Authentic_v1") != null;
+                bool has3472 = VisualRoot.Find("IBM3472_InfoWindow_v1") != null;
+                visualMatches = (norm == "3279" && has3279) ||
+                                (norm == "3472" && has3472) ||
+                                (norm == "3278" && !has3279 && !has3472);
+            }
+
+            VisualStyle = norm;
+            if (visualMatches || VisualRoot == null)
+                return;
+
+            var palette = DeviceMaterialPalette.CreateRuntimeFallback();
+            if (norm == "3279")
+                DeviceModelBuilder.Populate3279TerminalVisuals(this, VisualRoot, palette);
+            else if (norm == "3472")
+                DeviceModelBuilder.Populate3472InfoWindowVisuals(this, VisualRoot, palette);
+            else
+                DeviceModelBuilder.Populate3278TerminalVisuals(this, VisualRoot, palette);
+
+            _appliedLiveTex = null;
+            _crtMaterialConfigured = false;
+            RebindVisualReferences();
+            RefreshDymoLabel();
+            if (IsBuiltInConnected && _crtRenderer != null && _crtRenderer.Texture != null)
+                ApplyLiveTexture(_crtRenderer.Texture);
+            else
+                ApplyBlankUnconnectedScreen();
+        }
+
         // Optional user-specified connection target override (for unconnected user terminals)
         public string CustomHost { get; private set; } = "";
         public int CustomPort { get; private set; } = 0;

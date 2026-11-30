@@ -627,22 +627,226 @@ namespace ComputerRoom.Devices
             }
         }
 
-        /// <summary>
-        /// Sculpted IBM System Operator Console (0009): matches the rounded-corner 3278/3279
-        /// display station silhouette (pedestal, tapered rear CRT neck, rounded cowling, recessed
-        /// dark bezel, contrast knob, beam-spring keyboard) finished in classic IBM Blue on the
-        /// wider 0009 operator desk (preserving space for coffee mug, Green Card, and logbook).
-        /// </summary>
-        public static void PopulateOperatorConsoleVisuals(
-            OperatorConsoleUnit unit,
+        // =====================================================================
+        // 4b. IBM 3279 COLOR DISPLAY STATION (Authentic 1979 3279: full-width
+        //     matte-black front faceplate on chunky off-white cabinet, left
+        //     red power rocker + 3 red LEDs, right 3 IBM-blue switches + twin
+        //     rotary knobs, sloped white 3279 beam-spring keyboard w/ dark
+        //     header bar and green/red side keys)
+        // =====================================================================
+        public static void Populate3279TerminalVisuals(
+            Terminal3279Unit unit,
             Transform vis,
             in DeviceMaterialPalette p)
         {
             ClearVisualRoot(vis);
             MarkSculpted(vis);
 
-            Material matShell = p.IbmBlue;
-            Material matKnobRed = p.ButtonRed != null ? p.ButtonRed : p.Led;
+            var marker = new GameObject("IBM3279_Authentic_v1");
+            marker.transform.SetParent(vis, false);
+
+            CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
+            CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+            CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+            CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+
+            Build3279MonitorAndKeyboard(vis, p, "CrtScreen", out var screenRenderer, out var highlightRenderer);
+            if (unit != null)
+            {
+                unit.ScreenRenderer = screenRenderer;
+                unit.HighlightIndicator = highlightRenderer;
+            }
+
+            BuildOperatorChair(vis, new Vector3(0f, 0f, 0.66f), p.Charcoal, p.OffWhite);
+
+            var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
+            if (col != null)
+            {
+                col.center = new Vector3(0f, 0.68f, 0f);
+                col.size = new Vector3(1.30f, 1.38f, 0.84f);
+            }
+        }
+
+        // =====================================================================
+        // 4c. IBM 3472 INFOWINDOW DISPLAY STATION (Sleek tapered off-white CRT
+        //     with taupe-grey inner bezel, circular tilt-swivel pedestal on the
+        //     slim grey 3472 logic base w/ side louvers & rear BNC/DB-25 ports,
+        //     and iconic IBM Model M 122-key battleship keyboard)
+        // =====================================================================
+        public static void Populate3472InfoWindowVisuals(
+            Terminal3279Unit unit,
+            Transform vis,
+            in DeviceMaterialPalette p)
+        {
+            ClearVisualRoot(vis);
+            MarkSculpted(vis);
+
+            var marker = new GameObject("IBM3472_InfoWindow_v1");
+            marker.transform.SetParent(vis, false);
+
+            CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
+            CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+            CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+            CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+
+            Build3472MonitorAndKeyboard(vis, p, "CrtScreen", out var screenRenderer, out var highlightRenderer);
+            if (unit != null)
+            {
+                unit.ScreenRenderer = screenRenderer;
+                unit.HighlightIndicator = highlightRenderer;
+            }
+
+            BuildOperatorChair(vis, new Vector3(0f, 0f, 0.66f), p.Charcoal, p.OffWhite);
+
+            var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
+            if (col != null)
+            {
+                col.center = new Vector3(0f, 0.68f, 0f);
+                col.size = new Vector3(1.30f, 1.38f, 0.84f);
+            }
+        }
+
+        private static void Build3279MonitorAndKeyboard(
+            Transform vis, in DeviceMaterialPalette p, string screenObjectName,
+            out Renderer screenRenderer, out Renderer highlightRenderer)
+        {
+            Material matRedSwitch = p.ButtonRed != null ? p.ButtonRed : p.Led;
+            Material matBlueKey = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
+            Material matGreenKey = p.ButtonGreen != null ? p.ButtonGreen : p.Led;
+
+            // Low flat off-white pedestal base with center front recessed notch (matching ibm3279-side.jpg)
+            CreateBox("Base3279Body", vis, new Vector3(0f, 0.806f, -0.08f), new Vector3(0.42f, 0.082f, 0.38f), p.OffWhite);
+            CreateBox("Base3279Notch", vis, new Vector3(0f, 0.806f, 0.112f), new Vector3(0.085f, 0.044f, 0.012f), p.MatteBlack);
+
+            // Chunky off-white CRT cabinet with side service seam & upper-rear louver vents
+            float crtCy = 1.075f;
+            CreateRoundedExtrusion("Crt3279RearBody", vis, new Vector3(0f, crtCy, -0.10f), 0.575f, 0.435f, 0.38f, 0.036f, p.OffWhite);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBox($"SideSeam_{side}", vis, new Vector3(side * 0.289f, crtCy - 0.04f, -0.09f), new Vector3(0.005f, 0.005f, 0.36f), p.Charcoal);
+                for (int v = 0; v < 8; v++)
+                    CreateBox($"SideVent_{side}_{v}", vis, new Vector3(side * 0.289f, crtCy + 0.155f, -0.23f + v * 0.018f), new Vector3(0.005f, 0.048f, 0.006f), p.PebbleGrey);
+            }
+
+            // Iconic Full-Width Matte-Black Front Faceplate (matching ibm3279-front.jpg)
+            CreateRoundedExtrusion("Faceplate3279Black", vis, new Vector3(0f, crtCy, 0.105f), 0.570f, 0.425f, 0.052f, 0.034f, p.MatteBlack);
+            CreateBox("IbmTopBadge3279", vis, new Vector3(0f, crtCy + 0.178f, 0.133f), new Vector3(0.056f, 0.018f, 0.005f), p.Aluminum);
+            CreateBox("ModelPlate3279Bot", vis, new Vector3(0f, crtCy - 0.176f, 0.133f), new Vector3(0.044f, 0.022f, 0.005f), p.Aluminum);
+
+            // Far-left glowing red power rocker switch + 3 red status/convergence LEDs
+            CreateBox("PowerRocker3279Bezel", vis, new Vector3(-0.235f, crtCy - 0.115f, 0.133f), new Vector3(0.022f, 0.046f, 0.008f), p.Charcoal);
+            CreateBox("PowerRocker3279Red",   vis, new Vector3(-0.235f, crtCy - 0.115f, 0.138f), new Vector3(0.016f, 0.036f, 0.010f), matRedSwitch);
+            for (int i = 0; i < 3; i++)
+                CreateBox($"StatusRedLed_{i}", vis, new Vector3(-0.242f, crtCy + 0.145f - i * 0.018f, 0.133f), new Vector3(0.010f, 0.008f, 0.006f), matRedSwitch);
+
+            // Far-right column of 3 IBM-blue switches + twin lower-right rotary brightness/contrast knobs
+            for (int i = 0; i < 3; i++)
+                CreateBox($"BlueSwitch3279_{i}", vis, new Vector3(0.238f, crtCy + 0.135f - i * 0.032f, 0.134f), new Vector3(0.018f, 0.016f, 0.010f), matBlueKey);
+            CreateCylinder("BrightnessKnob3279", vis, new Vector3(0.236f, crtCy - 0.088f, 0.140f), new Vector3(90f, 0f, 0f), new Vector3(0.022f, 0.014f, 0.022f), p.Charcoal);
+            CreateCylinder("ContrastKnob3279",   vis, new Vector3(0.236f, crtCy - 0.136f, 0.140f), new Vector3(90f, 0f, 0f), new Vector3(0.022f, 0.014f, 0.022f), p.Charcoal);
+
+            // Live CrtScreen / ConsoleScreen centered inside the matte-black faceplate
+            var screenGo = CreateBox(screenObjectName, vis, new Vector3(0f, crtCy + 0.004f, 0.134f), new Vector3(0.390f, 0.282f, 0.008f), p.Screen3279);
+            screenRenderer = screenGo.GetComponent<Renderer>();
+
+            var hi = CreateBox("PowerLed", vis, new Vector3(-0.242f, crtCy + 0.145f, 0.136f), new Vector3(0.012f, 0.010f, 0.006f), p.Led);
+            highlightRenderer = hi.GetComponent<Renderer>();
+
+            // Heavy sloped off-white 3279 beam-spring keyboard with dark upper header & green/red side keys
+            var kbRoot = new GameObject("Keyboard3279_Detailed").transform;
+            kbRoot.SetParent(vis, false);
+            kbRoot.localPosition = new Vector3(0f, 0.774f, 0.235f);
+            kbRoot.localRotation = Quaternion.Euler(9f, 0f, 0f);
+
+            CreateBox("KbBase3279", kbRoot, new Vector3(0f, 0.014f, 0f), new Vector3(0.54f, 0.036f, 0.23f), p.OffWhite);
+            CreateBox("KbHeaderBar", kbRoot, new Vector3(0f, 0.038f, -0.082f), new Vector3(0.48f, 0.016f, 0.044f), p.MatteBlack);
+            CreateBox("KbIbmBadge", kbRoot, new Vector3(-0.195f, 0.047f, -0.082f), new Vector3(0.046f, 0.004f, 0.018f), p.Aluminum);
+            CreateBox("KbTopBlue1", kbRoot, new Vector3(0.155f, 0.048f, -0.082f), new Vector3(0.022f, 0.008f, 0.020f), matBlueKey);
+            CreateBox("KbTopBlue2", kbRoot, new Vector3(0.190f, 0.048f, -0.082f), new Vector3(0.022f, 0.008f, 0.020f), matBlueKey);
+            CreateBox("KbKeyWell",  kbRoot, new Vector3(0f, 0.032f, 0.004f), new Vector3(0.46f, 0.008f, 0.115f), p.MatteBlack);
+            CreateBox("KbAlphaWhite", kbRoot, new Vector3(-0.015f, 0.040f, 0.002f), new Vector3(0.285f, 0.012f, 0.082f), p.OffWhite);
+            CreateBox("KbSpaceBar",   kbRoot, new Vector3(-0.015f, 0.040f, 0.052f), new Vector3(0.165f, 0.012f, 0.018f), p.Charcoal);
+            CreateBox("KbLeftCluster", kbRoot, new Vector3(-0.195f, 0.040f, 0.006f), new Vector3(0.048f, 0.012f, 0.092f), p.Charcoal);
+            CreateBox("KbRightCluster", kbRoot, new Vector3(0.192f, 0.040f, 0.012f), new Vector3(0.052f, 0.012f, 0.072f), p.Charcoal);
+            CreateBox("KbRightGreenKey", kbRoot, new Vector3(0.178f, 0.042f, -0.032f), new Vector3(0.022f, 0.014f, 0.020f), matGreenKey);
+            CreateBox("KbRightRedKey",   kbRoot, new Vector3(0.206f, 0.042f, -0.032f), new Vector3(0.022f, 0.014f, 0.020f), matRedSwitch);
+        }
+
+        private static void Build3472MonitorAndKeyboard(
+            Transform vis, in DeviceMaterialPalette p, string screenObjectName,
+            out Renderer screenRenderer, out Renderer highlightRenderer)
+        {
+            Material matTaupe = Make3287Mat(new Color(0.56f, 0.55f, 0.50f), 0.06f, 0.34f);
+            Material matLogicBase = Make3287Mat(new Color(0.60f, 0.59f, 0.54f), 0.08f, 0.36f);
+            Material matBlueBtn = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
+
+            // Slim flat taupe-grey IBM 3472 logic base on the desk (with side louvers + rear BNC coax & DB-25 port)
+            CreateBox("LogicBase3472", vis, new Vector3(0f, 0.790f, -0.10f), new Vector3(0.38f, 0.052f, 0.35f), matLogicBase);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int v = 0; v < 10; v++)
+                    CreateBox($"BaseVent_{side}_{v}", vis, new Vector3(side * 0.191f, 0.790f, -0.23f + v * 0.020f), new Vector3(0.004f, 0.032f, 0.006f), p.Charcoal);
+            }
+            // Rear BNC coax connector & DB-25 port (matching 3472-base-from-rear.jpg)
+            CreateCylinder("RearBncCoax", vis, new Vector3(-0.075f, 0.790f, -0.285f), new Vector3(90f, 0f, 0f), new Vector3(0.018f, 0.022f, 0.018f), p.Aluminum);
+            CreateBox("RearDb25Port", vis, new Vector3(0.020f, 0.790f, -0.278f), new Vector3(0.068f, 0.020f, 0.010f), p.Charcoal);
+
+            // Circular taupe tilt-swivel pedestal sitting atop the logic base (matching 3472-monitor.jpg)
+            CreateCylinder("SwivelDisc3472", vis, new Vector3(0f, 0.828f, -0.09f), Vector3.zero, new Vector3(0.30f, 0.014f, 0.30f), matTaupe);
+            CreateBox("SwivelNeck3472", vis, new Vector3(0f, 0.862f, -0.09f), new Vector3(0.22f, 0.056f, 0.20f), p.OffWhite);
+            // Iconic small blue power button on lower-right lip
+            CreateBox("PowerBtn3472Blue", vis, new Vector3(0.125f, 0.858f, 0.062f), new Vector3(0.016f, 0.012f, 0.016f), matBlueBtn);
+
+            // Sleek tapered off-white InfoWindow CRT housing with rear louver strips & recessed taupe bezel
+            float crtCy = 1.078f;
+            CreateRoundedExtrusion("Crt3472RearTaper", vis, new Vector3(0f, crtCy, -0.20f), 0.37f, 0.29f, 0.18f, 0.026f, p.OffWhite);
+            CreateRoundedExtrusion("Crt3472MainShell", vis, new Vector3(0f, crtCy, -0.03f), 0.49f, 0.39f, 0.24f, 0.030f, p.OffWhite);
+            // Taupe-grey recessed front bezel frame (matching 3472-front.jpg & 3472-monitor.jpg)
+            CreateRoundedExtrusion("Bezel3472Taupe", vis, new Vector3(0f, crtCy, 0.095f), 0.455f, 0.355f, 0.036f, 0.024f, matTaupe);
+            CreateBox("InfoWindowBadge", vis, new Vector3(-0.155f, crtCy + 0.152f, 0.115f), new Vector3(0.072f, 0.018f, 0.005f), matBlueBtn);
+
+            // Live CrtScreen / ConsoleScreen seated cleanly inside the taupe bezel
+            var screenGo = CreateBox(screenObjectName, vis, new Vector3(0f, crtCy - 0.004f, 0.116f), new Vector3(0.375f, 0.272f, 0.008f), p.Screen3279);
+            screenRenderer = screenGo.GetComponent<Renderer>();
+
+            var hi = CreateBox("PowerLed", vis, new Vector3(0.185f, crtCy - 0.156f, 0.116f), new Vector3(0.018f, 0.008f, 0.006f), p.Led);
+            highlightRenderer = hi.GetComponent<Renderer>();
+
+            // Iconic IBM Model M 122-key "Battleship" Keyboard (matching 3472-front.jpg)
+            var kbRoot = new GameObject("KeyboardModelM122").transform;
+            kbRoot.SetParent(vis, false);
+            kbRoot.localPosition = new Vector3(0f, 0.772f, 0.228f);
+            kbRoot.localRotation = Quaternion.Euler(8f, 0f, 0f);
+
+            CreateBox("ModelMCase",      kbRoot, new Vector3(0f, 0.012f, 0f), new Vector3(0.55f, 0.030f, 0.225f), p.OffWhite);
+            CreateBox("ModelMOvalBadge", kbRoot, new Vector3(-0.225f, 0.030f, -0.078f), new Vector3(0.032f, 0.004f, 0.018f), p.Aluminum);
+            // 24 PF keys in 2 rows across upper deck
+            CreateBox("ModelMPfRow1", kbRoot, new Vector3(-0.045f, 0.032f, -0.080f), new Vector3(0.245f, 0.011f, 0.017f), p.PebbleGrey);
+            CreateBox("ModelMPfRow2", kbRoot, new Vector3(-0.045f, 0.032f, -0.058f), new Vector3(0.245f, 0.011f, 0.017f), p.PebbleGrey);
+            // Left 10-key function bank, main QWERTY block, inverted-T nav cluster & right numpad
+            CreateBox("ModelMLeft10",  kbRoot, new Vector3(-0.225f, 0.030f, 0.025f), new Vector3(0.052f, 0.011f, 0.098f), p.PebbleGrey);
+            CreateBox("ModelMQwerty",  kbRoot, new Vector3(-0.045f, 0.030f, 0.022f), new Vector3(0.275f, 0.011f, 0.094f), p.OffWhite);
+            CreateBox("ModelMSpace",   kbRoot, new Vector3(-0.045f, 0.030f, 0.078f), new Vector3(0.145f, 0.011f, 0.017f), p.OffWhite);
+            CreateBox("ModelMArrows",  kbRoot, new Vector3(0.132f, 0.030f, 0.025f), new Vector3(0.056f, 0.011f, 0.098f), p.PebbleGrey);
+            CreateBox("ModelMNumpad",  kbRoot, new Vector3(0.218f, 0.030f, 0.025f), new Vector3(0.088f, 0.011f, 0.098f), p.OffWhite);
+        }
+
+        /// <summary>
+        /// Sculpted IBM System Operator Console (0009): uses the classy authentic IBM 3279
+        /// (in System/370 mode) or IBM 3472 InfoWindow (in Modern IBM Z mode) on the wider
+        /// 0009 operator desk (preserving space for coffee mug, Green Card, and logbook).
+        /// </summary>
+        public static void PopulateOperatorConsoleVisuals(
+            OperatorConsoleUnit unit,
+            Transform vis,
+            in DeviceMaterialPalette p,
+            bool useModern3472 = false)
+        {
+            ClearVisualRoot(vis);
+            MarkSculpted(vis);
+
+            var marker = new GameObject(useModern3472 ? "Console0009_3472_v2" : "Console0009_3279_v2");
+            marker.transform.SetParent(vis, false);
 
             // Operator Console Desk (1.35m x 0.80m — preserves placement of desk props)
             CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.35f, 0.06f, 0.80f), p.Desk, keepCollider: true);
@@ -650,38 +854,20 @@ namespace ComputerRoom.Devices
             CreateBox("LegRight", vis, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), p.Charcoal, keepCollider: true);
             CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.32f), new Vector3(1.16f, 0.34f, 0.025f), p.Charcoal);
 
-            // Tall IBM Blue Pedestal Base (matching 3278/3279 terminal shape)
-            CreateBox("PedestalFoot", vis, new Vector3(0f, 0.780f, -0.09f), new Vector3(0.39f, 0.022f, 0.34f), p.Charcoal);
-            CreateBox("PedestalBody", vis, new Vector3(0f, 0.854f, -0.09f), new Vector3(0.38f, 0.135f, 0.31f), matShell);
-            CreateBox("PedestalCheekL", vis, new Vector3(-0.188f, 0.854f, 0.064f), new Vector3(0.016f, 0.132f, 0.020f), matShell);
-            CreateBox("PedestalCheekR", vis, new Vector3( 0.188f, 0.854f, 0.064f), new Vector3(0.016f, 0.132f, 0.020f), matShell);
-            CreateBox("PedestalRefCard", vis, new Vector3(0f, 0.848f, 0.068f), new Vector3(0.24f, 0.088f, 0.008f), p.PebbleGrey);
+            Renderer screenRenderer;
+            Renderer highlightRenderer;
+            if (useModern3472)
+                Build3472MonitorAndKeyboard(vis, p, "ConsoleScreen", out screenRenderer, out highlightRenderer);
+            else
+                Build3279MonitorAndKeyboard(vis, p, "ConsoleScreen", out screenRenderer, out highlightRenderer);
 
-            // Tapered Rear CRT Neck + Rounded-Corner IBM Blue Monitor Cowling
-            float crtCy = 1.126f;
-            CreateRoundedExtrusion("CrtRearNeck", vis, new Vector3(0f, crtCy, -0.21f), 0.44f, 0.34f, 0.20f, 0.040f, matShell);
-            CreateRoundedExtrusion("CrtOuterShell", vis, new Vector3(0f, crtCy, -0.02f), 0.57f, 0.43f, 0.30f, 0.048f, matShell);
-            CreateRoundedExtrusion("CrtFrontLip", vis, new Vector3(0f, crtCy, 0.140f), 0.57f, 0.43f, 0.055f, 0.048f, matShell);
+            if (unit != null)
+            {
+                unit.ScreenRenderer = screenRenderer;
+                unit.HighlightIndicator = highlightRenderer;
+            }
 
-            // Deeply Recessed Rounded Dark-Charcoal Inner CRT Bezel
-            CreateRoundedExtrusion("CrtInnerBezel", vis, new Vector3(0f, crtCy, 0.152f), 0.505f, 0.365f, 0.036f, 0.038f, p.Charcoal);
-            CreateBox("BezelTopBadge", vis, new Vector3(0f, 1.288f, 0.172f), new Vector3(0.052f, 0.014f, 0.006f), p.Aluminum);
-
-            // Live ConsoleScreen seated inside recessed dark bezel (exact child name expected by OperatorConsoleUnit)
-            var screenGo = CreateBox("ConsoleScreen", vis, new Vector3(-0.015f, crtCy - 0.004f, 0.170f), new Vector3(0.410f, 0.295f, 0.008f), p.Screen3279);
-            if (unit != null) unit.ScreenRenderer = screenGo.GetComponent<Renderer>();
-
-            // Right-side vertical status legend strip + lower-left contrast knob
-            CreateQuad("StatusLegendStrip", vis, new Vector3(0.222f, crtCy - 0.010f, 0.172f), new Vector3(0f, 180f, 0f), new Vector3(0.044f, 0.165f, 1f), p.Status3278);
-            CreateCylinder("ContrastKnobBarrel", vis, new Vector3(-0.220f, 0.981f, 0.184f), new Vector3(90f, 0f, 0f), new Vector3(0.024f, 0.024f, 0.024f), p.OffWhite);
-            CreateCylinder("ContrastKnobRedRing", vis, new Vector3(-0.220f, 0.981f, 0.205f), new Vector3(90f, 0f, 0f), new Vector3(0.021f, 0.004f, 0.021f), matKnobRed);
-            CreateCylinder("ContrastKnobCore", vis, new Vector3(-0.220f, 0.981f, 0.209f), new Vector3(90f, 0f, 0f), new Vector3(0.014f, 0.002f, 0.014f), p.Charcoal);
-
-            // Authentic Beam-Spring Keyboard + Left Curved Cord
-            BuildBeamSpringKeyboard(vis, new Vector3(0f, 0.775f, 0.235f), p);
-
-            var statusLed = CreateBox("StatusLed", vis, new Vector3(0.222f, 1.221f, 0.173f), new Vector3(0.026f, 0.012f, 0.008f), p.Led);
-            if (unit != null) unit.HighlightIndicator = statusLed.GetComponent<Renderer>();
+            BuildOperatorChair(vis, new Vector3(0f, 0f, 0.68f), p.Charcoal, p.OffWhite);
 
             var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
             if (col != null)

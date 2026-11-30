@@ -118,6 +118,13 @@ namespace ComputerRoom.Core
     }
 
     [Serializable]
+    public class TerminalStylePreference
+    {
+        public string Cuu = "";
+        public string Style = "Auto"; // "Auto", "3278", "3279", or "3472"
+    }
+
+    [Serializable]
     public class RoomConfig
     {
         public bool FirstRunCompleted = false;
@@ -152,6 +159,7 @@ namespace ComputerRoom.Core
         public bool LockSavedTerminalConnections = false;
         public List<TerminalModelPreference> SavedTerminalModels = new List<TerminalModelPreference>();
         public List<PrinterStylePreference> SavedPrinterStyles = new List<PrinterStylePreference>();
+        public List<TerminalStylePreference> SavedTerminalStyles = new List<TerminalStylePreference>();
         public bool AudioMuted = false;
         public float AudioMasterVolume = 1.0f;
         public float AudioPrintersVolume = 1.0f;
@@ -263,6 +271,8 @@ namespace ComputerRoom.Core
                 SavedTerminalModels = new List<TerminalModelPreference>();
             if (SavedPrinterStyles == null)
                 SavedPrinterStyles = new List<PrinterStylePreference>();
+            if (SavedTerminalStyles == null)
+                SavedTerminalStyles = new List<TerminalStylePreference>();
             AudioMasterVolume = Mathf.Clamp01(AudioMasterVolume);
             AudioPrintersVolume = Mathf.Clamp01(AudioPrintersVolume);
             AudioAmbientFansVolume = Mathf.Clamp01(AudioAmbientFansVolume);
@@ -299,6 +309,8 @@ namespace ComputerRoom.Core
                 SavedTerminalModels = new List<TerminalModelPreference>();
             if (SavedPrinterStyles == null)
                 SavedPrinterStyles = new List<PrinterStylePreference>();
+            if (SavedTerminalStyles == null)
+                SavedTerminalStyles = new List<TerminalStylePreference>();
 
             string key = cuu.Trim().ToUpperInvariant();
             for (int i = 0; i < SavedTerminalModels.Count; i++)
@@ -346,6 +358,8 @@ namespace ComputerRoom.Core
                 return;
             if (SavedPrinterStyles == null)
                 SavedPrinterStyles = new List<PrinterStylePreference>();
+            if (SavedTerminalStyles == null)
+                SavedTerminalStyles = new List<TerminalStylePreference>();
 
             string key = cuu.Trim().ToUpperInvariant();
             string norm = string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
@@ -364,6 +378,54 @@ namespace ComputerRoom.Core
             }
 
             SavedPrinterStyles.Add(new PrinterStylePreference { Cuu = key, Style = norm });
+        }
+
+        public string GetTerminalVisualStyle(string cuu, bool isModernZ)
+        {
+            if (SavedTerminalStyles != null && !string.IsNullOrWhiteSpace(cuu))
+            {
+                string key = cuu.Trim().ToUpperInvariant();
+                for (int i = 0; i < SavedTerminalStyles.Count; i++)
+                {
+                    var pref = SavedTerminalStyles[i];
+                    if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (string.Equals(pref.Style, "3278", StringComparison.OrdinalIgnoreCase)) return "3278";
+                        if (string.Equals(pref.Style, "3279", StringComparison.OrdinalIgnoreCase)) return "3279";
+                        if (string.Equals(pref.Style, "3472", StringComparison.OrdinalIgnoreCase)) return "3472";
+                        break;
+                    }
+                }
+            }
+            return isModernZ ? "3472" : "3279";
+        }
+
+        public void SetTerminalVisualStyle(string cuu, string style)
+        {
+            if (string.IsNullOrWhiteSpace(cuu))
+                return;
+            if (SavedTerminalStyles == null)
+                SavedTerminalStyles = new List<TerminalStylePreference>();
+
+            string key = cuu.Trim().ToUpperInvariant();
+            string norm = string.Equals(style, "3278", StringComparison.OrdinalIgnoreCase)
+                ? "3278"
+                : (string.Equals(style, "3279", StringComparison.OrdinalIgnoreCase)
+                    ? "3279"
+                    : (string.Equals(style, "3472", StringComparison.OrdinalIgnoreCase) ? "3472" : "Auto"));
+
+            for (int i = 0; i < SavedTerminalStyles.Count; i++)
+            {
+                var pref = SavedTerminalStyles[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    pref.Cuu = key;
+                    pref.Style = norm;
+                    return;
+                }
+            }
+
+            SavedTerminalStyles.Add(new TerminalStylePreference { Cuu = key, Style = norm });
         }
 
         public bool AddOrUpdateSavedConnection(string canonicalSpec, bool bypassAdminLock = false)
