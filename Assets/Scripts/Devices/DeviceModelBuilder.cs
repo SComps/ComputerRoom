@@ -788,8 +788,9 @@ namespace ComputerRoom.Devices
             Transform vis, in DeviceMaterialPalette p, string screenObjectName,
             out Renderer screenRenderer, out Renderer highlightRenderer)
         {
-            Material matTaupe = CloneTinted(p.PebbleGrey, new Color(0.56f, 0.55f, 0.50f));
-            Material matLogicBase = CloneTinted(p.PebbleGrey, new Color(0.60f, 0.59f, 0.54f));
+            // Use compiled scene palette assets directly (never unsaved in-memory materials)
+            Material matTaupe = p.PebbleGrey;
+            Material matLogicBase = p.PebbleGrey;
             Material matBlueBtn = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
 
             // Slim flat taupe-grey IBM 3472 logic base on the desk (with side louvers + rear BNC coax & DB-25 port)
@@ -942,23 +943,23 @@ namespace ComputerRoom.Devices
             ClearVisualRoot(vis);
             MarkSculpted(vis);
 
-            // Version marker so runtime auto-upgrade replaces legacy ProPrinter-XL geometry
-            var v2Marker = new GameObject("IBM3287_Authentic_v2");
-            v2Marker.transform.SetParent(vis, false);
+            // Version marker so runtime auto-upgrade replaces any older 3287 prefab geometry
+            var v3Marker = new GameObject("IBM3287_Authentic_v3");
+            v3Marker.transform.SetParent(vis, false);
 
-            // Clone compiled scene palette materials so URP shader variants are 100% valid in standalone builds (never magenta!)
-            Material matIvoryArm = CloneTinted(p.OffWhite, new Color(0.87f, 0.85f, 0.74f));
-            Material matOrangeSwitch = CloneTinted(p.ButtonRed != null ? p.ButtonRed : p.OffWhite, new Color(0.92f, 0.34f, 0.08f));
-            Material matRedWindow = CloneTinted(p.Charcoal, new Color(0.28f, 0.04f, 0.04f));
-            Material matWhitePaper = CloneTinted(p.OffWhite, new Color(0.96f, 0.96f, 0.94f));
-            Material matTinsel = CloneTinted(p.Aluminum, new Color(0.86f, 0.82f, 0.64f));
+            // Use 100% compiled palette asset materials (never unsaved in-memory Materials -> zero magenta in prefabs or builds!)
+            Material matIvoryArm = p.ManilaCard != null ? p.ManilaCard : p.OffWhite;
+            Material matOrangeSwitch = p.ButtonRed != null ? p.ButtonRed : p.Led;
+            Material matRedWindow = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
+            Material matPaper = p.Greenbar != null ? p.Greenbar : p.OffWhite;
+            Material matTinsel = p.Aluminum != null ? p.Aluminum : p.SteelFrame;
 
             // Compact Printer Workstation Stand (0.94m wide x 0.68m deep, matching 3279 terminal desks)
             CreateBox("StandTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(0.94f, 0.045f, 0.68f), p.Desk, keepCollider: true);
             CreateBox("StandLegL", vis, new Vector3(-0.42f, 0.36f, 0f), new Vector3(0.05f, 0.72f, 0.60f), p.Charcoal, keepCollider: true);
             CreateBox("StandLegR", vis, new Vector3(0.42f, 0.36f, 0f), new Vector3(0.05f, 0.72f, 0.60f), p.Charcoal, keepCollider: true);
             CreateBox("LowerPaperShelf", vis, new Vector3(0f, 0.22f, -0.02f), new Vector3(0.80f, 0.028f, 0.46f), p.SteelFrame);
-            CreateBox("FanfoldSupplyBox", vis, new Vector3(0f, 0.31f, -0.02f), new Vector3(0.44f, 0.14f, 0.32f), matWhitePaper);
+            CreateBox("FanfoldSupplyBox", vis, new Vector3(0f, 0.31f, -0.02f), new Vector3(0.44f, 0.14f, 0.32f), matPaper);
 
             // Rubber feet & dark lower sub-frame plinth (y = 0.763..0.782m)
             CreateBox("ChassisSubFrame", vis, new Vector3(0f, 0.774f, 0.0f), new Vector3(0.64f, 0.022f, 0.46f), p.Charcoal);
@@ -1100,11 +1101,11 @@ namespace ComputerRoom.Devices
             paperRoot.SetParent(vis, false);
             paperRoot.localPosition = new Vector3(0f, 1.075f, 0.005f);
 
-            // Vertical paper sheet rising from platen through the tractor sprockets
-            var sheetRise = CreateBox("PaperRise", paperRoot, new Vector3(0f, 0.025f, 0.015f), new Vector3(0.285f, 0.22f, 0.004f), matWhitePaper);
+            // Vertical greenbar paper sheet rising from platen through the tractor sprockets
+            var sheetRise = CreateBox("PaperRise", paperRoot, new Vector3(0f, 0.025f, 0.015f), new Vector3(0.285f, 0.22f, 0.004f), matPaper);
             sheetRise.transform.localRotation = Quaternion.Euler(-14f, 0f, 0f);
-            // Draped top paper arching over the chrome wire basket toward the back
-            var sheetDrape = CreateBox("PaperDrape", paperRoot, new Vector3(0f, 0.140f, -0.105f), new Vector3(0.285f, 0.004f, 0.26f), matWhitePaper);
+            // Draped top greenbar paper arching over the chrome wire basket toward the back
+            var sheetDrape = CreateBox("PaperDrape", paperRoot, new Vector3(0f, 0.140f, -0.105f), new Vector3(0.285f, 0.004f, 0.26f), matPaper);
             sheetDrape.transform.localRotation = Quaternion.Euler(18f, 0f, 0f);
             // Subtle tractor pin-feed sprocket holes along left & right paper margins
             for (int h = 0; h < 6; h++)

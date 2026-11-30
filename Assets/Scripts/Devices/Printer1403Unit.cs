@@ -191,7 +191,7 @@ namespace ComputerRoom.Devices
             bool visualMatches = false;
             if (VisualRoot != null && VisualRoot.childCount > 0)
             {
-                bool has3287 = VisualRoot.Find("IBM3287_Authentic_v2") != null;
+                bool has3287 = VisualRoot.Find("IBM3287_Authentic_v3") != null;
                 bool hasPro = VisualRoot.Find("IBMProprinterXL_v1") != null;
                 visualMatches = (norm == "3287" && has3287) ||
                                 (norm == "Proprinter" && hasPro) ||

@@ -145,7 +145,7 @@ namespace ComputerRoom.Devices
 
             var existingEaselCheck = GameObject.Find("BlinkenlichtenEasel");
             bool needsEaselUpgrade = existingEaselCheck == null || existingEaselCheck.transform.Find("PoleSign_v2") == null;
-            bool needs3287Upgrade = Printer3287 == null || Printer3287.VisualRoot == null || Printer3287.VisualRoot.Find("IBM3287_Authentic_v2") == null;
+            bool needs3287Upgrade = Printer3287 == null || Printer3287.VisualRoot == null || Printer3287.VisualRoot.Find("IBM3287_Authentic_v3") == null;
 
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
