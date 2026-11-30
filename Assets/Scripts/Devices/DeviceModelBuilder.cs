@@ -825,60 +825,23 @@ namespace ComputerRoom.Devices
             var hi = CreateBox("PowerLed", vis, new Vector3(0.185f, crtCy - 0.156f, 0.116f), new Vector3(0.018f, 0.008f, 0.006f), p.Led);
             highlightRenderer = hi.GetComponent<Renderer>();
 
-            // Iconic IBM Model M 122-key "Battleship" Keyboard with individual sculpted keycaps (matching 3472-front.jpg)
+            // Iconic IBM Model M 122-key "Battleship" Keyboard with high-res photorealistic top plate (matching infowindow-kb-close.jpg)
             var kbRoot = new GameObject("KeyboardModelM122").transform;
             kbRoot.SetParent(vis, false);
-            kbRoot.localPosition = new Vector3(0f, 0.772f, 0.228f);
-            kbRoot.localRotation = Quaternion.Euler(8f, 0f, 0f);
+            kbRoot.localPosition = new Vector3(0f, 0.774f, 0.228f);
+            kbRoot.localRotation = Quaternion.Euler(9f, 0f, 0f);
 
-            CreateBox("ModelMCase",      kbRoot, new Vector3(0f, 0.012f, 0f), new Vector3(0.56f, 0.030f, 0.23f), p.OffWhite);
-            CreateBox("ModelMOvalBadge", kbRoot, new Vector3(-0.230f, 0.029f, -0.080f), new Vector3(0.032f, 0.004f, 0.018f), p.Aluminum);
-            CreateBox("ModelMKeyWell",   kbRoot, new Vector3(0f, 0.026f, 0.012f), new Vector3(0.525f, 0.006f, 0.185f), p.Charcoal);
+            // Sculpted wedge body (slightly thicker at the rear for authentic Model M profile) + dark bottom bezel
+            CreateBox("ModelMBaseFoot", kbRoot, new Vector3(0f, 0.004f, -0.004f), new Vector3(0.545f, 0.008f, 0.220f), p.Charcoal);
+            CreateBox("ModelMCase",     kbRoot, new Vector3(0f, 0.018f,  0f),     new Vector3(0.560f, 0.026f, 0.236f), p.OffWhite);
+            CreateBox("ModelMRearStep", kbRoot, new Vector3(0f, 0.026f, -0.088f), new Vector3(0.556f, 0.014f, 0.056f), p.OffWhite);
 
-            // 24 PF keys in 2 rows of 12 individual sculpted keys across upper deck
-            for (int row = 0; row < 2; row++)
-            {
-                float pz = -0.080f + row * 0.020f;
-                for (int col = 0; col < 12; col++)
-                {
-                    float px = -0.158f + col * 0.020f + (col / 4) * 0.008f;
-                    Material pfMat = ((col / 4) % 2 == 0) ? p.PebbleGrey : p.OffWhite;
-                    CreateBox($"PFKey_{row}_{col}", kbRoot, new Vector3(px, 0.034f, pz), new Vector3(0.016f, 0.011f, 0.016f), pfMat);
-                }
-            }
+            // Razor-sharp photorealistic 122-key Model M top deck (PF1-24, left 10-key, QWERTY, cross arrows, numpad & oval IBM badge)
+            Material matModelM = GetModelM122KeyboardMaterial(p);
+            CreateQuad("KbdKeycapDeck", kbRoot, new Vector3(0f, 0.0335f, 0.002f), new Vector3(90f, 180f, 0f), new Vector3(0.548f, 0.228f, 1f), matModelM);
 
-            // Left 10-key function cluster (2 cols x 5 rows)
-            for (int r = 0; r < 5; r++)
-            {
-                float kz = -0.018f + r * 0.021f;
-                CreateBox($"MLeftA_{r}", kbRoot, new Vector3(-0.236f, 0.033f, kz), new Vector3(0.017f, 0.010f, 0.017f), p.PebbleGrey);
-                CreateBox($"MLeftB_{r}", kbRoot, new Vector3(-0.215f, 0.033f, kz), new Vector3(0.017f, 0.010f, 0.017f), p.PebbleGrey);
-            }
-
-            // Main QWERTY deck using high-res textured keycap plate + sculpted bottom spacebar row
-            CreateBox("KbdKeycapDeck", kbRoot, new Vector3(-0.048f, 0.032f, 0.022f), new Vector3(0.285f, 0.010f, 0.104f), p.KeyboardTop);
-
-            // Inverted-T navigation & cursor cluster
-            for (int c = 0; c < 3; c++)
-            {
-                float nx = 0.114f + c * 0.019f;
-                CreateBox($"MNavTop_{c}", kbRoot, new Vector3(nx, 0.033f, -0.018f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
-                CreateBox($"MNavMid_{c}", kbRoot, new Vector3(nx, 0.033f,  0.003f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
-                CreateBox($"MNavBot_{c}", kbRoot, new Vector3(nx, 0.033f,  0.066f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
-            }
-            CreateBox("MNavUp", kbRoot, new Vector3(0.133f, 0.033f, 0.045f), new Vector3(0.015f, 0.010f, 0.016f), p.PebbleGrey);
-
-            // Right numeric keypad (4 cols x 5 rows)
-            for (int r = 0; r < 5; r++)
-            {
-                float kz = -0.018f + r * 0.021f;
-                for (int c = 0; c < 4; c++)
-                {
-                    float kx = 0.184f + c * 0.020f;
-                    Material km = (c == 3 || r == 0) ? p.PebbleGrey : p.OffWhite;
-                    CreateBox($"MNumpad_{r}_{c}", kbRoot, new Vector3(kx, 0.033f, kz), new Vector3(0.016f, 0.010f, 0.017f), km);
-                }
-            }
+            // Coiled dark-grey cable exiting rear-right of keyboard toward logic base
+            CreateCylinder("ModelMCable", kbRoot, new Vector3(0.18f, 0.016f, -0.145f), new Vector3(90f, 22f, 0f), new Vector3(0.012f, 0.055f, 0.012f), p.Charcoal);
         }
 
         /// <summary>
@@ -1124,6 +1087,34 @@ namespace ComputerRoom.Devices
                 col.center = new Vector3(0f, 0.60f, 0f);
                 col.size = new Vector3(0.98f, 1.24f, 0.74f);
             }
+        }
+
+        private static Material _cachedModelM122Mat;
+
+        private static Material GetModelM122KeyboardMaterial(in DeviceMaterialPalette p)
+        {
+            if (_cachedModelM122Mat != null)
+                return _cachedModelM122Mat;
+
+            var tex = Resources.Load<Texture2D>("Textures/ModernZ/model_m_122_top");
+            if (tex == null)
+                return p.KeyboardTop;
+
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            // Clone compiled KeyboardTop or OffWhite scene material so URP shader variants are guaranteed valid in builds
+            Material baseMat = p.KeyboardTop != null ? p.KeyboardTop : p.OffWhite;
+            var mat = new Material(baseMat);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            mat.mainTexture = tex;
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.28f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.04f);
+            _cachedModelM122Mat = mat;
+            return _cachedModelM122Mat;
         }
 
         private static Material CloneTinted(Material source, Color tint)
