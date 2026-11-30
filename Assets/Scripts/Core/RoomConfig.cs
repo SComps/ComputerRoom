@@ -125,6 +125,13 @@ namespace ComputerRoom.Core
     }
 
     [Serializable]
+    public class TerminalLastConnectionPreference
+    {
+        public string Cuu = "";
+        public string ConnectionSpec = ""; // canonical "[lu@]host:port"
+    }
+
+    [Serializable]
     public class RoomConfig
     {
         public bool FirstRunCompleted = false;
@@ -160,6 +167,7 @@ namespace ComputerRoom.Core
         public List<TerminalModelPreference> SavedTerminalModels = new List<TerminalModelPreference>();
         public List<PrinterStylePreference> SavedPrinterStyles = new List<PrinterStylePreference>();
         public List<TerminalStylePreference> SavedTerminalStyles = new List<TerminalStylePreference>();
+        public List<TerminalLastConnectionPreference> SavedTerminalLastConnections = new List<TerminalLastConnectionPreference>();
         public bool AudioMuted = false;
         public float AudioMasterVolume = 1.0f;
         public float AudioPrintersVolume = 1.0f;
@@ -378,6 +386,48 @@ namespace ComputerRoom.Core
             }
 
             SavedPrinterStyles.Add(new PrinterStylePreference { Cuu = key, Style = norm });
+        }
+
+        public string GetTerminalLastConnection(string cuu)
+        {
+            if (SavedTerminalLastConnections == null || string.IsNullOrWhiteSpace(cuu))
+                return "";
+
+            string key = cuu.Trim().ToUpperInvariant();
+            for (int i = 0; i < SavedTerminalLastConnections.Count; i++)
+            {
+                var pref = SavedTerminalLastConnections[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                    return (pref.ConnectionSpec ?? "").Trim();
+            }
+            return "";
+        }
+
+        public void SetTerminalLastConnection(string cuu, string canonicalSpec)
+        {
+            if (string.IsNullOrWhiteSpace(cuu) || string.IsNullOrWhiteSpace(canonicalSpec))
+                return;
+            if (SavedTerminalLastConnections == null)
+                SavedTerminalLastConnections = new List<TerminalLastConnectionPreference>();
+
+            string key = cuu.Trim().ToUpperInvariant();
+            string spec = canonicalSpec.Trim();
+            for (int i = 0; i < SavedTerminalLastConnections.Count; i++)
+            {
+                var pref = SavedTerminalLastConnections[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    pref.Cuu = key;
+                    pref.ConnectionSpec = spec;
+                    return;
+                }
+            }
+
+            SavedTerminalLastConnections.Add(new TerminalLastConnectionPreference
+            {
+                Cuu = key,
+                ConnectionSpec = spec
+            });
         }
 
         public string GetTerminalVisualStyle(string cuu, bool isModernZ)

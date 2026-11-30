@@ -196,6 +196,7 @@ namespace ComputerRoom.UI
         private void PopulateTerminalConnectionInputs(Terminal3279Unit term)
         {
             if (term == null) return;
+            term.ApplySavedLastConnection(RoomDeviceManager.Instance?.Config);
             _termHostInput = term.ActiveTargetHost ?? "";
             _termPortInput = (term.ActiveTargetPort > 0 ? term.ActiveTargetPort : 3270).ToString();
             _termLuInput = term.ActiveTargetLu ?? "";
@@ -390,13 +391,14 @@ namespace ComputerRoom.UI
                     _termLuInput = spec.LuName ?? "";
                     _termConnDropdownOpen = false;
 
-                    if (!isAdminLocked && _termAutoSaveConnection && cfg != null)
+                    term.SetCustomConnectionTarget(spec.Host, spec.Port, spec.LuName);
+                    if (cfg != null)
                     {
-                        cfg.AddOrUpdateSavedConnection(canonical);
+                        if (!isAdminLocked && _termAutoSaveConnection)
+                            cfg.AddOrUpdateSavedConnection(canonical);
+                        cfg.SetTerminalLastConnection(term.CuuAddress, canonical);
                         RoomConfigService.Save(cfg);
                     }
-
-                    term.SetCustomConnectionTarget(spec.Host, spec.Port, spec.LuName);
                     _ = ConnectJ3270Async(term);
                 }
             }

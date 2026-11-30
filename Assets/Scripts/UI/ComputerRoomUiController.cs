@@ -270,6 +270,9 @@ namespace ComputerRoom.UI
             if (term.IsMvsConsole)
                 RoomDeviceManager.Instance?.AlertSystem?.AcknowledgeAndClear();
 
+            if (!term.IsMvsConsole)
+                term.ApplySavedLastConnection(RoomDeviceManager.Instance?.Config);
+
             if (!term.IsBuiltInConnected)
                 _ = ConnectJ3270Async(term);
 

@@ -156,6 +156,16 @@ namespace ComputerRoom.Devices
             CustomLuName = "";
         }
 
+        public void ApplySavedLastConnection(RoomConfig cfg)
+        {
+            if (IsMvsConsole || HasCustomTarget || cfg == null)
+                return;
+
+            string last = cfg.GetTerminalLastConnection(CuuAddress);
+            if (!string.IsNullOrWhiteSpace(last) && TerminalConnectionSpec.TryParse(last, out var spec, out _))
+                SetCustomConnectionTarget(spec.Host, spec.Port, spec.LuName);
+        }
+
         public string ActiveTargetHost => HasCustomTarget ? CustomHost : ResolvedHerculesHost;
         public int ActiveTargetPort => HasCustomTarget ? CustomPort : ResolvedHerculesPort;
         public string ActiveTargetLu => HasCustomTarget
