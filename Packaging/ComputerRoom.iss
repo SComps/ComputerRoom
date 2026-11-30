@@ -156,8 +156,12 @@ Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; Working
 [Run]
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainframe Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
-#if Str(IncludeTk5) != "0"
+[UninstallDelete]
+; Remove all runtime-created files (Hercules logs, printer/punch output, shadow disks, configs) and the install folder itself
+Type: filesandordirs; Name: "{app}"
+
 [Code]
+#if Str(IncludeTk5) != "0"
 var
   KeepExistingTk5: Boolean;
   LastPromptedTk5Dir: String;
@@ -253,7 +257,6 @@ begin
   Result := S;
 end;
 #elif BundleEdition == "Vm370Ce"
-[Code]
 var
   KeepExistingVm370: Boolean;
   LastPromptedVm370Dir: String;
@@ -349,3 +352,54 @@ begin
   Result := S;
 end;
 #endif
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  LocalLowRoot, CompanyDir, AppDataDir: String;
+#if BundleEdition == "Vm370Ce" || Str(IncludeTk5) != "0"
+  EditionDir: String;
+#endif
+  HasTk5Data, HasVm370Data, HasViewerData: Boolean;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    // Unity persistentDataPath on Windows: %USERPROFILE%\AppData\LocalLow\ComputerRoom\ComputerRoom
+    LocalLowRoot := ExpandFileName(ExpandConstant('{localappdata}\..\LocalLow'));
+    CompanyDir := LocalLowRoot + '\ComputerRoom';
+    AppDataDir := CompanyDir + '\ComputerRoom';
+
+#if BundleEdition == "Vm370Ce"
+    EditionDir := AppDataDir + '\vm370';
+    if DirExists(EditionDir) then
+      DelTree(EditionDir, True, True, True);
+#elif Str(IncludeTk5) != "0"
+    EditionDir := AppDataDir + '\tk5';
+    if DirExists(EditionDir) then
+      DelTree(EditionDir, True, True, True);
+#else
+    // Viewer-Only stores its config/profiles/ExternalData directly in AppDataDir
+    if FileExists(AppDataDir + '\computer_room_config.json') then
+      DeleteFile(AppDataDir + '\computer_room_config.json');
+    if DirExists(AppDataDir + '\profiles') then
+      DelTree(AppDataDir + '\profiles', True, True, True);
+    if DirExists(AppDataDir + '\ExternalData') then
+      DelTree(AppDataDir + '\ExternalData', True, True, True);
+#endif
+
+    // If no other Computer Room edition has AppData remaining, remove the entire LocalLow\ComputerRoom tree and Unity PlayerPrefs
+    HasTk5Data := DirExists(AppDataDir + '\tk5');
+    HasVm370Data := DirExists(AppDataDir + '\vm370');
+    HasViewerData := FileExists(AppDataDir + '\computer_room_config.json') or DirExists(AppDataDir + '\profiles');
+
+    if (not HasTk5Data) and (not HasVm370Data) and (not HasViewerData) then
+    begin
+      if DirExists(CompanyDir) then
+        DelTree(CompanyDir, True, True, True);
+      RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\ComputerRoom');
+    end;
+
+    // Ensure the install directory itself is completely removed
+    if DirExists(ExpandConstant('{app}')) then
+      DelTree(ExpandConstant('{app}'), True, True, True);
+  end;
+end;
