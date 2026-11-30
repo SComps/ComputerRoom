@@ -1641,8 +1641,19 @@ namespace ComputerRoom.UI
 
         private void DrawCardUnitBody(CardReaderPunchUnit card)
         {
-            _cardTab = GUILayout.Toolbar(_cardTab, new[] { "Card Reader (Submit Deck)", "Card Punch (Inspect Output)" });
-            GUILayout.Space(6);
+            if (card.Role == CardUnitRole.Reader3505)
+            {
+                _cardTab = 0;
+            }
+            else if (card.Role == CardUnitRole.Punch3525)
+            {
+                _cardTab = 1;
+            }
+            else
+            {
+                _cardTab = GUILayout.Toolbar(_cardTab, new[] { "Card Reader (Submit Deck)", "Card Punch (Inspect Output)" });
+                GUILayout.Space(6);
+            }
 
             if (_cardTab == 0)
             {
