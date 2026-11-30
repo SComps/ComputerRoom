@@ -787,6 +787,21 @@ namespace ComputerRoom.Devices
                     }
                 }
 
+                // Fallback: if 0010 was classified under Terminal3270 (e.g. Hercules omitted GROUP=CONSOLE while open)
+                if (mvsCon == null)
+                {
+                    foreach (var t in allTermsForConsoleCheck)
+                    {
+                        if (t.CuuAddress == "0010" ||
+                            string.Equals(t.TerminalGroup, "CONSOLE", StringComparison.OrdinalIgnoreCase))
+                        {
+                            mvsCon = t;
+                            claimedConsoleCuus.Add(t.CuuAddress);
+                            break;
+                        }
+                    }
+                }
+
                 // When no 0009/0010/GROUP=CONSOLE exists (e.g. z/OS ADCD or custom Hercules setups),
                 // bind the first available 3270 terminal (preferring an unconnected ungrouped console
                 // like 0061 over host-occupied 0060, or falling back to the first free 3270 regardless of LU).

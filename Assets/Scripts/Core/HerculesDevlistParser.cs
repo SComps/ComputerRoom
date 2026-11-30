@@ -57,7 +57,7 @@ namespace ComputerRoom.Core
 
                     var remainder = match.Groups[4].Value.Trim();
                     ParseRemainder(dev, remainder);
-                    dev.Category = ClassifyDevice(dev.DeviceType, remainder);
+                    dev.Category = ClassifyDevice(dev.CuuAddress, dev.DeviceType, remainder);
 
                     // Ignore devices that cannot be represented as physical computer room cabinets
                     // (e.g. CTCA/CTCT, QETH, LCS, OSA, 3705/2703 comms).
@@ -280,16 +280,19 @@ namespace ComputerRoom.Core
                    deviceType.StartsWith("3289", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static HerculesDeviceCategory ClassifyDevice(string devType, string remainder)
+        private static HerculesDeviceCategory ClassifyDevice(string cuu, string devType, string remainder)
         {
             if (devType.StartsWith("3215") || devType.StartsWith("1052"))
                 return HerculesDeviceCategory.Console;
 
             if (devType.StartsWith("3270") || devType.StartsWith("3279") || devType.StartsWith("3278"))
             {
-                if (!string.IsNullOrEmpty(remainder) &&
-                    (remainder.IndexOf("GROUP=CONSOLE", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     Regex.IsMatch(remainder, @"\bCONS(OLE)?\b", RegexOptions.IgnoreCase)))
+                // Hercules omits GROUP=CONSOLE from `devlist` once 0010 is `open` (connected),
+                // so recognize canonical 0010 3270 Master Console by CUU as well as GROUP=CONSOLE/CONS.
+                if (string.Equals(cuu, "0010", StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(remainder) &&
+                     (remainder.IndexOf("GROUP=CONSOLE", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      Regex.IsMatch(remainder, @"\bCONS(OLE)?\b", RegexOptions.IgnoreCase))))
                     return HerculesDeviceCategory.Console;
                 return HerculesDeviceCategory.Terminal3270;
             }

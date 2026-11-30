@@ -383,7 +383,12 @@ namespace ComputerRoom.Devices
                     RoomDeviceManager.Instance?.LatestSnapshot != null &&
                     BoundDeviceInfo.TerminalPort != RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port;
 
+                bool isS370Canonical0010 = IsMvsConsole &&
+                    string.Equals(CuuAddress, "0010", StringComparison.OrdinalIgnoreCase) &&
+                    (RoomDeviceManager.Instance == null || !RoomDeviceManager.Instance.IsModernZMode);
+
                 bool isUngroupedConsole = IsMvsConsole &&
+                    !isS370Canonical0010 &&
                     BoundDeviceInfo != null &&
                     string.IsNullOrWhiteSpace(BoundDeviceInfo.TerminalGroup);
 
