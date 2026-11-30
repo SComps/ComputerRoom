@@ -247,6 +247,13 @@ echo "To remove completely, run: rm -rf \"$INSTALL_DIR\""
 Write-UnixLfFile (Join-Path $BuildDir "uninstall.sh") $uninstallSh
 
 if ($buildFullTk5 -and (Test-Path $Tk5Src)) {
+    if (-not (Test-Path (Join-Path $Tk5Src "conf\tk5.cnf")) -and (Test-Path (Join-Path $Tk5Src "mvs-tk5\conf\tk5.cnf"))) {
+        Write-Warning "Detected double-nested mvs-tk5\mvs-tk5\ directory; using inner mvs-tk5 folder."
+        $Tk5Src = Join-Path $Tk5Src "mvs-tk5"
+    }
+    if (-not (Test-Path (Join-Path $Tk5Src "conf\tk5.cnf"))) {
+        throw "Invalid mvs-tk5 source at '$Tk5Src': missing conf\tk5.cnf. Ensure mvs-tk5 is not nested inside an extra subfolder."
+    }
     Write-Host "      Syncing mvs-tk5 into $Tk5Dst via robocopy /MIR..." -ForegroundColor Yellow
     & robocopy $Tk5Src $Tk5Dst /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if ($LASTEXITCODE -ge 8) {
