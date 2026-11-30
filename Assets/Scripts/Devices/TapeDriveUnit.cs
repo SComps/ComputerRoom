@@ -9,7 +9,7 @@ namespace ComputerRoom.Devices
         public Transform LowerReel;
         public Renderer ReadyLedRenderer;
         public float IdleReelSpinSpeed = 0f;
-        public float ActiveReelSpinSpeed = 360f;
+        public float ActiveReelSpinSpeed = 420f;
 
         public string MountedFilePath { get; private set; } = "";
         public bool HasTapeMounted => !string.IsNullOrEmpty(MountedFilePath) && MountedFilePath != "*";
@@ -17,24 +17,54 @@ namespace ComputerRoom.Devices
 
         private int _lastIoCount = -1;
         private float _activityTimer;
+        private float _airLoadProgress = 1f;
+        private bool _isAirLoading;
         private AudioSource _whisperSource;
-        private Renderer _vacuumColumnGlow;
+
+        // Authentic 3420 3D animated mechanics (built at runtime on VisualRoot)
+        private Transform _leftReelPivot;
+        private Transform _rightReelPivot;
+        private GameObject _leftMountedReelVisual;
+        private GameObject _rightTapePackVisual;
+        private Transform _capstanPivot;
+        private Transform _leftLoopRoot;
+        private Transform _leftLoopLegOuter;
+        private Transform _leftLoopLegInner;
+        private Transform _leftLoopBottom;
+        private Transform _rightLoopRoot;
+        private Transform _rightLoopLegOuter;
+        private Transform _rightLoopLegInner;
+        private Transform _rightLoopBottom;
+        private Renderer _leftColumnBacklight;
+        private Renderer _rightColumnBacklight;
+
+        // Servo simulation state for realistic start-stop 3420 tape motion
+        private float _servoPhase;
+        private float _leftLoopDepth = 0.55f;   // 0 = top of column, 1 = bottom of column
+        private float _rightLoopDepth = 0.55f;
+        private float _leftReelVel;
+        private float _rightReelVel;
+        private float _capstanVel;
+
+        private const float ColumnTopY = 0.925f;
+        private const float ColumnUsableHeight = 0.39f;
 
         private void Awake()
         {
             _whisperSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.TapeWhisper, 0.09f, 6f);
-            RemoveLegacyReelCovers();
-            EnsureVacuumColumnGlow();
+            RemoveLegacyCovers();
+            EnsureAuthentic3420Visuals();
+            SyncMountedVisuals(instantLoad: true);
         }
 
-        private void RemoveLegacyReelCovers()
+        private void RemoveLegacyCovers()
         {
-            if (UpperReel != null)
+            if (UpperReel != null && UpperReel.name == "UpperTapeReel")
             {
                 Destroy(UpperReel.gameObject);
                 UpperReel = null;
             }
-            if (LowerReel != null)
+            if (LowerReel != null && LowerReel.name == "LowerTapeReel")
             {
                 Destroy(LowerReel.gameObject);
                 LowerReel = null;
@@ -45,40 +75,322 @@ namespace ComputerRoom.Devices
                 if (u != null) Destroy(u.gameObject);
                 var l = VisualRoot.Find("LowerTapeReel");
                 if (l != null) Destroy(l.gameObject);
+                var oldGlow = VisualRoot.Find("VacuumColumnGlowStrip");
+                if (oldGlow != null) Destroy(oldGlow.gameObject);
             }
         }
 
-        private void EnsureVacuumColumnGlow()
+        private void EnsureAuthentic3420Visuals()
         {
-            if (_vacuumColumnGlow != null || VisualRoot == null) return;
-            var existing = VisualRoot.Find("VacuumColumnGlowStrip");
+            if (VisualRoot == null) return;
+
+            var existing = VisualRoot.Find("Tape3420_MechanicsRoot");
             if (existing != null)
             {
-                _vacuumColumnGlow = existing.GetComponent<Renderer>();
+                BindExistingMechanics(existing);
                 return;
             }
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = "VacuumColumnGlowStrip";
-            go.transform.SetParent(VisualRoot, false);
-            go.transform.localPosition = new Vector3(0f, 0.72f, 0.396f);
-            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            go.transform.localScale = new Vector3(0.56f, 0.52f, 1f);
-            Destroy(go.GetComponent<Collider>());
 
             var shader = ComputerRoom.Core.SafeShaderCache.LitShader;
-            var mat = new Material(shader);
-            mat.SetFloat("_Surface", 1f);
-            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetInt("_ZWrite", 0);
-            mat.renderQueue = 3000;
-            mat.SetColor("_BaseColor", new Color(0.20f, 0.55f, 0.85f, 0.0f));
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", Color.black);
+            Material MakeMat(Color color, float metallic = 0.1f, float smoothness = 0.45f, bool emissive = false)
+            {
+                var m = new Material(shader);
+                m.SetColor(BaseColorId, color);
+                m.SetFloat("_Metallic", metallic);
+                m.SetFloat("_Smoothness", smoothness);
+                if (emissive)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor(EmissionColorId, Color.black);
+                }
+                return m;
+            }
+
+            var matCharcoal = MakeMat(new Color(0.11f, 0.12f, 0.14f), 0.15f, 0.35f);
+            var matChamber = MakeMat(new Color(0.08f, 0.09f, 0.11f), 0.10f, 0.25f);
+            var matAluminum = MakeMat(new Color(0.78f, 0.80f, 0.83f), 0.78f, 0.65f);
+            var matDarkSteel = MakeMat(new Color(0.32f, 0.34f, 0.37f), 0.65f, 0.55f);
+            var matFlange = MakeMat(new Color(0.22f, 0.24f, 0.27f), 0.20f, 0.60f);
+            var matTapeOxide = MakeMat(new Color(0.18f, 0.10f, 0.06f), 0.18f, 0.72f);
+            var matIbmBlue = MakeMat(new Color(0.10f, 0.42f, 0.74f), 0.15f, 0.55f);
+            var matWhite = MakeMat(new Color(0.92f, 0.92f, 0.90f), 0.05f, 0.50f);
+            var matColBack = MakeMat(new Color(0.68f, 0.78f, 0.84f), 0.05f, 0.35f, emissive: true);
+
+            var mechRoot = new GameObject("Tape3420_MechanicsRoot").transform;
+            mechRoot.SetParent(VisualRoot, false);
+
+            // =====================================================================
+            // 1. UPPER TAPE TRANSPORT: 3D Spinning Supply & Take-Up Reels + Capstan
+            // =====================================================================
+            // Left = Supply / File Reel (+X is viewer's left when facing +Z front)
+            _leftReelPivot = Build3DReel(mechRoot, "LeftSupplyReelPivot", new Vector3(0.145f, 1.465f, 0.402f),
+                isSupplyReel: true, matFlange, matTapeOxide, matAluminum, matDarkSteel, matIbmBlue, matWhite,
+                out _leftMountedReelVisual, out _);
+
+            // Right = Take-Up / Machine Reel (-X is viewer's right when facing +Z front)
+            _rightReelPivot = Build3DReel(mechRoot, "RightTakeupReelPivot", new Vector3(-0.145f, 1.465f, 0.402f),
+                isSupplyReel: false, matFlange, matTapeOxide, matAluminum, matDarkSteel, matIbmBlue, matWhite,
+                out _, out _rightTapePackVisual);
+
+            UpperReel = _leftReelPivot;
+            LowerReel = _rightReelPivot;
+
+            // Central Read/Write Head Block, Capstan Roller, and Ceramic Guide Rollers
+            MakeBox("RwHeadBlock", mechRoot, new Vector3(0f, 1.298f, 0.402f), new Vector3(0.082f, 0.046f, 0.022f), matAluminum);
+            MakeBox("RwHeadGap", mechRoot, new Vector3(0f, 1.298f, 0.414f), new Vector3(0.052f, 0.014f, 0.004f), matCharcoal);
+
+            _capstanPivot = new GameObject("CapstanPivot").transform;
+            _capstanPivot.SetParent(mechRoot, false);
+            _capstanPivot.localPosition = new Vector3(0f, 1.242f, 0.404f);
+            MakeCyl("CapstanDrum", _capstanPivot, Vector3.zero, new Vector3(0.050f, 0.012f, 0.050f), matCharcoal);
+            MakeCyl("CapstanHub", _capstanPivot, new Vector3(0f, 0f, 0.008f), new Vector3(0.024f, 0.006f, 0.024f), matAluminum);
+            MakeBox("CapstanIndexMark", _capstanPivot, new Vector3(0f, 0.014f, 0.012f), new Vector3(0.006f, 0.016f, 0.003f), matWhite);
+
+            MakeCyl("GuideRollerLeft", mechRoot, new Vector3(0.088f, 1.258f, 0.404f), new Vector3(0.028f, 0.012f, 0.028f), matAluminum);
+            MakeCyl("GuideRollerRight", mechRoot, new Vector3(-0.088f, 1.258f, 0.404f), new Vector3(0.028f, 0.012f, 0.028f), matAluminum);
+
+            // =====================================================================
+            // 2. LOWER TWIN VACUUM COLUMNS (Air-Loading & Servo Buffer Bay)
+            // =====================================================================
+            var vacRoot = new GameObject("VacuumColumnsRoot").transform;
+            vacRoot.SetParent(mechRoot, false);
+
+            // Recessed dark chamber backing + outer charcoal bezel frame
+            MakeBox("VacChamberBacking", vacRoot, new Vector3(0f, 0.715f, 0.396f), new Vector3(0.56f, 0.50f, 0.008f), matChamber);
+            MakeBox("VacBezelTop", vacRoot, new Vector3(0f, 0.968f, 0.406f), new Vector3(0.59f, 0.026f, 0.020f), matCharcoal);
+            MakeBox("VacBezelBottom", vacRoot, new Vector3(0f, 0.462f, 0.406f), new Vector3(0.59f, 0.026f, 0.020f), matCharcoal);
+            MakeBox("VacBezelLeft", vacRoot, new Vector3(0.285f, 0.715f, 0.406f), new Vector3(0.024f, 0.532f, 0.020f), matCharcoal);
+            MakeBox("VacBezelRight", vacRoot, new Vector3(-0.285f, 0.715f, 0.406f), new Vector3(0.024f, 0.532f, 0.020f), matCharcoal);
+
+            // Brushed-aluminum vertical rails & center sensor divider
+            MakeBox("VacCenterDivider", vacRoot, new Vector3(0f, 0.715f, 0.403f), new Vector3(0.036f, 0.482f, 0.014f), matAluminum);
+            MakeBox("VacLeftOuterRail", vacRoot, new Vector3(0.256f, 0.715f, 0.403f), new Vector3(0.018f, 0.482f, 0.014f), matDarkSteel);
+            MakeBox("VacRightOuterRail", vacRoot, new Vector3(-0.256f, 0.715f, 0.403f), new Vector3(0.018f, 0.482f, 0.014f), matDarkSteel);
+
+            // Vacuum sensor photo-cell index ticks along center divider
+            for (int i = 0; i < 5; i++)
+            {
+                float ty = 0.54f + i * 0.085f;
+                MakeBox($"VacSensorMark_{i}", vacRoot, new Vector3(0f, ty, 0.411f), new Vector3(0.026f, 0.006f, 0.003f), matCharcoal);
+            }
+
+            // Bottom vacuum blower intake grilles & top air-guide slots
+            MakeBox("VacSlotTopL", vacRoot, new Vector3(0.134f, 0.946f, 0.404f), new Vector3(0.21f, 0.018f, 0.014f), matDarkSteel);
+            MakeBox("VacSlotTopR", vacRoot, new Vector3(-0.134f, 0.946f, 0.404f), new Vector3(0.21f, 0.018f, 0.014f), matDarkSteel);
+            MakeBox("VacManifoldBotL", vacRoot, new Vector3(0.134f, 0.484f, 0.404f), new Vector3(0.21f, 0.022f, 0.014f), matDarkSteel);
+            MakeBox("VacManifoldBotR", vacRoot, new Vector3(-0.134f, 0.484f, 0.404f), new Vector3(0.21f, 0.022f, 0.014f), matDarkSteel);
+
+            // Backlit interior vacuum column panels (solid opaque with emissive MPB glow)
+            _leftColumnBacklight = MakeBox("LeftColumnBacklight", vacRoot, new Vector3(0.134f, 0.715f, 0.399f), new Vector3(0.216f, 0.445f, 0.004f), matColBack).GetComponent<Renderer>();
+            _rightColumnBacklight = MakeBox("RightColumnBacklight", vacRoot, new Vector3(-0.134f, 0.715f, 0.399f), new Vector3(0.216f, 0.445f, 0.004f), matColBack).GetComponent<Renderer>();
+
+            // Animated 3D magnetic tape U-loops inside Left & Right vacuum columns
+            BuildTapeLoop(vacRoot, "LeftTapeLoop", 0.134f, matTapeOxide,
+                out _leftLoopRoot, out _leftLoopLegOuter, out _leftLoopLegInner, out _leftLoopBottom);
+            BuildTapeLoop(vacRoot, "RightTapeLoop", -0.134f, matTapeOxide,
+                out _rightLoopRoot, out _rightLoopLegOuter, out _rightLoopLegInner, out _rightLoopBottom);
+        }
+
+        private void BindExistingMechanics(Transform mechRoot)
+        {
+            _leftReelPivot = mechRoot.Find("LeftSupplyReelPivot");
+            _rightReelPivot = mechRoot.Find("RightTakeupReelPivot");
+            UpperReel = _leftReelPivot;
+            LowerReel = _rightReelPivot;
+            _leftMountedReelVisual = _leftReelPivot != null ? _leftReelPivot.Find("MountedReelGroup")?.gameObject : null;
+            _rightTapePackVisual = _rightReelPivot != null ? _rightReelPivot.Find("TapePack")?.gameObject : null;
+            _capstanPivot = mechRoot.Find("CapstanPivot");
+
+            var vacRoot = mechRoot.Find("VacuumColumnsRoot");
+            if (vacRoot != null)
+            {
+                _leftColumnBacklight = vacRoot.Find("LeftColumnBacklight")?.GetComponent<Renderer>();
+                _rightColumnBacklight = vacRoot.Find("RightColumnBacklight")?.GetComponent<Renderer>();
+
+                _leftLoopRoot = vacRoot.Find("LeftTapeLoop");
+                if (_leftLoopRoot != null)
+                {
+                    _leftLoopLegOuter = _leftLoopRoot.Find("LegOuter");
+                    _leftLoopLegInner = _leftLoopRoot.Find("LegInner");
+                    _leftLoopBottom = _leftLoopRoot.Find("LoopBottom");
+                }
+                _rightLoopRoot = vacRoot.Find("RightTapeLoop");
+                if (_rightLoopRoot != null)
+                {
+                    _rightLoopLegOuter = _rightLoopRoot.Find("LegOuter");
+                    _rightLoopLegInner = _rightLoopRoot.Find("LegInner");
+                    _rightLoopBottom = _rightLoopRoot.Find("LoopBottom");
+                }
+            }
+        }
+
+        private static Transform Build3DReel(
+            Transform parent, string name, Vector3 localPos, bool isSupplyReel,
+            Material matFlange, Material matTapeOxide, Material matAluminum, Material matDarkSteel,
+            Material matIbmBlue, Material matWhite,
+            out GameObject mountedReelGroup, out GameObject tapePackObj)
+        {
+            var pivot = new GameObject(name).transform;
+            pivot.SetParent(parent, false);
+            pivot.localPosition = localPos;
+
+            // Permanent aluminum spindle hub (visible even when no supply reel is mounted)
+            MakeCyl("SpindleBase", pivot, new Vector3(0f, 0f, 0.002f), new Vector3(0.068f, 0.006f, 0.068f), matDarkSteel);
+            MakeCyl("SpindleShaft", pivot, new Vector3(0f, 0f, 0.009f), new Vector3(0.036f, 0.012f, 0.036f), matAluminum);
+
+            Transform reelParent;
+            if (isSupplyReel)
+            {
+                var grp = new GameObject("MountedReelGroup");
+                grp.transform.SetParent(pivot, false);
+                mountedReelGroup = grp;
+                reelParent = grp.transform;
+            }
+            else
+            {
+                mountedReelGroup = null;
+                reelParent = pivot;
+            }
+
+            // Back flange disc (10.5" reel ~0.252m diameter)
+            MakeCyl("BackFlange", reelParent, new Vector3(0f, 0f, 0.001f), new Vector3(0.252f, 0.003f, 0.252f), matFlange);
+
+            // Wound dark iron-oxide magnetic tape pack
+            float packDiam = isSupplyReel ? 0.206f : 0.172f;
+            tapePackObj = MakeCyl("TapePack", reelParent, new Vector3(0f, 0f, 0.006f), new Vector3(packDiam, 0.006f, packDiam), matTapeOxide);
+
+            // 3 Iconic IBM 3420 radial spokes + rim segments (high contrast so spin is unmistakable)
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = i * 120f + (isSupplyReel ? 18f : -22f);
+                var spokePivot = new GameObject($"Spoke_{i}").transform;
+                spokePivot.SetParent(reelParent, false);
+                spokePivot.localRotation = Quaternion.Euler(0f, 0f, angle);
+                MakeBox("SpokeBar", spokePivot, new Vector3(0f, 0.062f, 0.012f), new Vector3(0.024f, 0.122f, 0.004f), matAluminum);
+                // Bright IBM reel identification tab on spoke 0 so rotation speed is immediately readable
+                if (i == 0)
+                    MakeBox("ReelIdStripe", spokePivot, new Vector3(0f, 0.088f, 0.015f), new Vector3(0.018f, 0.044f, 0.002f), isSupplyReel ? matIbmBlue : matWhite);
+            }
+
+            // Outer flange rim ring (12 slim segments around circumference)
+            const int rimSegs = 12;
+            for (int i = 0; i < rimSegs; i++)
+            {
+                float angle = i * (360f / rimSegs);
+                var segPivot = new GameObject($"Rim_{i}").transform;
+                segPivot.SetParent(reelParent, false);
+                segPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
+                MakeBox("RimSeg", segPivot, new Vector3(0f, 0.123f, 0.012f), new Vector3(0.066f, 0.009f, 0.004f), matAluminum);
+            }
+
+            // Front locking hub + IBM write-ring accent
+            MakeCyl("FrontHubRing", reelParent, new Vector3(0f, 0f, 0.013f), new Vector3(0.074f, 0.006f, 0.074f), matAluminum);
+            MakeCyl("WriteRingAccent", reelParent, new Vector3(0f, 0f, 0.016f), new Vector3(0.052f, 0.003f, 0.052f), isSupplyReel ? matIbmBlue : matDarkSteel);
+            MakeCyl("CenterCap", reelParent, new Vector3(0f, 0f, 0.018f), new Vector3(0.030f, 0.004f, 0.030f), matCharcoalFallback(matDarkSteel));
+
+            return pivot;
+        }
+
+        private static Material matCharcoalFallback(Material m) => m;
+
+        private static void BuildTapeLoop(
+            Transform parent, string name, float centerX, Material matTapeOxide,
+            out Transform loopRoot, out Transform legOuter, out Transform legInner, out Transform loopBottom)
+        {
+            loopRoot = new GameObject(name).transform;
+            loopRoot.SetParent(parent, false);
+            loopRoot.localPosition = new Vector3(centerX, 0f, 0.405f);
+
+            legOuter = MakeBox("LegOuter", loopRoot, new Vector3(0.072f, 0.78f, 0f), new Vector3(0.011f, 0.25f, 0.010f), matTapeOxide).transform;
+            legInner = MakeBox("LegInner", loopRoot, new Vector3(-0.072f, 0.78f, 0f), new Vector3(0.011f, 0.25f, 0.010f), matTapeOxide).transform;
+            loopBottom = MakeCyl("LoopBottom", loopRoot, new Vector3(0f, 0.65f, 0f), new Vector3(0.155f, 0.010f, 0.064f), matTapeOxide).transform;
+        }
+
+        private static GameObject MakeBox(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            Destroy(go.GetComponent<Collider>());
             var r = go.GetComponent<Renderer>();
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _vacuumColumnGlow = r;
+            return go;
+        }
+
+        private static GameObject MakeCyl(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            go.transform.localScale = localScale;
+            Destroy(go.GetComponent<Collider>());
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go;
+        }
+
+        private void SyncMountedVisuals(bool instantLoad)
+        {
+            bool mounted = HasTapeMounted;
+            if (_leftMountedReelVisual != null)
+                _leftMountedReelVisual.SetActive(mounted);
+            if (_rightTapePackVisual != null)
+                _rightTapePackVisual.SetActive(mounted);
+            if (_leftLoopRoot != null)
+                _leftLoopRoot.gameObject.SetActive(mounted);
+            if (_rightLoopRoot != null)
+                _rightLoopRoot.gameObject.SetActive(mounted);
+
+            if (mounted)
+            {
+                if (instantLoad)
+                {
+                    _isAirLoading = false;
+                    _airLoadProgress = 1f;
+                    _leftLoopDepth = 0.54f;
+                    _rightLoopDepth = 0.56f;
+                }
+                else
+                {
+                    _isAirLoading = true;
+                    _airLoadProgress = 0f;
+                    _leftLoopDepth = 0.06f;
+                    _rightLoopDepth = 0.06f;
+                }
+                UpdateVacuumLoopGeometry();
+            }
+            UpdateLed();
+        }
+
+        private void UpdateVacuumLoopGeometry()
+        {
+            ApplySingleLoop(_leftLoopLegOuter, _leftLoopLegInner, _leftLoopBottom, _leftLoopDepth);
+            ApplySingleLoop(_rightLoopLegOuter, _rightLoopLegInner, _rightLoopBottom, _rightLoopDepth);
+        }
+
+        private static void ApplySingleLoop(Transform legOuter, Transform legInner, Transform bottom, float depth01)
+        {
+            if (legOuter == null || legInner == null || bottom == null)
+                return;
+
+            float d = Mathf.Clamp(depth01, 0.05f, 0.96f);
+            float bottomY = ColumnTopY - d * ColumnUsableHeight;
+            float legHeight = Mathf.Max(0.02f, ColumnTopY - bottomY);
+            float legCenterY = bottomY + legHeight * 0.5f;
+
+            legOuter.localPosition = new Vector3(0.072f, legCenterY, 0f);
+            legOuter.localScale = new Vector3(0.011f, legHeight, 0.010f);
+
+            legInner.localPosition = new Vector3(-0.072f, legCenterY, 0f);
+            legInner.localScale = new Vector3(0.011f, legHeight, 0.010f);
+
+            bottom.localPosition = new Vector3(0f, bottomY, 0f);
         }
 
         protected override Vector3 DymoLabelLocalPosition => new Vector3(0.18f, 1.79f, 0.402f);
@@ -94,7 +406,7 @@ namespace ComputerRoom.Devices
             if (info != null)
             {
                 if (_lastIoCount >= 0 && info.IoCount > _lastIoCount)
-                    TriggerActivity(2.4f);
+                    TriggerActivity(2.6f);
                 _lastIoCount = info.IoCount;
                 SetMountedTape(info.HasMediaMounted ? info.AttachedResource : "");
             }
@@ -105,7 +417,7 @@ namespace ComputerRoom.Devices
             if (info == null) return;
             BoundDeviceInfo = info;
             if (_lastIoCount >= 0 && info.IoCount > _lastIoCount)
-                TriggerActivity(2.4f);
+                TriggerActivity(2.6f);
             _lastIoCount = info.IoCount;
 
             string newPath = info.HasMediaMounted ? info.AttachedResource : "";
@@ -113,42 +425,116 @@ namespace ComputerRoom.Devices
                 SetMountedTape(newPath);
         }
 
-        public void TriggerActivity(float durationSeconds = 2.4f)
+        public void TriggerActivity(float durationSeconds = 2.6f)
         {
             _activityTimer = Mathf.Max(_activityTimer, durationSeconds);
         }
 
         public void SetMountedTape(string path)
         {
-            bool changed = MountedFilePath != (path ?? "");
-            MountedFilePath = path ?? "";
-            if (changed && HasTapeMounted)
-                TriggerActivity(1.8f); // Initial load-point spin!
-            UpdateLed();
+            string normalized = path ?? "";
+            bool wasMounted = HasTapeMounted;
+            bool changed = MountedFilePath != normalized;
+            MountedFilePath = normalized;
+
+            if (changed)
+            {
+                if (HasTapeMounted && !wasMounted)
+                {
+                    TriggerActivity(2.2f); // Air-column load + load-point spin!
+                    SyncMountedVisuals(instantLoad: false);
+                }
+                else
+                {
+                    SyncMountedVisuals(instantLoad: true);
+                }
+            }
+            else
+            {
+                UpdateLed();
+            }
         }
 
         private void Update()
         {
+            float dt = Time.deltaTime;
             bool wasBusy = _activityTimer > 0f;
             if (_activityTimer > 0f)
-                _activityTimer -= Time.deltaTime;
+                _activityTimer = Mathf.Max(0f, _activityTimer - dt);
 
-            float speed = _activityTimer > 0f ? ActiveReelSpinSpeed : (HasTapeMounted ? IdleReelSpinSpeed : 0f);
-            if (speed > 0.01f)
+            bool busy = _activityTimer > 0f;
+
+            if (HasTapeMounted)
             {
-                float delta = speed * Time.deltaTime;
-                if (UpperReel != null) UpperReel.Rotate(Vector3.forward, delta, Space.Self);
-                if (LowerReel != null) LowerReel.Rotate(Vector3.forward, -delta * 0.88f, Space.Self);
+                if (_isAirLoading)
+                {
+                    // Authentic IBM 3420 automatic air-column threading: tape loops shoot down into vacuum columns
+                    _airLoadProgress = Mathf.Min(1f, _airLoadProgress + dt / 1.35f);
+                    float easeOut = 1f - Mathf.Pow(1f - _airLoadProgress, 3f);
+                    float bounce = Mathf.Sin(_airLoadProgress * Mathf.PI * 3.5f) * (1f - _airLoadProgress) * 0.08f;
+                    float targetDepth = Mathf.Lerp(0.06f, 0.55f, easeOut) + bounce;
+                    _leftLoopDepth = targetDepth;
+                    _rightLoopDepth = Mathf.Clamp(targetDepth + 0.03f, 0.06f, 0.92f);
+
+                    _leftReelVel = Mathf.Lerp(_leftReelVel, ActiveReelSpinSpeed * 0.85f, dt * 8f);
+                    _rightReelVel = Mathf.Lerp(_rightReelVel, ActiveReelSpinSpeed * 0.95f, dt * 8f);
+                    _capstanVel = Mathf.Lerp(_capstanVel, 1400f, dt * 10f);
+
+                    if (_airLoadProgress >= 1f)
+                        _isAirLoading = false;
+                }
+                else if (busy)
+                {
+                    // Authentic IBM 3420 start-stop block I/O:
+                    // Capstan zips in rapid bursts, vacuum loops bounce in anti-phase, and reel servos kick in to re-center them.
+                    _servoPhase += dt * 7.8f;
+                    float burstWave = Mathf.Sin(_servoPhase);
+                    float fastJitter = Mathf.Sin(_servoPhase * 2.7f) * 0.35f;
+                    float servoPulse = Mathf.Clamp01((burstWave + 0.35f) * 1.15f);
+                    float dirSign = (Mathf.Sin(_servoPhase * 0.31f) > -0.78f) ? 1f : -0.45f; // Occasional short backspace/retry twitch
+
+                    float targetLeftDepth = 0.54f - burstWave * 0.24f - fastJitter * 0.08f;
+                    float targetRightDepth = 0.56f + burstWave * 0.24f + fastJitter * 0.07f;
+                    _leftLoopDepth = Mathf.Lerp(_leftLoopDepth, targetLeftDepth, dt * 14f);
+                    _rightLoopDepth = Mathf.Lerp(_rightLoopDepth, targetRightDepth, dt * 14f);
+
+                    float targetLeftVel = ActiveReelSpinSpeed * (0.28f + 0.95f * servoPulse) * dirSign;
+                    float targetRightVel = ActiveReelSpinSpeed * 1.12f * (0.25f + 0.95f * (1f - servoPulse * 0.45f)) * dirSign;
+                    _leftReelVel = Mathf.Lerp(_leftReelVel, targetLeftVel, dt * 12f);
+                    _rightReelVel = Mathf.Lerp(_rightReelVel, targetRightVel, dt * 12f);
+                    _capstanVel = Mathf.Lerp(_capstanVel, 1850f * dirSign, dt * 16f);
+                }
+                else
+                {
+                    // Mounted & Ready: gentle air-cushion float at mid-column, reels smoothly brake to stop
+                    float floatWave = Mathf.Sin(Time.time * 2.1f + (transform.position.x + transform.position.z) * 0.7f) * 0.012f;
+                    _leftLoopDepth = Mathf.Lerp(_leftLoopDepth, 0.54f + floatWave, dt * 4f);
+                    _rightLoopDepth = Mathf.Lerp(_rightLoopDepth, 0.56f - floatWave, dt * 4f);
+
+                    float idleTarget = IdleReelSpinSpeed;
+                    _leftReelVel = Mathf.MoveTowards(_leftReelVel, idleTarget, dt * 900f);
+                    _rightReelVel = Mathf.MoveTowards(_rightReelVel, idleTarget, dt * 900f);
+                    _capstanVel = Mathf.MoveTowards(_capstanVel, 0f, dt * 3600f);
+                }
+
+                if (Mathf.Abs(_leftReelVel) > 0.1f && _leftReelPivot != null)
+                    _leftReelPivot.Rotate(Vector3.forward, -_leftReelVel * dt, Space.Self);
+                if (Mathf.Abs(_rightReelVel) > 0.1f && _rightReelPivot != null)
+                    _rightReelPivot.Rotate(Vector3.forward, -_rightReelVel * dt, Space.Self);
+                if (Mathf.Abs(_capstanVel) > 0.1f && _capstanPivot != null)
+                    _capstanPivot.Rotate(Vector3.forward, _capstanVel * dt, Space.Self);
+
+                UpdateVacuumLoopGeometry();
             }
 
-            if (wasBusy != (_activityTimer > 0f) || _activityTimer > 0f)
+            if (wasBusy != busy || busy)
                 UpdateLed();
 
             if (_whisperSource != null)
             {
-                float targetVol = _activityTimer > 0f ? 0.09f : 0f;
+                float targetVol = (busy || _isAirLoading) ? 0.09f : 0f;
                 if (targetVol > 0f && !_whisperSource.isPlaying) _whisperSource.Play();
-                _whisperSource.volume = Mathf.MoveTowards(_whisperSource.volume, targetVol, Time.deltaTime * 1.5f);
+                _whisperSource.volume = Mathf.MoveTowards(_whisperSource.volume, targetVol, dt * 1.5f);
                 if (_whisperSource.volume <= 0.001f && _whisperSource.isPlaying) _whisperSource.Stop();
             }
         }
@@ -159,43 +545,65 @@ namespace ComputerRoom.Devices
 
         private void UpdateLed()
         {
-            if (ReadyLedRenderer == null)
-                return;
+            if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
 
-            Color c;
-            float intensity;
-            if (_activityTimer > 0f)
+            if (ReadyLedRenderer != null)
             {
-                bool flash = (Time.time * 10f) % 1f < 0.6f;
-                c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(0.10f, 0.55f, 0.22f);
-                intensity = flash ? 2.8f : 1.0f;
+                Color c;
+                float intensity;
+                if (_activityTimer > 0f)
+                {
+                    bool flash = (Time.time * 10f) % 1f < 0.6f;
+                    c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(0.10f, 0.55f, 0.22f);
+                    intensity = flash ? 2.8f : 1.0f;
+                }
+                else if (HasTapeMounted)
+                {
+                    c = new Color(0.15f, 0.90f, 0.35f);
+                    intensity = 1.8f;
+                }
+                else
+                {
+                    c = new Color(0.95f, 0.65f, 0.1f);
+                    intensity = 1.2f;
+                }
+
+                ReadyLedRenderer.GetPropertyBlock(_ledMpb);
+                _ledMpb.SetColor(BaseColorId, c);
+                _ledMpb.SetColor(EmissionColorId, c * intensity);
+                ReadyLedRenderer.SetPropertyBlock(_ledMpb);
+            }
+
+            // Internal fluorescent backlighting of the twin vacuum columns
+            Color colBase;
+            Color colEmissive;
+            if (_activityTimer > 0f || _isAirLoading)
+            {
+                colBase = new Color(0.76f, 0.88f, 0.94f);
+                colEmissive = new Color(0.45f, 0.68f, 0.78f);
             }
             else if (HasTapeMounted)
             {
-                c = new Color(0.15f, 0.90f, 0.35f);
-                intensity = 1.8f;
+                colBase = new Color(0.62f, 0.72f, 0.78f);
+                colEmissive = new Color(0.22f, 0.34f, 0.42f);
             }
             else
             {
-                c = new Color(0.95f, 0.65f, 0.1f);
-                intensity = 1.2f;
+                colBase = new Color(0.24f, 0.27f, 0.30f);
+                colEmissive = new Color(0.03f, 0.04f, 0.05f);
             }
 
-            if (_ledMpb == null) _ledMpb = new MaterialPropertyBlock();
-            ReadyLedRenderer.GetPropertyBlock(_ledMpb);
-            _ledMpb.SetColor(BaseColorId, c);
-            _ledMpb.SetColor(EmissionColorId, c * intensity);
-            ReadyLedRenderer.SetPropertyBlock(_ledMpb);
+            ApplyBacklight(_leftColumnBacklight, colBase, colEmissive);
+            ApplyBacklight(_rightColumnBacklight, colBase, colEmissive);
+        }
 
-            if (_vacuumColumnGlow != null)
-            {
-                float alpha = _activityTimer > 0f ? 0.22f : (HasTapeMounted ? 0.10f : 0.0f);
-                Color glow = _activityTimer > 0f ? new Color(0.25f, 0.85f, 1.0f) : new Color(0.18f, 0.55f, 0.85f);
-                _vacuumColumnGlow.GetPropertyBlock(_ledMpb);
-                _ledMpb.SetColor(BaseColorId, new Color(glow.r, glow.g, glow.b, alpha));
-                _ledMpb.SetColor(EmissionColorId, glow * (alpha * 2.4f));
-                _vacuumColumnGlow.SetPropertyBlock(_ledMpb);
-            }
+        private void ApplyBacklight(Renderer r, Color baseCol, Color emissiveCol)
+        {
+            if (r == null) return;
+            r.GetPropertyBlock(_ledMpb);
+            _ledMpb.SetColor(BaseColorId, baseCol);
+            _ledMpb.SetColor(EmissionColorId, emissiveCol);
+            r.SetPropertyBlock(_ledMpb);
         }
     }
 }
