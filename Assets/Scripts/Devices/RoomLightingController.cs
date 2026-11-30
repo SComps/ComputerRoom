@@ -50,7 +50,7 @@ namespace ComputerRoom.Devices
             var go = new GameObject("RoomLightingSwitch");
             go.transform.SetParent(parent, false);
             float southScaleX = Mathf.Max(1f, roomWidth / 22f);
-            go.transform.position = new Vector3(-0.85f * southScaleX, 1.32f, -roomDepth * 0.5f + 0.06f);
+            go.transform.position = new Vector3(-0.85f * southScaleX, 1.32f, -roomDepth * 0.5f + 0.065f);
             go.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
             var ctrl = go.AddComponent<RoomLightingController>();
             ctrl.UnitId = "ROOM-LIGHTS";
@@ -99,10 +99,7 @@ namespace ComputerRoom.Devices
             ivoryMat.SetColor(BaseColorId, new Color(0.92f, 0.90f, 0.82f));
             ivoryMat.SetFloat("_Smoothness", 0.50f);
 
-            // Brushed stainless-steel industrial switch box + vertical conduit down to window sill (y=1.01)
-            MakePart("JunctionBackbox", transform, new Vector3(0f, 0f, -0.014f), new Vector3(0.145f, 0.21f, 0.026f), bodyMat);
-            MakePart("ConduitPost", transform, new Vector3(0f, -0.205f, -0.014f), new Vector3(0.032f, 0.21f, 0.026f), plateMat);
-            MakePart("ConduitFlange", transform, new Vector3(0f, -0.302f, -0.014f), new Vector3(0.068f, 0.018f, 0.044f), bodyMat);
+            // Brushed stainless-steel industrial switch plate mounted flush on the solid doorway wall pier
             MakePart("WallPlate", transform, Vector3.zero, new Vector3(0.13f, 0.19f, 0.016f), plateMat);
             MakePart("SwitchRecess", transform, new Vector3(0f, 0.012f, 0.010f), new Vector3(0.044f, 0.072f, 0.012f), bodyMat);
 

@@ -26,6 +26,49 @@ namespace ComputerRoom.Devices
         public Transform SouthWallRoot;
         public ReflectionProbe RoomProbe;
 
+        private bool _doorPiersEnsured;
+
+        private void Awake()
+        {
+            EnsureDoorwayWallPiers();
+        }
+
+        /// <summary>
+        /// Ensures solid architectural wall piers flank both sides of the South Exit Door
+        /// so the EPO switch, Room Lighting Switch, Badge Reader, and Halon 1301 sign are
+        /// mounted on solid wall panels rather than floating on the observation glass.
+        /// </summary>
+        public void EnsureDoorwayWallPiers()
+        {
+            if (_doorPiersEnsured || SouthWallRoot == null)
+                return;
+            _doorPiersEnsured = true;
+
+            if (SouthWallRoot.Find("South_DoorPierRight") != null)
+                return;
+
+            var lowerWall = SouthWallRoot.Find("South_LowerWall");
+            var sill = SouthWallRoot.Find("South_WindowSill");
+            Material matWall = lowerWall != null ? lowerWall.GetComponent<Renderer>()?.sharedMaterial : null;
+            Material matTrim = sill != null ? sill.GetComponent<Renderer>()?.sharedMaterial : matWall;
+
+            CreatePierPart("South_DoorPierRight", new Vector3(-1.11f, 1.95f, -0.06f), new Vector3(0.90f, 1.90f, 0.22f), matWall);
+            CreatePierPart("South_DoorPierRightTrim", new Vector3(-1.56f, 1.95f, -0.04f), new Vector3(0.05f, 1.92f, 0.24f), matTrim);
+            CreatePierPart("South_DoorPierLeft", new Vector3(1.21f, 1.95f, -0.06f), new Vector3(1.10f, 1.90f, 0.22f), matWall);
+            CreatePierPart("South_DoorPierLeftTrim", new Vector3(1.76f, 1.95f, -0.04f), new Vector3(0.05f, 1.92f, 0.24f), matTrim);
+        }
+
+        private void CreatePierPart(string partName, Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = partName;
+            go.transform.SetParent(SouthWallRoot, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            if (mat != null)
+                go.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
         public void EnsureMinimumSize(float requiredWidth, float requiredDepth)
         {
             float targetW = Mathf.Max(CurrentWidth, requiredWidth);
@@ -94,6 +137,7 @@ namespace ComputerRoom.Devices
 
             if (SouthWallRoot != null)
             {
+                EnsureDoorwayWallPiers();
                 SouthWallRoot.position = new Vector3(0f, 0f, -halfD);
                 SouthWallRoot.localScale = new Vector3(width / 22f, 1f, 1f);
             }
@@ -128,9 +172,9 @@ namespace ComputerRoom.Devices
 
             // Keep perimeter wall-mounted props flush against walls whenever room expands dynamically
             float southScaleX = width / 22f;
-            MoveIfFound("RoomLightingSwitch", new Vector3(-0.85f * southScaleX, 1.32f, -halfD + 0.06f));
+            MoveIfFound("RoomLightingSwitch", new Vector3(-0.85f * southScaleX, 1.32f, -halfD + 0.065f));
             MoveIfFound("AnalogWallClock", new Vector3(0f, 2.60f, halfD - 0.04f));
-            MoveIfFound("Halon1301_WarningStation", new Vector3(1.38f, 1.72f, -halfD + 0.05f));
+            MoveIfFound("Halon1301_WarningStation", new Vector3(1.38f * southScaleX, 1.72f, -halfD + 0.065f));
             MoveIfFound("NoSmokingSign", new Vector3(-halfW + 0.04f, 1.68f, 2.75f));
             MoveIfFound("IBM_029_Keypunch_Prop", new Vector3(2.65f, 0f, -halfD + 0.95f));
             MoveIfFound("TabCardFileCabinet", new Vector3(4.05f, 0f, -halfD + 0.72f));

@@ -493,6 +493,10 @@ namespace ComputerRoom.Editor
             CreateBox("South_WindowSill", southRoot.transform, new Vector3(0f, 1.01f, -0.08f), new Vector3(width, 0.04f, 0.26f), matAluminum, false);
             CreateBox("South_UpperHeader", southRoot.transform, new Vector3(0f, height - 0.25f, -0.1f), new Vector3(width, 0.5f, 0.2f), matWall);
             CreateBox("South_GlassWindow", southRoot.transform, new Vector3(0f, 1.95f, -0.08f), new Vector3(width - 0.4f, 1.9f, 0.04f), matGlass);
+            CreateBox("South_DoorPierRight", southRoot.transform, new Vector3(-1.11f, 1.95f, -0.06f), new Vector3(0.90f, 1.90f, 0.22f), matWall);
+            CreateBox("South_DoorPierRightTrim", southRoot.transform, new Vector3(-1.56f, 1.95f, -0.04f), new Vector3(0.05f, 1.92f, 0.24f), matAluminum, false);
+            CreateBox("South_DoorPierLeft", southRoot.transform, new Vector3(1.21f, 1.95f, -0.06f), new Vector3(1.10f, 1.90f, 0.22f), matWall);
+            CreateBox("South_DoorPierLeftTrim", southRoot.transform, new Vector3(1.76f, 1.95f, -0.04f), new Vector3(0.05f, 1.92f, 0.24f), matAluminum, false);
             for (float x = -8f; x <= 8f; x += 2f)
                 CreateBox($"South_Mullion_{x}", southRoot.transform, new Vector3(x, 1.95f, -0.06f), new Vector3(0.06f, 1.95f, 0.08f), matAluminum);
 
