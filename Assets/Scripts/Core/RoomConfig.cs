@@ -111,6 +111,13 @@ namespace ComputerRoom.Core
     }
 
     [Serializable]
+    public class PrinterStylePreference
+    {
+        public string Cuu = "";
+        public string Style = "1403"; // "1403", "3287", or "Proprinter"
+    }
+
+    [Serializable]
     public class RoomConfig
     {
         public bool FirstRunCompleted = false;
@@ -144,6 +151,7 @@ namespace ComputerRoom.Core
         public List<string> SavedTerminalConnections = new List<string>();
         public bool LockSavedTerminalConnections = false;
         public List<TerminalModelPreference> SavedTerminalModels = new List<TerminalModelPreference>();
+        public List<PrinterStylePreference> SavedPrinterStyles = new List<PrinterStylePreference>();
         public bool AudioMuted = false;
         public float AudioMasterVolume = 1.0f;
         public float AudioPrintersVolume = 1.0f;
@@ -253,6 +261,8 @@ namespace ComputerRoom.Core
                 SavedTerminalConnections = new List<string>();
             if (SavedTerminalModels == null)
                 SavedTerminalModels = new List<TerminalModelPreference>();
+            if (SavedPrinterStyles == null)
+                SavedPrinterStyles = new List<PrinterStylePreference>();
             AudioMasterVolume = Mathf.Clamp01(AudioMasterVolume);
             AudioPrintersVolume = Mathf.Clamp01(AudioPrintersVolume);
             AudioAmbientFansVolume = Mathf.Clamp01(AudioAmbientFansVolume);
@@ -287,6 +297,8 @@ namespace ComputerRoom.Core
 
             if (SavedTerminalModels == null)
                 SavedTerminalModels = new List<TerminalModelPreference>();
+            if (SavedPrinterStyles == null)
+                SavedPrinterStyles = new List<PrinterStylePreference>();
 
             string key = cuu.Trim().ToUpperInvariant();
             for (int i = 0; i < SavedTerminalModels.Count; i++)
@@ -307,6 +319,51 @@ namespace ComputerRoom.Core
                 Rows = rows,
                 Cols = cols
             });
+        }
+
+        public string GetPrinterVisualStyle(string cuu)
+        {
+            if (SavedPrinterStyles == null || string.IsNullOrWhiteSpace(cuu))
+                return "1403";
+
+            string key = cuu.Trim().ToUpperInvariant();
+            for (int i = 0; i < SavedPrinterStyles.Count; i++)
+            {
+                var pref = SavedPrinterStyles[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.Equals(pref.Style, "3287", StringComparison.OrdinalIgnoreCase)) return "3287";
+                    if (string.Equals(pref.Style, "Proprinter", StringComparison.OrdinalIgnoreCase)) return "Proprinter";
+                    return "1403";
+                }
+            }
+            return "1403";
+        }
+
+        public void SetPrinterVisualStyle(string cuu, string style)
+        {
+            if (string.IsNullOrWhiteSpace(cuu))
+                return;
+            if (SavedPrinterStyles == null)
+                SavedPrinterStyles = new List<PrinterStylePreference>();
+
+            string key = cuu.Trim().ToUpperInvariant();
+            string norm = string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
+                ? "3287"
+                : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403");
+
+            for (int i = 0; i < SavedPrinterStyles.Count; i++)
+            {
+                var pref = SavedPrinterStyles[i];
+                if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+                {
+                    pref.Cuu = key;
+                    pref.Style = norm;
+                    return;
+                }
+            }
+
+            SavedPrinterStyles.Add(new PrinterStylePreference { Cuu = key, Style = norm });
         }
 
         public bool AddOrUpdateSavedConnection(string canonicalSpec, bool bypassAdminLock = false)

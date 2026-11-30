@@ -347,7 +347,7 @@ namespace ComputerRoom.Devices
                     return true;
 
                 case "PRINTER_1403":
-                    if (mgr.Printer1403 == null || !mgr.Printer1403.gameObject.activeInHierarchy)
+                    if (mgr.Printer1403 == null || !mgr.Printer1403.gameObject.activeInHierarchy || mgr.Printer1403.IsTabletopDotMatrixVisual)
                         return false;
                     return true;
 

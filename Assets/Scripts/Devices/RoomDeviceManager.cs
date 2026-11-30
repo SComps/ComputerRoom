@@ -924,6 +924,8 @@ namespace ComputerRoom.Devices
                         unit.UnitId = $"PRINTER-{linePrinters[i].CuuAddress}";
                         unit.BoundPrinters = new List<HerculesDeviceInfo> { linePrinters[i] };
                         unit.BindHerculesDevice(linePrinters[i]);
+                        if (Config != null)
+                            unit.ApplyVisualStyle(Config.GetPrinterVisualStyle(linePrinters[i].CuuAddress));
                     }
                     else
                     {

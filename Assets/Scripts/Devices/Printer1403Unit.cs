@@ -173,11 +173,54 @@ namespace ComputerRoom.Devices
             }
         }
 
-        protected override Vector3 DymoLabelLocalPosition => IsClusterPrinter3287
+        public string VisualStyle { get; private set; } = "1403"; // "1403", "3287", or "Proprinter"
+        public bool IsTabletopDotMatrixVisual =>
+            IsClusterPrinter3287 ||
+            string.Equals(VisualStyle, "3287", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(VisualStyle, "Proprinter", StringComparison.OrdinalIgnoreCase);
+
+        public void ApplyVisualStyle(string style)
+        {
+            if (IsClusterPrinter3287)
+                return;
+
+            string norm = string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
+                ? "3287"
+                : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403");
+
+            if (string.Equals(VisualStyle, norm, StringComparison.OrdinalIgnoreCase) && VisualRoot != null && VisualRoot.childCount > 0)
+                return;
+
+            VisualStyle = norm;
+            if (VisualRoot == null)
+                return;
+
+            var palette = DeviceMaterialPalette.CreateRuntimeFallback();
+            if (norm == "3287")
+                DeviceModelBuilder.Populate3287PrinterVisuals(this, VisualRoot, palette);
+            else if (norm == "Proprinter")
+                DeviceModelBuilder.PopulateProprinterXlVisuals(this, VisualRoot, palette);
+            else
+                DeviceModelBuilder.Populate1403PrinterVisuals(this, VisualRoot, palette);
+
+            RebindVisualReferences();
+            RefreshDymoLabel();
+            _lastLedState = -1;
+        }
+
+        protected override Vector3 DymoLabelLocalPosition => IsTabletopDotMatrixVisual
             ? new Vector3(0.22f, 0.885f, 0.214f)
             : new Vector3(-0.55f, 0.985f, 0.398f);
 
-        protected override string DymoLabelText => $"{CuuAddress}  {DeviceModel}";
+        protected override string DymoLabelText
+        {
+            get
+            {
+                if (!IsClusterPrinter3287 && VisualStyle == "3287") return $"{CuuAddress}  3287";
+                if (!IsClusterPrinter3287 && VisualStyle == "Proprinter") return $"{CuuAddress}  PROPR";
+                return $"{CuuAddress}  {DeviceModel}";
+            }
+        }
 
         public bool IsPrinting => _printActivityTimer > 0f;
         public bool IsSockDevPrinter => BoundDeviceInfo != null && BoundDeviceInfo.IsSockDev;
@@ -284,8 +327,10 @@ namespace ComputerRoom.Devices
         private float GetAuthenticLinesPerSecond()
         {
             string model = (DeviceModel ?? "").ToUpperInvariant();
-            if (IsClusterPrinter3287 || IsClusterDeviceType(model))
+            if (IsClusterPrinter3287 || IsClusterDeviceType(model) || VisualStyle == "3287")
                 return 1.75f;  // Authentic IBM 3287 Model 2 (120 CPS bidirectional 7-wire matrix, ~570ms/line)
+            if (VisualStyle == "Proprinter")
+                return 3.8f;   // Authentic 1985 IBM Proprinter XL (200 CPS 9-pin draft, ~260ms/line)
             if (model.StartsWith("3211"))
                 return 26.0f;  // IBM 3211 high-speed train printer (~38ms per line)
             if (model.StartsWith("3203"))
@@ -866,8 +911,8 @@ namespace ComputerRoom.Devices
                 _lineStepCooldown = lineInterval;
                 _printActivityTimer = Mathf.Max(_printActivityTimer, lineInterval + 0.04f);
 
-                // Start a fresh bidirectional head sweep on the 3287 ProPrinter XL for each line
-                if (IsClusterPrinter3287)
+                // Start a fresh bidirectional head sweep on tabletop dot-matrix printers (3287 / Proprinter XL)
+                if (IsTabletopDotMatrixVisual)
                 {
                     _headSweepRight = !_headSweepRight;
                     _headSweepProgress = 0f;
@@ -875,11 +920,18 @@ namespace ComputerRoom.Devices
 
                 if (_printSource != null)
                 {
-                    var clip = IsClusterPrinter3287 ? MainframeAudioSynth.Printer3287Line : MainframeAudioSynth.Printer1403Line;
-                    float vol = (IsClusterPrinter3287 ? 0.32f : 0.36f) * RoomAudioMix.PrintersVolume;
+                    AudioClip clip;
+                    if (IsClusterPrinter3287 || VisualStyle == "3287")
+                        clip = MainframeAudioSynth.Printer3287Line;
+                    else if (VisualStyle == "Proprinter")
+                        clip = MainframeAudioSynth.PrinterProprinterLine;
+                    else
+                        clip = MainframeAudioSynth.Printer1403Line;
+
+                    float vol = (IsTabletopDotMatrixVisual ? 0.32f : 0.36f) * RoomAudioMix.PrintersVolume;
                     if (vol > 0.001f)
                     {
-                        _printSource.pitch = IsClusterPrinter3287
+                        _printSource.pitch = IsTabletopDotMatrixVisual
                             ? UnityEngine.Random.Range(0.94f, 1.06f)
                             : UnityEngine.Random.Range(0.97f, 1.03f);
                         _printSource.PlayOneShot(clip, vol);

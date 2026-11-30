@@ -1116,6 +1116,20 @@ namespace ComputerRoom.UI
             OpenPdfInBuiltInViewer(localPath);
         }
 
+        private void DrawPrinterStyleButton(Printer1403Unit printer, RoomConfig cfg, string label, string styleKey, float width)
+        {
+            bool active = string.Equals(printer.VisualStyle, styleKey, StringComparison.OrdinalIgnoreCase);
+            GUI.backgroundColor = active ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+            if (GUILayout.Button(label, GUILayout.Width(width), GUILayout.Height(24)) && !active)
+            {
+                printer.ApplyVisualStyle(styleKey);
+                cfg.SetPrinterVisualStyle(printer.CuuAddress, styleKey);
+                RoomConfigService.Save(cfg);
+                _actionFeedback = $"Switched printer {printer.CuuAddress} appearance & audio to {label} (saved).";
+            }
+            GUI.backgroundColor = Color.white;
+        }
+
         private void DrawPrinter1403Body(Printer1403Unit printer)
         {
             if (printer.IsClusterPrinter3287)
@@ -1126,6 +1140,20 @@ namespace ComputerRoom.UI
 
             var cfg = RoomDeviceManager.Instance?.Config;
             var flashbackUrl = cfg != null ? cfg.FlashbackPrinterUrl : "";
+
+            // Allow switching any Hercules 1403 line printer's 3D cabinet, table, speed & sound between 1403, 3287, and Proprinter XL
+            if (cfg != null && (string.IsNullOrEmpty(printer.DeviceModel) || printer.DeviceModel.StartsWith("1403", StringComparison.OrdinalIgnoreCase)))
+            {
+                GUILayout.BeginHorizontal(GUI.skin.box);
+                GUILayout.Label("Printer Appearance & Sound:", GUILayout.Width(175));
+                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 95);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 95);
+                DrawPrinterStyleButton(printer, cfg, "IBM Proprinter XL", "Proprinter", 135);
+                GUILayout.FlexibleSpace();
+                GUILayout.Label($"Active: {printer.VisualStyle}");
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4);
+            }
 
             // 1. SockDev printer handling
             if (printer.IsSockDevPrinter)

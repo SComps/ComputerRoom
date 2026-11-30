@@ -17,6 +17,7 @@ namespace ComputerRoom.Devices
         private static AudioClip _printer1403;
         private static AudioClip _printer1403Line;
         private static AudioClip _printer3287Line;
+        private static AudioClip _printerProprinterLine;
         private static AudioClip _tapeWhisper;
         private static AudioClip _cardFeed;
         private static AudioClip _cracBlower;
@@ -28,6 +29,7 @@ namespace ComputerRoom.Devices
         public static AudioClip Printer1403 => _printer1403 ??= BuildPrinter1403();
         public static AudioClip Printer1403Line => _printer1403Line ??= BuildPrinter1403Line();
         public static AudioClip Printer3287Line => _printer3287Line ??= BuildPrinter3287Line();
+        public static AudioClip PrinterProprinterLine => _printerProprinterLine ??= BuildPrinterProprinterLine();
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
         public static AudioClip CardFeed => _cardFeed ??= BuildCardFeed();
         public static AudioClip CracBlower => _cracBlower ??= BuildCracBlower();
@@ -277,6 +279,80 @@ namespace ComputerRoom.Devices
             }
 
             var clip = AudioClip.Create("Printer3287Line", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildPrinterProprinterLine()
+        {
+            // Authentic 1985 IBM Proprinter XL 9-pin draft dot-matrix screech (~200 CPS, ~250ms per line):
+            // crisp high-pitched 9-pin solenoid buzz (1.2-1.45 kHz + bright harmonics), snappy carriage stepper whine,
+            // and quick platen line-feed zip.
+            int len = Mathf.RoundToInt(SampleRate * 0.25f);
+            var data = new float[len];
+            var rng = new System.Random(42029);
+
+            float phasePin = 0f;
+            float phaseCarriage = 0f;
+            float hpPrev = 0f;
+            float gateTarget = 1f;
+            float gateEnv = 1f;
+            int nextGateChange = 0;
+            float pinFreq = 1260f;
+
+            for (int i = 0; i < len; i++)
+            {
+                float u = (float)i / len;
+                if (i >= nextGateChange)
+                {
+                    bool isGap = rng.NextDouble() < 0.18;
+                    gateTarget = isGap ? 0.12f : (0.72f + (float)rng.NextDouble() * 0.28f);
+                    pinFreq = 1200f + (float)rng.NextDouble() * 250f;
+                    nextGateChange = i + rng.Next(isGap ? 180 : 380, isGap ? 420 : 1020);
+                }
+                gateEnv += (gateTarget - gateEnv) * 0.048f;
+
+                float sample = 0f;
+                if (u < 0.84f)
+                {
+                    float sweepEnv = u < 0.03f ? (u / 0.03f)
+                                   : (u > 0.78f ? (0.84f - u) / 0.06f : 1f);
+                    phasePin += pinFreq / SampleRate;
+                    if (phasePin >= 1f) phasePin -= 1f;
+
+                    float pulse = phasePin < 0.21f ? 1f : -0.26f;
+                    float harm = Mathf.Sin(2f * Mathf.PI * phasePin) * 0.34f
+                               + Mathf.Sin(4f * Mathf.PI * phasePin) * 0.30f
+                               + Mathf.Sin(6f * Mathf.PI * phasePin) * 0.24f
+                               + Mathf.Sin(8f * Mathf.PI * phasePin) * 0.18f;
+
+                    phaseCarriage += 385f / SampleRate;
+                    if (phaseCarriage >= 1f) phaseCarriage -= 1f;
+                    float carriage = (phaseCarriage * 2f - 1f) * 0.16f;
+
+                    float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                    float hp = white - hpPrev * 0.78f;
+                    hpPrev = white;
+
+                    float raw = (pulse * 0.42f + harm * 0.38f + hp * 0.26f) * gateEnv + carriage;
+                    sample = (float)System.Math.Tanh(raw * 1.45) * sweepEnv * 0.54f;
+                }
+                else if (u >= 0.87f && u < 0.98f)
+                {
+                    float fu = (u - 0.87f) / 0.11f;
+                    float feedEnv = Mathf.Sin(fu * Mathf.PI);
+                    float t = (float)i / SampleRate;
+                    float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                    float stepper = Mathf.Sin(2f * Mathf.PI * 540f * t) * 0.45f
+                                  + Mathf.Sin(2f * Mathf.PI * 1080f * t) * 0.25f
+                                  + white * 0.30f;
+                    sample = stepper * feedEnv * 0.28f;
+                }
+
+                data[i] = sample;
+            }
+
+            var clip = AudioClip.Create("PrinterProprinterLine", len, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

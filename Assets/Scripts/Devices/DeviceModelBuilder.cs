@@ -905,6 +905,85 @@ namespace ComputerRoom.Devices
             return mat;
         }
 
+        // =====================================================================
+        // 5b. IBM PROPRINTER XL (1985 wide-carriage 9-pin dot-matrix on its own
+        //     compact tabletop printer stand: wedge chassis, angled front-left
+        //     control pod, front sheet/envelope apron, ribbed smoked-acrylic
+        //     platen cover, moving printhead & greenbar tractor feed)
+        // =====================================================================
+        public static void PopulateProprinterXlVisuals(
+            Printer1403Unit unit,
+            Transform vis,
+            in DeviceMaterialPalette p)
+        {
+            ClearVisualRoot(vis);
+            MarkSculpted(vis);
+
+            var marker = new GameObject("IBMProprinterXL_v1");
+            marker.transform.SetParent(vis, false);
+
+            // Compact Printer Workstation Stand (0.94m wide x 0.68m deep)
+            CreateBox("StandTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(0.94f, 0.045f, 0.68f), p.Desk, keepCollider: true);
+            CreateBox("StandLegL", vis, new Vector3(-0.42f, 0.36f, 0f), new Vector3(0.05f, 0.72f, 0.60f), p.Charcoal, keepCollider: true);
+            CreateBox("StandLegR", vis, new Vector3(0.42f, 0.36f, 0f), new Vector3(0.05f, 0.72f, 0.60f), p.Charcoal, keepCollider: true);
+            CreateBox("LowerPaperShelf", vis, new Vector3(0f, 0.22f, -0.02f), new Vector3(0.80f, 0.028f, 0.46f), p.SteelFrame);
+            CreateBox("FanfoldSupplyBox", vis, new Vector3(0f, 0.31f, -0.02f), new Vector3(0.44f, 0.14f, 0.32f), p.Greenbar);
+
+            // Tabletop Wedge Dot-Matrix Chassis (y = 0.765..0.93m)
+            CreateBox("ChassisLowerBase", vis, new Vector3(0f, 0.785f, 0.0f), new Vector3(0.66f, 0.045f, 0.42f), p.Charcoal);
+            CreateBox("ChassisRearDeck", vis, new Vector3(0.06f, 0.855f, -0.10f), new Vector3(0.54f, 0.13f, 0.22f), p.OffWhite);
+            CreateBox("ChassisFrontSlope", vis, new Vector3(0.075f, 0.835f, 0.11f), new Vector3(0.51f, 0.095f, 0.20f), p.OffWhite);
+            CreateBox("ChassisLeftBay", vis, new Vector3(-0.255f, 0.848f, 0.0f), new Vector3(0.15f, 0.125f, 0.42f), p.OffWhite);
+            CreateBox("ChassisRightCheek", vis, new Vector3(0.315f, 0.848f, 0.0f), new Vector3(0.04f, 0.125f, 0.42f), p.OffWhite);
+
+            // Left deck badge + status/pitch chart decal + side cooling louvers
+            CreateQuad("ModelBadgeProprinter", vis, new Vector3(-0.255f, 0.912f, 0.04f), new Vector3(90f, 180f, 0f), new Vector3(0.10f, 0.024f, 1f), p.Badge3287);
+            CreateQuad("StatusChartDecal", vis, new Vector3(-0.255f, 0.912f, 0.135f), new Vector3(90f, 180f, 0f), new Vector3(0.115f, 0.095f, 1f), p.Chart3287);
+            for (int s = 0; s < 7; s++)
+                CreateBox($"VentSlot_{s}", vis, new Vector3(-0.332f, 0.855f, 0.04f + s * 0.022f), new Vector3(0.008f, 0.055f, 0.008f), p.PebbleGrey);
+
+            // Protruding Angled Dark-Charcoal Front-Left Control Pod
+            var podPivot = new GameObject("ControlPodProprinterPivot").transform;
+            podPivot.SetParent(vis, false);
+            podPivot.localPosition = new Vector3(-0.24f, 0.812f, 0.222f);
+            podPivot.localRotation = Quaternion.Euler(-32f, 0f, 0f);
+            CreateBox("ControlPodProprinter", podPivot, Vector3.zero, new Vector3(0.135f, 0.085f, 0.055f), p.Charcoal);
+            CreateQuad("ControlPodFace", podPivot, new Vector3(0f, 0f, 0.030f), new Vector3(0f, 180f, 0f), new Vector3(0.122f, 0.075f, 1f), p.Pod3287);
+            var readyLed = CreateBox("ReadyLed", podPivot, new Vector3(-0.032f, 0.024f, 0.032f), new Vector3(0.018f, 0.010f, 0.006f), p.Led);
+            if (unit != null) unit.ReadyLedRenderer = readyLed.GetComponent<Renderer>();
+
+            // Dark-Charcoal Lower-Front Sheet/Envelope Feed Apron
+            CreateBox("FrontPaperApron", vis, new Vector3(0.075f, 0.782f, 0.225f), new Vector3(0.49f, 0.026f, 0.065f), p.Charcoal);
+
+            // Internal Platen Well: carriage shaft, moving 9-pin DotMatrixPrintHead, bail lever & GreenbarStack
+            CreateBox("PlatenWell", vis, new Vector3(0.065f, 0.865f, 0.005f), new Vector3(0.46f, 0.055f, 0.14f), p.Charcoal);
+            CreateCylinder("CarriageShaft", vis, new Vector3(0.065f, 0.875f, 0.015f), new Vector3(0f, 0f, 90f), new Vector3(0.016f, 0.22f, 0.016f), p.Aluminum);
+            CreateBox("DotMatrixPrintHead", vis, new Vector3(0.065f, 0.882f, 0.025f), new Vector3(0.058f, 0.036f, 0.048f), p.Charcoal);
+            CreateBox("PaperBailLever", vis, new Vector3(-0.165f, 0.895f, 0.015f), new Vector3(0.014f, 0.052f, 0.08f), p.Charcoal);
+
+            var greenbarSheet = CreateBox("GreenbarStack", vis, new Vector3(0.065f, 0.905f, -0.055f), new Vector3(0.38f, 0.14f, 0.010f), p.Greenbar);
+            greenbarSheet.transform.localRotation = Quaternion.Euler(48f, 0f, 0f);
+
+            // Hinged Smoked-Clear Ribbed Acrylic Acoustic Platen Cover
+            var cover = CreateBox("SmokedPlatenCover", vis, new Vector3(0.065f, 0.912f, 0.012f), new Vector3(0.465f, 0.014f, 0.155f), p.ClearAcrylic);
+            cover.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
+            for (int r = 0; r < 9; r++)
+            {
+                float rx = -0.18f + r * 0.045f;
+                CreateBox($"AcrylicRib_{r}", cover.transform, new Vector3(rx, 0.55f, 0f), new Vector3(0.004f, 0.35f, 0.96f), p.Aluminum);
+            }
+
+            var hi = CreateBox("HighlightBar", vis, new Vector3(0.075f, 0.886f, 0.212f), new Vector3(0.49f, 0.016f, 0.014f), p.Aluminum);
+            if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
+
+            var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
+            if (col != null)
+            {
+                col.center = new Vector3(0f, 0.50f, 0f);
+                col.size = new Vector3(0.98f, 1.02f, 0.74f);
+            }
+        }
+
         public static void BuildBeamSpringKeyboard(Transform parent, Vector3 localPos, in DeviceMaterialPalette p)
         {
             var kbRoot = new GameObject("Keyboard3270_Detailed");
