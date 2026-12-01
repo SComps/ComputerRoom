@@ -56,7 +56,7 @@ namespace ComputerRoom.Devices
 
         private void Awake()
         {
-            _rattleSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.DasdRattle, 0.28f, 8.5f);
+            _rattleSource = MainframeAudioSynth.CreateSpatialLoop(gameObject, MainframeAudioSynth.DasdRattle, 0.09f, 5.5f);
         }
 
         protected override Vector3 DymoLabelLocalPosition => IsModernDs8000
@@ -232,11 +232,12 @@ namespace ComputerRoom.Devices
 
             if (_rattleSource != null)
             {
-                float targetVol = _activityTimer > 0f ? 0.26f : 0f;
-                if (targetVol > 0f && !_rattleSource.isPlaying)
+                float fanMix = RoomAudioMix.Muted ? 0f : RoomAudioMix.AmbientFansVolume;
+                float targetVol = _activityTimer > 0f ? (0.09f * fanMix) : 0f;
+                if (targetVol > 0.0005f && !_rattleSource.isPlaying)
                     _rattleSource.Play();
-                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, Time.deltaTime * 2.5f);
-                if (_activityTimer <= 0f && _rattleSource.volume <= 0.0001f && _rattleSource.isPlaying)
+                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, Time.deltaTime * 1.8f);
+                if (targetVol <= 0.0005f && _rattleSource.volume <= 0.0005f && _rattleSource.isPlaying)
                     _rattleSource.Stop();
             }
 

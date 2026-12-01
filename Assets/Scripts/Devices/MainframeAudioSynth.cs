@@ -70,24 +70,28 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildMainframeHum()
         {
-            // 4.0 seconds of authentic S/370 chilled blower + 60Hz/120Hz/180Hz transformer hum
+            // 4.0 seconds of smooth S/370 chilled-air blower + warm 60Hz/120Hz/180Hz transformer hum
+            // Uses a 3-pole cascaded lowpass filter so airflow sounds silky with zero static/fizz.
             int loopLen = SampleRate * 4;
             int totalLen = loopLen + CrossfadeSamples;
             var raw = new float[totalLen];
             var rng = new System.Random(370);
-            float lp = 0f;
+            float lp1 = 0f, lp2 = 0f, lp3 = 0f;
 
             for (int i = 0; i < totalLen; i++)
             {
                 float t = (float)i / SampleRate;
-                // Integer harmonic cycles align with 60Hz at 48kHz
-                float hum = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.28f
-                          + Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.16f
-                          + Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.06f;
+                // Integer harmonic cycles align cleanly with 60Hz at 48kHz
+                float hum = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.30f
+                          + Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.14f
+                          + Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.04f;
 
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp = lp * 0.96f + white * 0.04f; // soft chilled-air fan rumble
-                raw[i] = (hum * 0.45f + lp * 0.55f) * 0.5f;
+                lp1 = lp1 * 0.93f + white * 0.07f;
+                lp2 = lp2 * 0.95f + lp1 * 0.05f;
+                lp3 = lp3 * 0.97f + lp2 * 0.03f;
+                float airflow = lp3 * 3.8f + lp2 * 0.45f;
+                raw[i] = Mathf.Clamp((hum * 0.38f + airflow * 0.62f) * 0.55f, -0.95f, 0.95f);
             }
 
             ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
@@ -102,29 +106,49 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildDasdRattle()
         {
-            // Authentic disk actuator seek chatter (irregular rapid mechanical thumps)
+            // Soft, realistic IBM 3350/3380 voice-coil disk actuator seek thumps (smooth attack/release,
+            // 2-pole filtered so there are ZERO sharp electrical pops or static crackles).
             int loopLen = SampleRate * 4;
             int totalLen = loopLen + CrossfadeSamples;
             var raw = new float[totalLen];
             var rng = new System.Random(3350);
-            float env = 0f;
-            float lp = 0f;
-            int nextSeek = 400;
+            float lp1 = 0f, lp2 = 0f;
+            int seekAge = 999999;
+            int seekDur = 1200;
+            float seekAmp = 0f;
+            float seekFreq = 120f;
+            int nextSeek = 2400;
 
             for (int i = 0; i < totalLen; i++)
             {
                 if (i >= nextSeek)
                 {
-                    env = 0.55f + (float)rng.NextDouble() * 0.45f;
-                    nextSeek = i + rng.Next(900, 5200); // ~9-50 seeks/sec
+                    seekAge = 0;
+                    seekDur = rng.Next(750, 1550); // ~16-32ms smooth muffled voice-coil thump
+                    seekAmp = 0.40f + (float)rng.NextDouble() * 0.35f;
+                    seekFreq = 105f + (float)rng.NextDouble() * 45f;
+                    // Realistic bursts of 3-12 seeks/sec with occasional quiet gaps
+                    nextSeek = i + (rng.NextDouble() < 0.22 ? rng.Next(7000, 18000) : rng.Next(2600, 7500));
                 }
 
-                float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp = lp * 0.75f + white * 0.25f;
-                float thump = Mathf.Sin(2f * Mathf.PI * 185f * t) * 0.55f + lp * 0.45f;
-                raw[i] = thump * env * 0.75f;
-                env *= 0.993f;
+                lp1 = lp1 * 0.92f + white * 0.08f;
+                lp2 = lp2 * 0.94f + lp1 * 0.06f;
+
+                float sample = 0f;
+                if (seekAge < seekDur)
+                {
+                    float u = (float)seekAge / seekDur;
+                    // Smooth Hann-like attack & decay (starts and ends at exact 0 -> zero click/pop!)
+                    float env = Mathf.Sin(u * Mathf.PI);
+                    env *= env;
+                    float localT = (float)seekAge / SampleRate;
+                    float body = Mathf.Sin(2f * Mathf.PI * seekFreq * localT) * 0.65f + lp2 * 2.2f * 0.35f;
+                    sample = body * env * seekAmp * 0.55f;
+                    seekAge++;
+                }
+
+                raw[i] = Mathf.Clamp(sample, -0.9f, 0.9f);
             }
 
             ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
@@ -442,22 +466,23 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildCracBlower()
         {
-            // Soft chilled-air CRAC plenum blower rush (low-passed pink-ish airflow + subtle 60Hz fan motor)
+            // Soft chilled-air CRAC plenum blower rush (3-pole silky airflow + gentle 60Hz/120Hz squirrel-cage blower hum)
             int loopLen = SampleRate * 4;
             int totalLen = loopLen + CrossfadeSamples;
             var raw = new float[totalLen];
             var rng = new System.Random(1974);
-            float lp1 = 0f, lp2 = 0f;
+            float lp1 = 0f, lp2 = 0f, lp3 = 0f;
 
             for (int i = 0; i < totalLen; i++)
             {
                 float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp1 = lp1 * 0.94f + white * 0.06f;
-                lp2 = lp2 * 0.97f + lp1 * 0.03f;
-                float fan = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.08f
+                lp1 = lp1 * 0.92f + white * 0.08f;
+                lp2 = lp2 * 0.95f + lp1 * 0.05f;
+                lp3 = lp3 * 0.975f + lp2 * 0.025f;
+                float fan = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.10f
                           + Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.04f;
-                raw[i] = (lp2 * 2.2f + lp1 * 0.35f + fan) * 0.45f;
+                raw[i] = Mathf.Clamp((lp3 * 3.6f + lp2 * 0.55f + fan) * 0.50f, -0.95f, 0.95f);
             }
 
             ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
