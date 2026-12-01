@@ -35,6 +35,11 @@ namespace ComputerRoom.Devices
         public IplUptimeSign UptimeSign;
         public OperatorAlertSystem AlertSystem;
         public bool IsModernZMode { get; private set; }
+        public bool HasLiveRates { get; private set; }
+        public float LatestMipsRate { get; private set; }
+        public int LatestSiosRate { get; private set; }
+        public int LatestCpuPercent { get; private set; }
+        private readonly Dictionary<string, int> _lastSilentIoByCuu = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private string _uptimeSyncedUrl = "";
         private string _shCmdOptCheckedUrl = "";
 
@@ -508,15 +513,30 @@ namespace ComputerRoom.Devices
                 if (!telemetry.Success)
                     return;
 
-                var byCuu = new Dictionary<string, HerculesSilentDeviceState>(telemetry.Devices.Count);
+                var byCuu = new Dictionary<string, HerculesSilentDeviceState>(telemetry.Devices.Count, StringComparer.OrdinalIgnoreCase);
                 bool anyDeviceBusy = false;
                 bool anyPrinterBusy = false;
                 bool anyReaderBusy = false;
                 bool anyPunchBusy = false;
 
+                if (telemetry.HasRates)
+                {
+                    HasLiveRates = true;
+                    LatestMipsRate = telemetry.MipsRate;
+                    LatestSiosRate = telemetry.SiosRate;
+                    LatestCpuPercent = telemetry.CpuPercent;
+                }
+
                 foreach (var d in telemetry.Devices)
                 {
                     byCuu[d.CuuAddress] = d;
+                    if (d.IoCount >= 0)
+                    {
+                        if (_lastSilentIoByCuu.TryGetValue(d.CuuAddress, out int prevIo) && d.IoCount > prevIo)
+                            d.IsBusy = true;
+                        _lastSilentIoByCuu[d.CuuAddress] = d.IoCount;
+                    }
+
                     if (d.IsBusy)
                     {
                         // Ignore 2703/3705 LINE adapters which remain permanently "open busy" waiting for dial-in

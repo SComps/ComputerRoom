@@ -54,6 +54,7 @@ namespace ComputerRoom.Core
         public int Tn3270Port = 3270;
         public string ArchMode = "S/370";
         public string VersionText = "";
+        public bool SupportsJsonApiV1;
         public string ErrorMessage = "";
         public string TimestampUtc = "";
         public List<HerculesDeviceInfo> Devices = new List<HerculesDeviceInfo>();
@@ -88,6 +89,7 @@ namespace ComputerRoom.Core
         public string StatusFlags = "";
         public bool IsOpen;
         public bool IsBusy;
+        public int IoCount = -1;
     }
 
     [Serializable]
@@ -97,6 +99,11 @@ namespace ComputerRoom.Core
         public string PswText = "";
         public bool IsCpuWait;
         public ulong PswBits;
+        public bool HasRates;
+        public float MipsRate;
+        public int SiosRate;
+        public int CpuPercent;
+        public int OnlineCpuCount;
         public List<HerculesSilentDeviceState> Devices = new List<HerculesSilentDeviceState>();
     }
 
@@ -108,6 +115,10 @@ namespace ComputerRoom.Core
         public ulong PswBits;
         public bool IsCpuWait;
         public bool IsProblemState;
+        public bool IsZArchPsw;
+        public int CpuPercent;
+        public int OnlineCpuCount;
+        public string ArchMode = "";
         public uint[] GeneralRegisters = new uint[16];
         public uint[] ControlRegisters = new uint[16];
     }

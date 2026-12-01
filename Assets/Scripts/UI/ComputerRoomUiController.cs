@@ -820,9 +820,17 @@ namespace ComputerRoom.UI
                 ? $"Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / {interactBtn}  •  Stations: 1-8 / D-Pad  •  Menu: F10 / {menuBtn}"
                 : "Move: WASD  •  Look: Mouse  •  Interact: E  •  Stations: 1-8  •  Menu/Exit: F10";
 
-            var hudRect = new Rect(14, 14, Mathf.Min(820, UiWidth - 28), 52);
+            var hudRect = new Rect(14, 14, Mathf.Min(920, UiWidth - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
-            GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}");
+            string ratesSuffix = "";
+            if (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.HasLiveRates)
+            {
+                var mgr = RoomDeviceManager.Instance;
+                ratesSuffix = mgr.LatestCpuPercent > 0
+                    ? $"  •  {mgr.LatestMipsRate:F2} MIPS  •  {mgr.LatestSiosRate} SIO/s  •  CPU {mgr.LatestCpuPercent}%"
+                    : $"  •  {mgr.LatestMipsRate:F2} MIPS  •  {mgr.LatestSiosRate} SIO/s";
+            }
+            GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}{ratesSuffix}");
             GUILayout.Label(controlsText);
             GUILayout.EndArea();
 

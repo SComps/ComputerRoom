@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Sockets;
 using System.Text;
@@ -78,6 +79,26 @@ namespace ComputerRoom.Core
         }
 
         private char _scpPrefix = '/';
+        private bool _apiV1Probed;
+        private bool _supportsApiV1;
+        private bool _xmlRatesSupported = true;
+
+        private async Task EnsureApiV1ProbedAsync(CancellationToken ct)
+        {
+            if (_apiV1Probed) return;
+            _apiV1Probed = true;
+            try
+            {
+                var body = await HttpGetRawAsync("/cgi-bin/api/v1", ct);
+                _supportsApiV1 = !string.IsNullOrEmpty(body) &&
+                                 body.IndexOf("\"APIs\"", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                 body.IndexOf("\"devices\"", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch
+            {
+                _supportsApiV1 = false;
+            }
+        }
 
         public async Task<HerculesCommandResult> SendCommandAsync(string command, CancellationToken ct = default)
         {
@@ -151,6 +172,18 @@ namespace ComputerRoom.Core
 
         public async Task<string> GetSyslogAsync(int maxLines = 80, CancellationToken ct = default)
         {
+            if (_supportsApiV1)
+            {
+                try
+                {
+                    var json = await HttpGetRawAsync($"/cgi-bin/api/v1/syslog?msgcount={maxLines}", ct);
+                    var lines = ParseJsonStringArrayField(json, "syslog");
+                    if (lines != null)
+                        return string.Join("\n", lines);
+                }
+                catch { }
+            }
+
             var body = await HttpGetRawAsync($"/cgi-bin/tasks/syslog?msgcount={maxLines}", ct);
             return HerculesDevlistParser.ExtractPreText(body);
         }
@@ -163,6 +196,9 @@ namespace ComputerRoom.Core
                 IsSimulated = false,
                 TimestampUtc = DateTime.UtcNow.ToString("O")
             };
+
+            await EnsureApiV1ProbedAsync(ct);
+            snapshot.SupportsJsonApiV1 = _supportsApiV1;
 
             var devlistRes = await SendCommandAsync("devlist", ct);
             if (!devlistRes.Success)
@@ -203,20 +239,42 @@ namespace ComputerRoom.Core
             var telemetry = new HerculesSilentTelemetry();
             try
             {
+                await EnsureApiV1ProbedAsync(ct);
+
+                if (_supportsApiV1)
+                {
+                    var pswTask = HttpGetRawAsync("/cgi-bin/api/v1/psw", ct);
+                    var devTask = HttpGetRawAsync("/cgi-bin/api/v1/devices", ct);
+                    var ratesTask = HttpGetRawAsync("/cgi-bin/api/v1/rates", ct);
+                    await Task.WhenAll(pswTask, devTask, ratesTask);
+
+                    // 1. Parse JSON PSW (supports both 64-bit S/370 and 128-bit z/Arch PSW)
+                    ParsePswFromHexString(ExtractJsonStringField(pswTask.Result, "psw"), out string pswText, out ulong pswBits, out bool isWait, out _, out _);
+                    telemetry.PswText = pswText;
+                    telemetry.PswBits = pswBits;
+                    telemetry.IsCpuWait = isWait;
+
+                    // 2. Parse JSON devices (includes status + IO[n] in assignment without running `devlist`)
+                    ParseApiV1DevicesIntoTelemetry(devTask.Result, telemetry.Devices);
+
+                    // 3. Parse JSON rates (mipsrate in instructions/sec, siosrate, cpupct)
+                    ParseApiV1Rates(ratesTask.Result, telemetry);
+
+                    telemetry.Success = true;
+                    return telemetry;
+                }
+
+                // Classic Hercules fallback: /cgi-bin/registers/psw + /cgi-bin/debug/device/list + optional /cgi-bin/xml/rates
                 var pswHtml = await HttpGetRawAsync("/cgi-bin/registers/psw", ct);
                 var pswMatch = System.Text.RegularExpressions.Regex.Match(
                     pswHtml, @"PSW=([0-9A-Fa-f]{8})\s+([0-9A-Fa-f]{8})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (pswMatch.Success)
                 {
-                    var w1Hex = pswMatch.Groups[1].Value.ToUpperInvariant();
-                    var w2Hex = pswMatch.Groups[2].Value.ToUpperInvariant();
-                    telemetry.PswText = $"{w1Hex} {w2Hex}";
-                    if (uint.TryParse(w1Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w1) &&
-                        uint.TryParse(w2Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w2))
-                    {
-                        telemetry.PswBits = ((ulong)w1 << 32) | w2;
-                        telemetry.IsCpuWait = (w1 & 0x00020000u) != 0; // IBM S/370 PSW Wait bit (bit 14)
-                    }
+                    ParsePswFromHexString($"{pswMatch.Groups[1].Value} {pswMatch.Groups[2].Value}",
+                        out string pswText, out ulong pswBits, out bool isWait, out _, out _);
+                    telemetry.PswText = pswText;
+                    telemetry.PswBits = pswBits;
+                    telemetry.IsCpuWait = isWait;
                 }
 
                 var devHtml = await HttpGetRawAsync("/cgi-bin/debug/device/list", ct);
@@ -241,6 +299,31 @@ namespace ComputerRoom.Core
                     });
                 }
 
+                if (_xmlRatesSupported)
+                {
+                    try
+                    {
+                        var xml = await HttpGetRawAsync("/cgi-bin/xml/rates", ct);
+                        var mipsM = System.Text.RegularExpressions.Regex.Match(xml, @"<mips>([0-9.]+)</mips>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        var sioM = System.Text.RegularExpressions.Regex.Match(xml, @"<siosrate>(\d+)</siosrate>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        if (mipsM.Success && float.TryParse(mipsM.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float mips))
+                        {
+                            telemetry.HasRates = true;
+                            telemetry.MipsRate = mips;
+                            if (sioM.Success && int.TryParse(sioM.Groups[1].Value, out int sio))
+                                telemetry.SiosRate = sio;
+                        }
+                        else
+                        {
+                            _xmlRatesSupported = false;
+                        }
+                    }
+                    catch
+                    {
+                        _xmlRatesSupported = false;
+                    }
+                }
+
                 telemetry.Success = true;
             }
             catch
@@ -256,21 +339,27 @@ namespace ComputerRoom.Core
             var snap = new HerculesCpuRegisterSnapshot();
             try
             {
+                await EnsureApiV1ProbedAsync(ct);
+
+                if (_supportsApiV1)
+                {
+                    var cpusJson = await HttpGetRawAsync("/cgi-bin/api/v1/cpus", ct);
+                    if (ParseApiV1Cpus(cpusJson, snap))
+                        return snap;
+                }
+
                 var pswHtml = await HttpGetRawAsync("/cgi-bin/registers/psw", ct);
                 var pswMatch = System.Text.RegularExpressions.Regex.Match(
                     pswHtml, @"PSW=([0-9A-Fa-f]{8})\s+([0-9A-Fa-f]{8})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (pswMatch.Success)
                 {
-                    var w1Hex = pswMatch.Groups[1].Value.ToUpperInvariant();
-                    var w2Hex = pswMatch.Groups[2].Value.ToUpperInvariant();
-                    snap.PswText = $"{w1Hex} {w2Hex}";
-                    if (uint.TryParse(w1Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w1) &&
-                        uint.TryParse(w2Hex, System.Globalization.NumberStyles.HexNumber, null, out uint w2))
-                    {
-                        snap.PswBits = ((ulong)w1 << 32) | w2;
-                        snap.IsCpuWait = (w1 & 0x00020000u) != 0;       // IBM S/370 PSW Wait bit (bit 14)
-                        snap.IsProblemState = (w1 & 0x00010000u) != 0;  // IBM S/370 PSW Problem State bit (bit 15)
-                    }
+                    ParsePswFromHexString($"{pswMatch.Groups[1].Value} {pswMatch.Groups[2].Value}",
+                        out string pswText, out ulong pswBits, out bool isWait, out bool isProb, out bool isZArch);
+                    snap.PswText = pswText;
+                    snap.PswBits = pswBits;
+                    snap.IsCpuWait = isWait;
+                    snap.IsProblemState = isProb;
+                    snap.IsZArchPsw = isZArch;
                 }
 
                 var grHtml = await HttpGetRawAsync("/cgi-bin/registers/general", ct);
@@ -305,6 +394,208 @@ namespace ComputerRoom.Core
             }
 
             return snap;
+        }
+
+        private static void ParsePswFromHexString(string rawPsw, out string formatted, out ulong pswBits, out bool isWait, out bool isProblem, out bool isZArch)
+        {
+            formatted = "";
+            pswBits = 0;
+            isWait = false;
+            isProblem = false;
+            isZArch = false;
+            if (string.IsNullOrWhiteSpace(rawPsw)) return;
+
+            var hex = System.Text.RegularExpressions.Regex.Replace(rawPsw, @"[^0-9A-Fa-f]", "").ToUpperInvariant();
+            if (hex.Length >= 32)
+            {
+                // 128-bit z/Arch PSW (first 32 bits contain wait/problem bits; last 64 bits are IA)
+                isZArch = true;
+                formatted = $"{hex.Substring(0, 8)} {hex.Substring(8, 8)} {hex.Substring(16, 8)} {hex.Substring(24, 8)}";
+                if (uint.TryParse(hex.Substring(0, 8), System.Globalization.NumberStyles.HexNumber, null, out uint w1) &&
+                    uint.TryParse(hex.Substring(24, 8), System.Globalization.NumberStyles.HexNumber, null, out uint iaLo))
+                {
+                    pswBits = ((ulong)w1 << 32) | iaLo;
+                    isWait = (w1 & 0x00020000u) != 0;
+                    isProblem = (w1 & 0x00010000u) != 0;
+                }
+            }
+            else if (hex.Length >= 16)
+            {
+                formatted = $"{hex.Substring(0, 8)} {hex.Substring(8, 8)}";
+                if (uint.TryParse(hex.Substring(0, 8), System.Globalization.NumberStyles.HexNumber, null, out uint w1) &&
+                    uint.TryParse(hex.Substring(8, 8), System.Globalization.NumberStyles.HexNumber, null, out uint w2))
+                {
+                    pswBits = ((ulong)w1 << 32) | w2;
+                    isWait = (w1 & 0x00020000u) != 0;
+                    isProblem = (w1 & 0x00010000u) != 0;
+                }
+            }
+        }
+
+        private static string ExtractJsonStringField(string json, string fieldName)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            var m = System.Text.RegularExpressions.Regex.Match(
+                json, $"\"{System.Text.RegularExpressions.Regex.Escape(fieldName)}\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            return m.Success ? UnescapeJsonString(m.Groups[1].Value) : "";
+        }
+
+        private static List<string> ParseJsonStringArrayField(string json, string fieldName)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            var arrMatch = System.Text.RegularExpressions.Regex.Match(
+                json, $"\"{System.Text.RegularExpressions.Regex.Escape(fieldName)}\"\\s*:\\s*\\[(.*)\\]",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!arrMatch.Success) return null;
+
+            var list = new List<string>();
+            var itemMatches = System.Text.RegularExpressions.Regex.Matches(arrMatch.Groups[1].Value, "\"((?:[^\"\\\\]|\\\\.)*)\"");
+            foreach (System.Text.RegularExpressions.Match im in itemMatches)
+                list.Add(UnescapeJsonString(im.Groups[1].Value));
+            return list;
+        }
+
+        private static string UnescapeJsonString(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf('\\') < 0) return s ?? "";
+            var sb = new StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '\\' && i + 1 < s.Length)
+                {
+                    char n = s[++i];
+                    switch (n)
+                    {
+                        case '"': sb.Append('"'); break;
+                        case '\\': sb.Append('\\'); break;
+                        case '/': sb.Append('/'); break;
+                        case 'n': sb.Append('\n'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 't': sb.Append('\t'); break;
+                        case 'b': sb.Append('\b'); break;
+                        case 'f': sb.Append('\f'); break;
+                        case 'u':
+                            if (i + 4 < s.Length && int.TryParse(s.Substring(i + 1, 4), System.Globalization.NumberStyles.HexNumber, null, out int code))
+                            {
+                                sb.Append((char)code);
+                                i += 4;
+                            }
+                            break;
+                        default: sb.Append(n); break;
+                    }
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static void ParseApiV1Rates(string json, HerculesSilentTelemetry telemetry)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            var mMips = System.Text.RegularExpressions.Regex.Match(json, "\"mipsrate\"\\s*:\\s*(\\d+)");
+            var mSio = System.Text.RegularExpressions.Regex.Match(json, "\"siosrate\"\\s*:\\s*(\\d+)");
+            var mPct = System.Text.RegularExpressions.Regex.Match(json, "\"cpupct\"\\s*:\\s*(\\d+)");
+            if (mMips.Success && long.TryParse(mMips.Groups[1].Value, out long rawMips))
+            {
+                telemetry.HasRates = true;
+                telemetry.MipsRate = rawMips / 1000000f;
+            }
+            if (mSio.Success && int.TryParse(mSio.Groups[1].Value, out int sio))
+                telemetry.SiosRate = sio;
+            if (mPct.Success && int.TryParse(mPct.Groups[1].Value, out int pct))
+                telemetry.CpuPercent = pct;
+        }
+
+        private static void ParseApiV1DevicesIntoTelemetry(string json, List<HerculesSilentDeviceState> devices)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            var objMatches = System.Text.RegularExpressions.Regex.Matches(
+                json,
+                @"\{""devnum"":""([^""]+)"",""subchannel"":""[^""]*"",""devclass"":""([^""]*)"",""devtype"":""([^""]*)"",""status"":""([^""]*)"",""assignment"":""((?:[^""\\]|\\.)*)""\}");
+            foreach (System.Text.RegularExpressions.Match m in objMatches)
+            {
+                string flags = m.Groups[4].Value.Trim();
+                string assignment = UnescapeJsonString(m.Groups[5].Value);
+                int ioCount = -1;
+                var ioM = System.Text.RegularExpressions.Regex.Match(assignment, @"IO\[(\d+)\]");
+                if (ioM.Success && int.TryParse(ioM.Groups[1].Value, out int parsedIo))
+                    ioCount = parsedIo;
+
+                devices.Add(new HerculesSilentDeviceState
+                {
+                    CuuAddress = m.Groups[1].Value.Trim().ToUpperInvariant().PadLeft(4, '0'),
+                    DeviceClass = m.Groups[2].Value.Trim().ToUpperInvariant(),
+                    DeviceType = m.Groups[3].Value.Trim().ToUpperInvariant(),
+                    StatusFlags = flags,
+                    IsOpen = flags.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0,
+                    IsBusy = flags.IndexOf("busy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             flags.IndexOf("pending", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             flags.IndexOf("active", StringComparison.OrdinalIgnoreCase) >= 0,
+                    IoCount = ioCount
+                });
+            }
+        }
+
+        private static bool ParseApiV1Cpus(string json, HerculesCpuRegisterSnapshot snap)
+        {
+            if (string.IsNullOrEmpty(json) || json.IndexOf("\"cpus\"", StringComparison.OrdinalIgnoreCase) < 0)
+                return false;
+
+            // Count online CPUs
+            var onlineMatches = System.Text.RegularExpressions.Regex.Matches(json, "\"online\"\\s*:\\s*true");
+            snap.OnlineCpuCount = onlineMatches.Count;
+
+            // Extract first CPU block (CPU0000) for front-panel PSW & register display
+            int firstCpuStart = json.IndexOf("\"cpuid\"", StringComparison.OrdinalIgnoreCase);
+            if (firstCpuStart < 0) return false;
+            int nextCpuStart = json.IndexOf("\"cpuid\"", firstCpuStart + 7, StringComparison.OrdinalIgnoreCase);
+            string cpuBlock = nextCpuStart > firstCpuStart ? json.Substring(firstCpuStart, nextCpuStart - firstCpuStart) : json.Substring(firstCpuStart);
+
+            snap.ArchMode = ExtractJsonStringField(cpuBlock, "mode");
+            var pctM = System.Text.RegularExpressions.Regex.Match(cpuBlock, "\"percent\"\\s*:\\s*(\\d+)");
+            if (pctM.Success && int.TryParse(pctM.Groups[1].Value, out int pct))
+                snap.CpuPercent = pct;
+
+            string pswRaw = ExtractJsonStringField(cpuBlock, "PSW");
+            if (string.IsNullOrEmpty(pswRaw)) return false;
+
+            ParsePswFromHexString(pswRaw, out string pswText, out ulong pswBits, out bool isWait, out bool isProb, out bool isZArch);
+            snap.PswText = pswText;
+            snap.PswBits = pswBits;
+            snap.IsCpuWait = isWait;
+            snap.IsProblemState = isProb;
+            snap.IsZArchPsw = isZArch;
+
+            var grMatches = System.Text.RegularExpressions.Regex.Matches(cpuBlock, "\"GR(\\d{1,2})\"\\s*:\\s*\"([0-9A-Fa-f]{8,16})\"");
+            foreach (System.Text.RegularExpressions.Match m in grMatches)
+            {
+                if (int.TryParse(m.Groups[1].Value, out int idx) && idx >= 0 && idx < 16)
+                {
+                    string h = m.Groups[2].Value;
+                    if (h.Length > 8) h = h.Substring(h.Length - 8); // Low 32 bits for S/370 blinkenlights
+                    if (uint.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out uint val))
+                        snap.GeneralRegisters[idx] = val;
+                }
+            }
+
+            var crMatches = System.Text.RegularExpressions.Regex.Matches(cpuBlock, "\"CR(\\d{1,2})\"\\s*:\\s*\"([0-9A-Fa-f]{8,16})\"");
+            foreach (System.Text.RegularExpressions.Match m in crMatches)
+            {
+                if (int.TryParse(m.Groups[1].Value, out int idx) && idx >= 0 && idx < 16)
+                {
+                    string h = m.Groups[2].Value;
+                    if (h.Length > 8) h = h.Substring(h.Length - 8);
+                    if (uint.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out uint val))
+                        snap.ControlRegisters[idx] = val;
+                }
+            }
+
+            snap.Success = true;
+            return true;
         }
 
         public async Task<HerculesCommandResult> SendCardDeckViaSockDevAsync(int port, byte[] payload, CancellationToken ct = default)
