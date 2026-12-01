@@ -576,20 +576,15 @@ namespace ComputerRoom.Devices
         }
 
         /// <summary>
-        /// Zero-overhead camera stillness tracker: if the user stays idle in the room for 10 minutes
-        /// (no camera movement/rotation and no UI overlay open), Patch trots up right into their view.
+        /// Zero-overhead camera stillness tracker: if the user is away/idle for 10+ minutes and
+        /// then returns (moves/looks around in the room), Patch trots briskly up into their view
+        /// to greet them with a meow.
         /// </summary>
         private void UpdateUserIdleTracking()
         {
             var cam = Camera.main;
             if (cam == null)
                 return;
-
-            if (ComputerRoom.Core.ComputerRoomUiState.IsPanelOpen)
-            {
-                _userIdleTimer = 0f;
-                return;
-            }
 
             Vector3 cPos = cam.transform.position;
             Quaternion cRot = cam.transform.rotation;
@@ -605,29 +600,25 @@ namespace ComputerRoom.Devices
             _lastCamPos = cPos;
             _lastCamRot = cRot;
 
-            if (moved)
+            if (!moved)
             {
-                _userIdleTimer = 0f;
-                _pendingIdleVisitAfterJump = false;
-                if (_state == CatState.VisitingIdleUser)
-                {
-                    ResetLimbs();
-                    AdvanceToNextLoopNode();
-                    _state = CatState.Strolling;
-                }
+                // Accumulate idle time while camera is still (capped slightly past threshold)
+                if (_state != CatState.VisitingIdleUser && _userIdleTimer < IdleVisitThresholdSeconds + 1f)
+                    _userIdleTimer += Time.deltaTime;
                 return;
             }
 
-            if (_state == CatState.VisitingIdleUser)
-                return;
+            // User moved — check if they just returned from being idle for 10+ minutes!
+            bool returnedFromLongIdle = _userIdleTimer >= IdleVisitThresholdSeconds;
+            _userIdleTimer = 0f;
 
-            _userIdleTimer += Time.deltaTime;
-            if (_userIdleTimer >= IdleVisitThresholdSeconds)
+            if (returnedFromLongIdle &&
+                !ComputerRoom.Core.ComputerRoomUiState.IsPanelOpen &&
+                _state != CatState.VisitingIdleUser)
             {
-                _userIdleTimer = 0f;
                 if (_state == CatState.Napping)
                 {
-                    // Hop down off the cabinet first, then trot right up to the user
+                    // Hop down off the cabinet first, then run right up to greet the returning user
                     _pendingIdleVisitAfterJump = true;
                     if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
                     ResetLimbs();
@@ -644,8 +635,8 @@ namespace ComputerRoom.Devices
         {
             _state = CatState.VisitingIdleUser;
             _visitArrived = false;
-            _visitStayTimer = 24f;
-            _visitMeowTimer = 0.6f;
+            _visitStayTimer = 18f;
+            _visitMeowTimer = 0.4f;
             _stuckTimer = 0f;
             _lastProgressPos = transform.position;
             if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
