@@ -8,9 +8,9 @@ namespace ComputerRoom.Devices
     /// & right ear and a black tail with a white tip. Occasionally wanders through the raised-floor
     /// aisles, pauses briefly to stare at nothing in particular, and ignores everyone.
     /// </summary>
-    public class ComputerRoomCat : MonoBehaviour
+    public class ComputerRoomCat : MonoBehaviour, ComputerRoom.Core.IInteractableDevice
     {
-        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser }
+        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser, BeingPetted }
 
         private struct NapSpot
         {
@@ -75,9 +75,49 @@ namespace ComputerRoom.Devices
         private Transform _tailTipPivot;
         private Transform _headPivot;
         private AudioSource _meowSource;
+        private AudioSource _purrSource;
         private AudioClip[] _meowClips;
         private AudioClip[] _yowlClips;
-        private float _meowCooldown = 4f;
+        private float _meowCooldown = 18f;
+
+        // Petting & purring state
+        private float _petTimer;
+        private float _purrTimer;
+        private float _petPhase;
+        private bool _isHighlighted;
+
+        public string DeviceId => "PATCH-CAT";
+        public string DisplayName => "Patch (Computer Room Cat)";
+        public string StatusSummary => _purrTimer > 0f
+            ? "Purring contentedly... • Press [E] or click to keep petting Patch"
+            : (_state == CatState.Napping
+                ? "Napping on warm hardware • Press [E] or click to gently pet Patch"
+                : "Patrolling the computer room • Press [E] or click to pet Patch");
+
+        public void SetHighlighted(bool highlighted) => _isHighlighted = highlighted;
+
+        public void OnInteract()
+        {
+            // Gently pet Patch! If he's napping, he stays curled up and purrs; otherwise he pauses to enjoy the pets.
+            _purrTimer = 4.5f;
+            if (_state == CatState.Napping)
+            {
+                if (Random.value < 0.35f)
+                    PlayRandomMeow(0.65f);
+                return;
+            }
+            if (_state == CatState.JumpingUp || _state == CatState.JumpingDown)
+                return;
+
+            bool firstPet = _state != CatState.BeingPetted;
+            _state = CatState.BeingPetted;
+            _petTimer = 4.5f;
+            _startledSprintTimer = 0f;
+            if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+            ResetLimbs();
+            if (firstPet && Random.value < 0.55f)
+                PlayRandomMeow(0.75f);
+        }
 
         // Playful beacon / bright-flash light-chasing state
         private float _lightChaseCooldown = 12f;
@@ -107,6 +147,7 @@ namespace ComputerRoom.Devices
         {
             _instance = this;
             BuildCatModel();
+            SetupPetCollider();
             SetupMeowAudio();
             SetVisible(true);
 
@@ -127,6 +168,7 @@ namespace ComputerRoom.Devices
         private void Update()
         {
             CheckMaybeMeow();
+            UpdatePurrAudio();
             UpdateUserIdleTracking();
             CheckLightOrNoiseInterest();
 
@@ -158,6 +200,10 @@ namespace ComputerRoom.Devices
 
                 case CatState.VisitingIdleUser:
                     UpdateVisitingIdleUser();
+                    break;
+
+                case CatState.BeingPetted:
+                    UpdateBeingPetted();
                     break;
             }
         }
@@ -436,12 +482,14 @@ namespace ComputerRoom.Devices
                 return;
 
             // Yowl/hiss in surprise, spring straight up off the vibrating cabinet, and sprint away!
-            if (_meowSource != null && _yowlClips != null && _yowlClips.Length > 0)
+            float catVol = ComputerRoom.Core.RoomAudioMix.Muted ? 0f : ComputerRoom.Core.RoomAudioMix.CatVolume;
+            if (_meowSource != null && _yowlClips != null && _yowlClips.Length > 0 && catVol > 0.001f)
             {
                 _meowSource.pitch = Random.Range(0.96f, 1.06f);
                 var yowl = _yowlClips[Random.Range(0, _yowlClips.Length)];
-                _meowSource.PlayOneShot(yowl, 0.72f);
+                _meowSource.PlayOneShot(yowl, 0.72f * catVol);
             }
+            _purrTimer = 0f;
 
             if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
             ResetLimbs();
@@ -732,8 +780,8 @@ namespace ComputerRoom.Devices
             _visitMeowTimer -= Time.deltaTime;
             if (_visitMeowTimer <= 0f)
             {
-                PlayRandomMeow(0.85f);
-                _visitMeowTimer = Random.Range(6.0f, 9.5f);
+                PlayRandomMeow(0.82f);
+                _visitMeowTimer = Random.Range(12.0f, 16.0f);
             }
 
             _visitStayTimer -= Time.deltaTime;
@@ -894,9 +942,72 @@ namespace ComputerRoom.Devices
         {
             if (_meowSource == null || _meowClips == null || _meowClips.Length == 0)
                 return;
+            if (ComputerRoom.Core.RoomAudioMix.Muted || ComputerRoom.Core.RoomAudioMix.CatVolume <= 0.001f)
+                return;
             _meowSource.pitch = Random.Range(0.95f, 1.06f);
             var clip = _meowClips[Random.Range(0, _meowClips.Length)];
-            _meowSource.PlayOneShot(clip, volumeScale);
+            _meowSource.PlayOneShot(clip, volumeScale * ComputerRoom.Core.RoomAudioMix.CatVolume);
+        }
+
+        private void SetupPetCollider()
+        {
+            // Trigger collider allows InteractionController raycasts to target Patch for petting
+            // without interfering with Patch's own QueryTriggerInteraction.Ignore obstacle checks or player movement.
+            var col = gameObject.AddComponent<BoxCollider>();
+            col.isTrigger = true;
+            col.center = new Vector3(0f, 0.22f, 0.02f);
+            col.size = new Vector3(0.32f, 0.42f, 0.62f);
+        }
+
+        private void UpdateBeingPetted()
+        {
+            _petTimer -= Time.deltaTime;
+            _petPhase += Time.deltaTime * 3.8f;
+
+            // Gently face the user, arch back slightly into the pet, nuzzle head up, and raise happy question-mark tail
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                Vector3 toUser = new Vector3(cam.transform.position.x - transform.position.x, 0f, cam.transform.position.z - transform.position.z);
+                if (toUser.sqrMagnitude > 0.001f)
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(toUser.normalized, Vector3.up), Time.deltaTime * 4.5f);
+            }
+
+            float archLift = 0.022f + Mathf.Sin(_petPhase * 0.9f) * 0.008f;
+            if (_visualRoot != null)
+                _visualRoot.localPosition = new Vector3(0f, archLift, 0f);
+
+            if (_headPivot != null)
+                _headPivot.localRotation = Quaternion.Euler(-22f + Mathf.Sin(_petPhase) * 6f, Mathf.Sin(_petPhase * 0.7f) * 14f, Mathf.Sin(_petPhase * 0.8f) * 16f);
+            if (_tailPivot != null)
+                _tailPivot.localRotation = Quaternion.Euler(-82f, 0f, Mathf.Sin(_petPhase * 0.8f) * 10f);
+            if (_tailTipPivot != null)
+                _tailTipPivot.localRotation = Quaternion.Euler(34f, 0f, Mathf.Sin(_petPhase * 0.8f - 0.5f) * 14f);
+
+            if (_petTimer <= 0f)
+            {
+                if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                ResetLimbs();
+                AdvanceToNextLoopNode();
+                _state = CatState.Strolling;
+            }
+        }
+
+        private void UpdatePurrAudio()
+        {
+            if (_purrTimer > 0f)
+                _purrTimer = Mathf.Max(0f, _purrTimer - Time.deltaTime);
+
+            if (_purrSource == null)
+                return;
+
+            float catVol = ComputerRoom.Core.RoomAudioMix.Muted ? 0f : ComputerRoom.Core.RoomAudioMix.CatVolume;
+            float targetVol = (_purrTimer > 0f) ? (0.34f * catVol) : 0f;
+            if (targetVol > 0.001f && !_purrSource.isPlaying)
+                _purrSource.Play();
+            _purrSource.volume = Mathf.MoveTowards(_purrSource.volume, targetVol, Time.deltaTime * 1.4f);
+            if (_purrSource.volume <= 0.001f && _purrSource.isPlaying)
+                _purrSource.Stop();
         }
 
         private void SetVisible(bool visible)
@@ -926,14 +1037,12 @@ namespace ComputerRoom.Devices
             // Check if Patch is roughly in front of the user
             if (Vector3.Dot(cam.transform.forward, toCat / dist) > 0.65f)
             {
-                // He may (or may not) meow!
-                if (Random.value < 0.45f && _meowClips != null && _meowClips.Length > 0)
+                // Keep Patch naturally aloof — only meow occasionally when looked at
+                if (Random.value < 0.25f)
                 {
-                    _meowSource.pitch = Random.Range(0.94f, 1.07f);
-                    var clip = _meowClips[Random.Range(0, _meowClips.Length)];
-                    _meowSource.PlayOneShot(clip, 0.85f);
+                    PlayRandomMeow(0.80f);
                 }
-                _meowCooldown = Random.Range(10f, 18f);
+                _meowCooldown = Random.Range(45f, 90f);
             }
         }
 
@@ -945,6 +1054,15 @@ namespace ComputerRoom.Devices
             _meowSource.minDistance = 1.0f;
             _meowSource.maxDistance = 12.0f;
             _meowSource.playOnAwake = false;
+
+            _purrSource = gameObject.AddComponent<AudioSource>();
+            _purrSource.clip = SynthesizeCatPurrLoop();
+            _purrSource.loop = true;
+            _purrSource.spatialBlend = 0.85f;
+            _purrSource.volume = 0f;
+            _purrSource.minDistance = 0.8f;
+            _purrSource.maxDistance = 6.5f;
+            _purrSource.playOnAwake = false;
 
             // Prefer authentic feline recordings in Assets/Resources/Audio/Cat/
             var loadedMeows = new List<AudioClip>();
@@ -984,6 +1102,41 @@ namespace ComputerRoom.Devices
                     SynthesizeFormantMeow("PatchStartledYowl", duration: 0.68f, f0Start: 620f, f0Peak: 1120f, f0End: 540f, peakT: 0.24f, trillStrength: 0.15f, breathiness: 0.14f, seed: 404, isYowl: true)
                 };
             }
+        }
+
+        private static AudioClip SynthesizeCatPurrLoop()
+        {
+            // Authentic rhythmic 26 Hz feline purr with inhale/exhale breathing envelope (~2.0s seamless loop)
+            const int sampleRate = 48000;
+            const float duration = 2.0f;
+            int totalSamples = Mathf.RoundToInt(sampleRate * duration);
+            var samples = new float[totalSamples];
+            var rng = new System.Random(2626);
+            float lp1 = 0f;
+            float lp2 = 0f;
+
+            for (int i = 0; i < totalSamples; i++)
+            {
+                float t = (float)i / sampleRate;
+                // Two-phase breathing cycle (inhale slightly fuller than exhale, seamless at 2.0s)
+                float breath = 0.55f + 0.45f * Mathf.Sin(2f * Mathf.PI * 0.5f * t);
+                // 26 Hz feline vocal-fold purr rumble + soft 52 Hz / 78 Hz warm harmonics
+                float pulse = Mathf.Sin(2f * Mathf.PI * 26f * t)
+                            + 0.45f * Mathf.Sin(2f * Mathf.PI * 52f * t + 0.4f)
+                            + 0.18f * Mathf.Sin(2f * Mathf.PI * 78f * t + 1.1f);
+                // Soft breathy throat rattle texture (heavily low-pass filtered noise modulated by 26 Hz)
+                float white = (float)rng.NextDouble() * 2f - 1f;
+                lp1 = lp1 * 0.94f + white * 0.06f;
+                lp2 = lp2 * 0.92f + lp1 * 0.08f;
+                float rumbleMod = 0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 26f * t);
+
+                float s = (pulse * 0.22f + lp2 * 2.2f * rumbleMod) * breath;
+                samples[i] = Mathf.Clamp(s, -0.9f, 0.9f);
+            }
+
+            var clip = AudioClip.Create("PatchCatPurr", totalSamples, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         private struct FormantResonator

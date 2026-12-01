@@ -743,6 +743,7 @@ namespace ComputerRoom.UI
             float prevMaster = _editConfig.AudioMasterVolume;
             float prevPrinters = _editConfig.AudioPrintersVolume;
             float prevFans = _editConfig.AudioAmbientFansVolume;
+            float prevCat = _editConfig.AudioCatVolume;
 
             _editConfig.AudioMuted = GUILayout.Toggle(_editConfig.AudioMuted, " Mute All Audio");
             GUILayout.Space(8);
@@ -753,18 +754,22 @@ namespace ComputerRoom.UI
             _editConfig.AudioPrintersVolume = DrawVolumeSliderRow("Printers (1403 / 3287):", _editConfig.AudioPrintersVolume);
             GUILayout.Space(6);
             _editConfig.AudioAmbientFansVolume = DrawVolumeSliderRow("AC / Mainframe Fans:", _editConfig.AudioAmbientFansVolume);
+            GUILayout.Space(6);
+            _editConfig.AudioCatVolume = DrawVolumeSliderRow("Patch the Cat (Meow/Purr):", _editConfig.AudioCatVolume);
             GUI.enabled = true;
 
             if (_editConfig.AudioMuted != prevMuted ||
                 !Mathf.Approximately(_editConfig.AudioMasterVolume, prevMaster) ||
                 !Mathf.Approximately(_editConfig.AudioPrintersVolume, prevPrinters) ||
-                !Mathf.Approximately(_editConfig.AudioAmbientFansVolume, prevFans))
+                !Mathf.Approximately(_editConfig.AudioAmbientFansVolume, prevFans) ||
+                !Mathf.Approximately(_editConfig.AudioCatVolume, prevCat))
             {
                 RoomAudioMix.SetLive(
                     _editConfig.AudioMuted,
                     _editConfig.AudioMasterVolume,
                     _editConfig.AudioPrintersVolume,
-                    _editConfig.AudioAmbientFansVolume);
+                    _editConfig.AudioAmbientFansVolume,
+                    _editConfig.AudioCatVolume);
             }
 
             GUILayout.Space(10);

@@ -173,6 +173,7 @@ namespace ComputerRoom.Core
         public float AudioMasterVolume = 1.0f;
         public float AudioPrintersVolume = 1.0f;
         public float AudioAmbientFansVolume = 1.0f;
+        public float AudioCatVolume = 0.85f;
         public bool EnableAlertBeacons = true;
         public bool EnableAlertAudio = true;
         public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
@@ -287,6 +288,7 @@ namespace ComputerRoom.Core
             AudioMasterVolume = Mathf.Clamp01(AudioMasterVolume);
             AudioPrintersVolume = Mathf.Clamp01(AudioPrintersVolume);
             AudioAmbientFansVolume = Mathf.Clamp01(AudioAmbientFansVolume);
+            AudioCatVolume = Mathf.Clamp01(AudioCatVolume);
         }
 
         public bool TryGetSavedTerminalModel(string cuu, out int rows, out int cols)
@@ -778,23 +780,25 @@ namespace ComputerRoom.Core
         public static float MasterVolume { get; private set; } = 1.0f;
         public static float PrintersVolume { get; private set; } = 1.0f;
         public static float AmbientFansVolume { get; private set; } = 1.0f;
+        public static float CatVolume { get; private set; } = 0.85f;
 
         public static event Action MixChanged;
 
         public static void ApplyFromConfig(RoomConfig cfg)
         {
             if (cfg == null)
-                SetLive(false, 1f, 1f, 1f);
+                SetLive(false, 1f, 1f, 1f, 0.85f);
             else
-                SetLive(cfg.AudioMuted, cfg.AudioMasterVolume, cfg.AudioPrintersVolume, cfg.AudioAmbientFansVolume);
+                SetLive(cfg.AudioMuted, cfg.AudioMasterVolume, cfg.AudioPrintersVolume, cfg.AudioAmbientFansVolume, cfg.AudioCatVolume);
         }
 
-        public static void SetLive(bool muted, float master, float printers, float ambientFans)
+        public static void SetLive(bool muted, float master, float printers, float ambientFans, float cat = 0.85f)
         {
             Muted = muted;
             MasterVolume = Mathf.Clamp01(master);
             PrintersVolume = Mathf.Clamp01(printers);
             AmbientFansVolume = Mathf.Clamp01(ambientFans);
+            CatVolume = Mathf.Clamp01(cat);
             AudioListener.volume = Muted ? 0f : MasterVolume;
             MixChanged?.Invoke();
         }
@@ -1215,7 +1219,8 @@ namespace ComputerRoom.Core
                 AudioMuted = current != null && current.AudioMuted,
                 AudioMasterVolume = current != null ? current.AudioMasterVolume : 1.0f,
                 AudioPrintersVolume = current != null ? current.AudioPrintersVolume : 1.0f,
-                AudioAmbientFansVolume = current != null ? current.AudioAmbientFansVolume : 1.0f
+                AudioAmbientFansVolume = current != null ? current.AudioAmbientFansVolume : 1.0f,
+                AudioCatVolume = current != null ? current.AudioCatVolume : 0.85f
             };
 
             switch (templateKey)
