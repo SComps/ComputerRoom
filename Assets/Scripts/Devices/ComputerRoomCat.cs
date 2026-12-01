@@ -586,9 +586,9 @@ namespace ComputerRoom.Devices
             _meowSource.maxDistance = 12.0f;
             _meowSource.playOnAwake = false;
 
-            // Prefer authentic CC0 / Public Domain feline recordings in Assets/Resources/Audio/Cat/
+            // Prefer authentic feline recordings in Assets/Resources/Audio/Cat/
             var loadedMeows = new List<AudioClip>();
-            foreach (var resPath in new[] { "Audio/Cat/patch_meow_curious", "Audio/Cat/patch_meow_bossy", "Audio/Cat/patch_meow_friendly" })
+            foreach (var resPath in new[] { "Audio/Cat/patch_meow_curious", "Audio/Cat/patch_meow_bossy", "Audio/Cat/patch_meow_friendly", "Audio/Cat/patch_meow_plaintive" })
             {
                 var c = Resources.Load<AudioClip>(resPath);
                 if (c != null) loadedMeows.Add(c);
@@ -608,7 +608,7 @@ namespace ComputerRoom.Devices
             }
 
             var loadedYowls = new List<AudioClip>();
-            foreach (var resPath in new[] { "Audio/Cat/patch_yowl_alarmed", "Audio/Cat/patch_hiss_startled" })
+            foreach (var resPath in new[] { "Audio/Cat/patch_yowl_angry", "Audio/Cat/patch_yowl_alarmed", "Audio/Cat/patch_hiss_startled" })
             {
                 var c = Resources.Load<AudioClip>(resPath);
                 if (c != null) loadedYowls.Add(c);
