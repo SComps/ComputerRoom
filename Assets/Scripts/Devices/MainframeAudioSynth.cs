@@ -106,49 +106,63 @@ namespace ComputerRoom.Devices
 
         private static AudioClip BuildDasdRattle()
         {
-            // Soft, realistic IBM 3350/3380 voice-coil disk actuator seek thumps (smooth attack/release,
-            // 2-pole filtered so there are ZERO sharp electrical pops or static crackles).
+            // Authentic muffled IBM 3350/3380 DASD voice-coil seek rattle inside a heavy steel cabinet:
+            // soft spindle motor whirr + clustered rapid muffled chug-chug-chug seek bursts (zero sharp pops).
             int loopLen = SampleRate * 4;
             int totalLen = loopLen + CrossfadeSamples;
             var raw = new float[totalLen];
             var rng = new System.Random(3350);
             float lp1 = 0f, lp2 = 0f;
-            int seekAge = 999999;
-            int seekDur = 1200;
-            float seekAmp = 0f;
-            float seekFreq = 120f;
-            int nextSeek = 2400;
+            int stepAge = 999999;
+            int stepDur = 1100;
+            float stepAmp = 0f;
+            float stepFreq = 125f;
+            int stepsLeftInBurst = 0;
+            int nextStep = 1800;
 
             for (int i = 0; i < totalLen; i++)
             {
-                if (i >= nextSeek)
+                if (i >= nextStep)
                 {
-                    seekAge = 0;
-                    seekDur = rng.Next(750, 1550); // ~16-32ms smooth muffled voice-coil thump
-                    seekAmp = 0.40f + (float)rng.NextDouble() * 0.35f;
-                    seekFreq = 105f + (float)rng.NextDouble() * 45f;
-                    // Realistic bursts of 3-12 seeks/sec with occasional quiet gaps
-                    nextSeek = i + (rng.NextDouble() < 0.22 ? rng.Next(7000, 18000) : rng.Next(2600, 7500));
+                    if (stepsLeftInBurst <= 0)
+                        stepsLeftInBurst = rng.Next(3, 7); // 3-6 rapid seek steps per muffled rattle burst
+
+                    stepAge = 0;
+                    stepDur = rng.Next(900, 1650); // ~19-34ms muffled head-carriage chug
+                    stepAmp = 0.42f + (float)rng.NextDouble() * 0.32f;
+                    stepFreq = 95f + (float)rng.NextDouble() * 55f;
+                    stepsLeftInBurst--;
+
+                    // Rapid intra-burst spacing (~38-68ms) for muffled rattle, then a natural pause between bursts
+                    nextStep = i + (stepsLeftInBurst > 0 ? rng.Next(1800, 3250) : rng.Next(9000, 22000));
                 }
 
+                float t = (float)i / SampleRate;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp1 = lp1 * 0.92f + white * 0.08f;
+                lp1 = lp1 * 0.91f + white * 0.09f;
                 lp2 = lp2 * 0.94f + lp1 * 0.06f;
 
-                float sample = 0f;
-                if (seekAge < seekDur)
+                // Subtle continuous spindle platter whirr inside cabinet
+                float spindle = (Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.07f
+                              + Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.03f);
+
+                float rattle = 0f;
+                if (stepAge < stepDur)
                 {
-                    float u = (float)seekAge / seekDur;
-                    // Smooth Hann-like attack & decay (starts and ends at exact 0 -> zero click/pop!)
+                    float u = (float)stepAge / stepDur;
+                    // Smooth sin^2 envelope (starts & ends at exact 0 -> zero pops/clicks)
                     float env = Mathf.Sin(u * Mathf.PI);
                     env *= env;
-                    float localT = (float)seekAge / SampleRate;
-                    float body = Mathf.Sin(2f * Mathf.PI * seekFreq * localT) * 0.65f + lp2 * 2.2f * 0.35f;
-                    sample = body * env * seekAmp * 0.55f;
-                    seekAge++;
+                    float localT = (float)stepAge / SampleRate;
+                    // Muffled steel-cabinet resonant thud + soft mechanical carriage slide
+                    float body = Mathf.Sin(2f * Mathf.PI * stepFreq * localT) * 0.48f
+                               + Mathf.Sin(2f * Mathf.PI * (stepFreq * 2.15f) * localT) * 0.22f
+                               + lp2 * 2.6f * 0.30f;
+                    rattle = body * env * stepAmp * 0.62f;
+                    stepAge++;
                 }
 
-                raw[i] = Mathf.Clamp(sample, -0.9f, 0.9f);
+                raw[i] = Mathf.Clamp(spindle + rattle, -0.9f, 0.9f);
             }
 
             ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
