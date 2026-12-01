@@ -43,10 +43,11 @@ sysinfo.txt
 *.log
 computer_room_config.json
 
-# Bundled MVS TK5 / VM370CE distributions & packaged releases (large DASD images & installers)
+# Bundled MVS TK5 / VM370CE distributions, local Hercules source, & packaged releases (large DASD images & installers)
 /mvs-tk5/
 /VM370CE.V1.R1.2/
 /herc-http-root/
+/sdl-hyperion/
 /ExternalData/
 /Releases/
 /Releases-Ark/
