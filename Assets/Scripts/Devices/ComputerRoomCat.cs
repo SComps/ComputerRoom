@@ -10,7 +10,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public class ComputerRoomCat : MonoBehaviour
     {
-        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown }
+        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser }
 
         private struct NapSpot
         {
@@ -79,6 +79,24 @@ namespace ComputerRoom.Devices
         private AudioClip[] _yowlClips;
         private float _meowCooldown = 4f;
 
+        // Playful beacon / bright-flash light-chasing state
+        private float _lightChaseCooldown = 12f;
+        private float _lightChaseTimer;
+        private float _lightPawSwatPhase;
+        private Vector3 _lightOriginFloor;
+        private bool _isChasingBeacon;
+
+        // Idle-user visit state (Patch runs up into view after 10 minutes of user inactivity)
+        private const float IdleVisitThresholdSeconds = 600f; // 10 minutes
+        private Vector3 _lastCamPos;
+        private Quaternion _lastCamRot = Quaternion.identity;
+        private bool _hasCamSample;
+        private float _userIdleTimer;
+        private float _visitStayTimer;
+        private float _visitMeowTimer;
+        private bool _visitArrived;
+        private bool _pendingIdleVisitAfterJump;
+
         public static void StartleIfNappingOn(string deviceTag)
         {
             if (_instance != null)
@@ -109,6 +127,8 @@ namespace ComputerRoom.Devices
         private void Update()
         {
             CheckMaybeMeow();
+            UpdateUserIdleTracking();
+            CheckLightOrNoiseInterest();
 
             switch (_state)
             {
@@ -130,6 +150,14 @@ namespace ComputerRoom.Devices
 
                 case CatState.JumpingDown:
                     UpdateJump(CatState.Strolling);
+                    break;
+
+                case CatState.ChasingLight:
+                    UpdateChasingLight();
+                    break;
+
+                case CatState.VisitingIdleUser:
+                    UpdateVisitingIdleUser();
                     break;
             }
         }
@@ -470,8 +498,16 @@ namespace ComputerRoom.Devices
                 else
                 {
                     if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
-                    AdvanceToNextLoopNode();
-                    _state = CatState.Strolling;
+                    if (_pendingIdleVisitAfterJump)
+                    {
+                        _pendingIdleVisitAfterJump = false;
+                        BeginVisitingIdleUser();
+                    }
+                    else
+                    {
+                        AdvanceToNextLoopNode();
+                        _state = CatState.Strolling;
+                    }
                 }
             }
         }
@@ -537,6 +573,339 @@ namespace ComputerRoom.Devices
             if (_legFR != null) _legFR.localRotation = Quaternion.identity;
             if (_legBL != null) _legBL.localRotation = Quaternion.identity;
             if (_legBR != null) _legBR.localRotation = Quaternion.identity;
+        }
+
+        /// <summary>
+        /// Zero-overhead camera stillness tracker: if the user stays idle in the room for 10 minutes
+        /// (no camera movement/rotation and no UI overlay open), Patch trots up right into their view.
+        /// </summary>
+        private void UpdateUserIdleTracking()
+        {
+            var cam = Camera.main;
+            if (cam == null)
+                return;
+
+            if (ComputerRoom.Core.ComputerRoomUiState.IsPanelOpen)
+            {
+                _userIdleTimer = 0f;
+                return;
+            }
+
+            Vector3 cPos = cam.transform.position;
+            Quaternion cRot = cam.transform.rotation;
+            if (!_hasCamSample)
+            {
+                _lastCamPos = cPos;
+                _lastCamRot = cRot;
+                _hasCamSample = true;
+                return;
+            }
+
+            bool moved = (cPos - _lastCamPos).sqrMagnitude > 0.0004f || Quaternion.Angle(cRot, _lastCamRot) > 0.35f;
+            _lastCamPos = cPos;
+            _lastCamRot = cRot;
+
+            if (moved)
+            {
+                _userIdleTimer = 0f;
+                _pendingIdleVisitAfterJump = false;
+                if (_state == CatState.VisitingIdleUser)
+                {
+                    ResetLimbs();
+                    AdvanceToNextLoopNode();
+                    _state = CatState.Strolling;
+                }
+                return;
+            }
+
+            if (_state == CatState.VisitingIdleUser)
+                return;
+
+            _userIdleTimer += Time.deltaTime;
+            if (_userIdleTimer >= IdleVisitThresholdSeconds)
+            {
+                _userIdleTimer = 0f;
+                if (_state == CatState.Napping)
+                {
+                    // Hop down off the cabinet first, then trot right up to the user
+                    _pendingIdleVisitAfterJump = true;
+                    if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                    ResetLimbs();
+                    StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown, false);
+                }
+                else if (_state == CatState.Strolling || _state == CatState.Pausing || _state == CatState.ChasingLight)
+                {
+                    BeginVisitingIdleUser();
+                }
+            }
+        }
+
+        private void BeginVisitingIdleUser()
+        {
+            _state = CatState.VisitingIdleUser;
+            _visitArrived = false;
+            _visitStayTimer = 24f;
+            _visitMeowTimer = 0.6f;
+            _stuckTimer = 0f;
+            _lastProgressPos = transform.position;
+            if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+            ResetLimbs();
+        }
+
+        private void UpdateVisitingIdleUser()
+        {
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                AdvanceToNextLoopNode();
+                _state = CatState.Strolling;
+                return;
+            }
+
+            Vector3 camFwdFlat = cam.transform.forward;
+            camFwdFlat.y = 0f;
+            if (camFwdFlat.sqrMagnitude < 0.001f)
+                camFwdFlat = Vector3.forward;
+            camFwdFlat.Normalize();
+
+            Vector3 camFloorPos = new Vector3(cam.transform.position.x, 0f, cam.transform.position.z);
+            Vector3 desiredSpot = camFloorPos + camFwdFlat * 1.45f;
+
+            if (!_visitArrived)
+            {
+                Vector3 toSpot = desiredSpot - transform.position;
+                toSpot.y = 0f;
+                float dist = toSpot.magnitude;
+
+                if (dist < 0.48f)
+                {
+                    _visitArrived = true;
+                    ResetLimbs();
+                    PlayRandomMeow(0.88f);
+                    _visitMeowTimer = Random.Range(5.5f, 8.5f);
+                    return;
+                }
+
+                // Trot briskly toward the spot right in front of the user's view
+                Vector3 moveDir = SteerAroundObstacles(toSpot / dist);
+                Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 6.5f);
+
+                const float trotSpeed = 1.55f;
+                Vector3 probeOrigin = transform.position + Vector3.up * 0.28f;
+                bool blocked = Physics.SphereCast(probeOrigin, 0.20f, transform.forward, out _, trotSpeed * Time.deltaTime + 0.30f, ~0, QueryTriggerInteraction.Ignore);
+                if (!blocked)
+                {
+                    Vector3 nextPos = transform.position + transform.forward * (trotSpeed * Time.deltaTime);
+                    if (!Physics.CheckSphere(nextPos + Vector3.up * 0.28f, 0.18f, ~0, QueryTriggerInteraction.Ignore))
+                        transform.position = nextPos;
+                }
+
+                _walkPhase += Time.deltaTime * 15f;
+                float swing = Mathf.Sin(_walkPhase) * 34f;
+                if (_legFL != null) _legFL.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legBR != null) _legBR.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-68f, 0f, Mathf.Sin(_walkPhase * 0.5f) * 14f);
+                if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+
+                // Timeout if obstructed for too long
+                _visitStayTimer -= Time.deltaTime;
+                if (_visitStayTimer <= 0f)
+                {
+                    ResetLimbs();
+                    AdvanceToNextLoopNode();
+                    _state = CatState.Strolling;
+                }
+                return;
+            }
+
+            // Arrived right in front of the idle user: face them, look up with a curious head tilt, and meow!
+            Vector3 toUser = camFloorPos - transform.position;
+            toUser.y = 0f;
+            if (toUser.sqrMagnitude > 0.001f)
+            {
+                Quaternion faceUser = Quaternion.LookRotation(toUser.normalized, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, faceUser, Time.deltaTime * 5.0f);
+            }
+
+            _walkPhase += Time.deltaTime * 2.6f;
+            if (_headPivot != null)
+                _headPivot.localRotation = Quaternion.Euler(-20f, Mathf.Sin(_walkPhase * 0.6f) * 10f, Mathf.Sin(_walkPhase * 0.45f) * 14f);
+            if (_tailPivot != null)
+                _tailPivot.localRotation = Quaternion.Euler(-66f, 0f, Mathf.Sin(_walkPhase) * 22f);
+            if (_tailTipPivot != null)
+                _tailTipPivot.localRotation = Quaternion.Euler(26f, 0f, Mathf.Sin(_walkPhase - 0.6f) * 24f);
+
+            _visitMeowTimer -= Time.deltaTime;
+            if (_visitMeowTimer <= 0f)
+            {
+                PlayRandomMeow(0.85f);
+                _visitMeowTimer = Random.Range(6.0f, 9.5f);
+            }
+
+            _visitStayTimer -= Time.deltaTime;
+            if (_visitStayTimer <= 0f)
+            {
+                // Cat got bored waiting for pets — saunter back off
+                ResetLimbs();
+                AdvanceToNextLoopNode();
+                _state = CatState.Strolling;
+            }
+        }
+
+        /// <summary>
+        /// Checks for sweeping alert beacon reflections or loud/flashing nearby devices (printers/tapes)
+        /// that catch Patch's feline curiosity.
+        /// </summary>
+        private void CheckLightOrNoiseInterest()
+        {
+            if (_lightChaseCooldown > 0f)
+                _lightChaseCooldown -= Time.deltaTime;
+
+            if (_lightChaseCooldown > 0f || _startledSprintTimer > 0f)
+                return;
+            if (_state != CatState.Strolling && _state != CatState.Pausing)
+                return;
+
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null)
+                return;
+
+            // 1. Rotating alert beacons (amber/red sweeping light spots on the raised floor!)
+            if (mgr.AlertSystem != null && mgr.AlertSystem.AlertsEnabled &&
+                mgr.AlertSystem.ActiveSeverity != OperatorAlertSeverity.Normal)
+            {
+                // Pick an open floor area in front of the mainframe / beacon sweep zone
+                Vector3 mf = mgr.Mainframe != null ? mgr.Mainframe.transform.position : new Vector3(0f, 0f, 4.25f);
+                Vector3 playZone = new Vector3(Mathf.Clamp(mf.x, -2.5f, 2.5f), 0f, mf.z - 2.35f);
+                if (Vector3.Distance(transform.position, playZone) < 7.5f)
+                {
+                    StartLightChase(playZone, isBeacon: true, duration: Random.Range(9f, 14f));
+                    return;
+                }
+            }
+
+            // 2. Active printing / flashing tape drive nearby -> Patch investigates the bright moving reflection
+            if (mgr.Printers != null)
+            {
+                for (int i = 0; i < mgr.Printers.Count; i++)
+                {
+                    var p = mgr.Printers[i];
+                    if (p != null && p.gameObject.activeInHierarchy && p.IsPrinting)
+                    {
+                        Vector3 pFloor = new Vector3(p.transform.position.x, 0f, p.transform.position.z - 1.35f);
+                        if (Vector3.Distance(transform.position, pFloor) < 4.5f && Random.value < 0.015f)
+                        {
+                            StartLightChase(pFloor, isBeacon: false, duration: Random.Range(5f, 8f));
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void StartLightChase(Vector3 zoneCenter, bool isBeacon, float duration)
+        {
+            _state = CatState.ChasingLight;
+            _lightOriginFloor = zoneCenter;
+            _isChasingBeacon = isBeacon;
+            _lightChaseTimer = duration;
+            _lightPawSwatPhase = 0f;
+            _lightChaseCooldown = Random.Range(24f, 42f);
+            if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+            ResetLimbs();
+        }
+
+        private void UpdateChasingLight()
+        {
+            _lightChaseTimer -= Time.deltaTime;
+            if (_lightChaseTimer <= 0f)
+            {
+                if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                ResetLimbs();
+                AdvanceToNextLoopNode();
+                _state = CatState.Strolling;
+                return;
+            }
+
+            // If chasing a beacon and it was acknowledged/cleared, lose interest shortly after
+            if (_isChasingBeacon)
+            {
+                var alert = RoomDeviceManager.Instance?.AlertSystem;
+                if (alert == null || alert.ActiveSeverity == OperatorAlertSeverity.Normal)
+                {
+                    _lightChaseTimer = Mathf.Min(_lightChaseTimer, 0.8f);
+                }
+            }
+
+            // Sweeping reflected light spot on the raised floor (figure-8 / sweeping arc)
+            float t = Time.time * (_isChasingBeacon ? 1.85f : 1.15f);
+            float sweepX = Mathf.Sin(t) * (_isChasingBeacon ? 1.45f : 0.65f);
+            float sweepZ = Mathf.Sin(t * 2f) * (_isChasingBeacon ? 0.55f : 0.35f);
+            Vector3 lightSpot = _lightOriginFloor + new Vector3(sweepX, 0f, sweepZ);
+
+            Vector3 toSpot = lightSpot - transform.position;
+            toSpot.y = 0f;
+            float dist = toSpot.magnitude;
+
+            if (dist > 0.55f)
+            {
+                // Playful darting pounce-trot toward the sweeping light reflection!
+                Vector3 moveDir = SteerAroundObstacles(toSpot / dist);
+                Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 8.5f);
+
+                float chaseSpeed = _isChasingBeacon ? 1.85f : 1.20f;
+                Vector3 probeOrigin = transform.position + Vector3.up * 0.28f;
+                bool blocked = Physics.SphereCast(probeOrigin, 0.20f, transform.forward, out _, chaseSpeed * Time.deltaTime + 0.30f, ~0, QueryTriggerInteraction.Ignore);
+                if (!blocked)
+                {
+                    Vector3 nextPos = transform.position + transform.forward * (chaseSpeed * Time.deltaTime);
+                    if (!Physics.CheckSphere(nextPos + Vector3.up * 0.28f, 0.18f, ~0, QueryTriggerInteraction.Ignore))
+                        transform.position = nextPos;
+                }
+
+                if (_visualRoot != null) _visualRoot.localPosition = new Vector3(0f, -0.025f, 0f); // Slight stalking crouch
+                _walkPhase += Time.deltaTime * 17f;
+                float swing = Mathf.Sin(_walkPhase) * 38f;
+                if (_legFL != null) _legFL.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legBR != null) _legBR.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(14f, 0f, 0f);
+                if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-40f, 0f, Mathf.Sin(Time.time * 13f) * 30f);
+            }
+            else
+            {
+                // Close to the reflected light spot: crouch and playfully bat at the floor light with front paws!
+                if (dist > 0.05f)
+                {
+                    Quaternion faceSpot = Quaternion.LookRotation(toSpot / dist, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, faceSpot, Time.deltaTime * 9f);
+                }
+
+                _lightPawSwatPhase += Time.deltaTime * 11f;
+                float swatL = Mathf.Max(0f, Mathf.Sin(_lightPawSwatPhase)) * -68f;
+                float swatR = Mathf.Max(0f, Mathf.Sin(_lightPawSwatPhase + Mathf.PI)) * -68f;
+                if (_visualRoot != null) _visualRoot.localPosition = new Vector3(0f, -0.03f, 0f);
+                if (_legFL != null) _legFL.localRotation = Quaternion.Euler(swatL, 0f, 0f);
+                if (_legFR != null) _legFR.localRotation = Quaternion.Euler(swatR, 0f, 0f);
+                if (_legBL != null) _legBL.localRotation = Quaternion.Euler(16f, 0f, 0f);
+                if (_legBR != null) _legBR.localRotation = Quaternion.Euler(16f, 0f, 0f);
+                if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(24f, Mathf.Sin(_lightPawSwatPhase * 0.5f) * 18f, 0f);
+                if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-35f, 0f, Mathf.Sin(Time.time * 15f) * 34f);
+            }
+        }
+
+        private void PlayRandomMeow(float volumeScale = 0.85f)
+        {
+            if (_meowSource == null || _meowClips == null || _meowClips.Length == 0)
+                return;
+            _meowSource.pitch = Random.Range(0.95f, 1.06f);
+            var clip = _meowClips[Random.Range(0, _meowClips.Length)];
+            _meowSource.PlayOneShot(clip, volumeScale);
         }
 
         private void SetVisible(bool visible)
