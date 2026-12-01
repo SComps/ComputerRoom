@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
@@ -75,7 +76,7 @@ namespace ComputerRoom.Devices
         private Transform _headPivot;
         private AudioSource _meowSource;
         private AudioClip[] _meowClips;
-        private AudioClip _yowlClip;
+        private AudioClip[] _yowlClips;
         private float _meowCooldown = 4f;
 
         public static void StartleIfNappingOn(string deviceTag)
@@ -406,11 +407,12 @@ namespace ComputerRoom.Devices
             if (!string.Equals(_activeNapSpot.DeviceTag, deviceTag, System.StringComparison.OrdinalIgnoreCase))
                 return;
 
-            // Yowl in surprise, spring straight up off the vibrating cabinet, and sprint away!
-            if (_meowSource != null && _yowlClip != null)
+            // Yowl/hiss in surprise, spring straight up off the vibrating cabinet, and sprint away!
+            if (_meowSource != null && _yowlClips != null && _yowlClips.Length > 0)
             {
-                _meowSource.pitch = Random.Range(0.96f, 1.08f);
-                _meowSource.PlayOneShot(_yowlClip, 0.55f);
+                _meowSource.pitch = Random.Range(0.96f, 1.06f);
+                var yowl = _yowlClips[Random.Range(0, _yowlClips.Length)];
+                _meowSource.PlayOneShot(yowl, 0.72f);
             }
 
             if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
@@ -579,17 +581,49 @@ namespace ComputerRoom.Devices
         {
             _meowSource = gameObject.AddComponent<AudioSource>();
             _meowSource.spatialBlend = 0.85f;
-            _meowSource.volume = 0.36f;
+            _meowSource.volume = 0.45f;
             _meowSource.minDistance = 1.0f;
             _meowSource.maxDistance = 12.0f;
             _meowSource.playOnAwake = false;
-            _meowClips = new[]
+
+            // Prefer authentic CC0 / Public Domain feline recordings in Assets/Resources/Audio/Cat/
+            var loadedMeows = new List<AudioClip>();
+            foreach (var resPath in new[] { "Audio/Cat/patch_meow_curious", "Audio/Cat/patch_meow_bossy", "Audio/Cat/patch_meow_friendly" })
             {
-                SynthesizeFormantMeow("PatchMeow_Classic", duration: 0.54f, f0Start: 485f, f0Peak: 745f, f0End: 430f, peakT: 0.38f, trillStrength: 0.28f, breathiness: 0.09f, seed: 101),
-                SynthesizeFormantMeow("PatchMeow_Curious", duration: 0.42f, f0Start: 455f, f0Peak: 635f, f0End: 780f, peakT: 0.55f, trillStrength: 0.32f, breathiness: 0.08f, seed: 202),
-                SynthesizeFormantMeow("PatchMeow_Chirp",   duration: 0.26f, f0Start: 410f, f0Peak: 770f, f0End: 690f, peakT: 0.72f, trillStrength: 0.45f, breathiness: 0.11f, seed: 303)
-            };
-            _yowlClip = SynthesizeFormantMeow("PatchStartledYowl", duration: 0.68f, f0Start: 620f, f0Peak: 1120f, f0End: 540f, peakT: 0.24f, trillStrength: 0.15f, breathiness: 0.14f, seed: 404, isYowl: true);
+                var c = Resources.Load<AudioClip>(resPath);
+                if (c != null) loadedMeows.Add(c);
+            }
+            if (loadedMeows.Count > 0)
+            {
+                _meowClips = loadedMeows.ToArray();
+            }
+            else
+            {
+                _meowClips = new[]
+                {
+                    SynthesizeFormantMeow("PatchMeow_Classic", duration: 0.54f, f0Start: 485f, f0Peak: 745f, f0End: 430f, peakT: 0.38f, trillStrength: 0.28f, breathiness: 0.09f, seed: 101),
+                    SynthesizeFormantMeow("PatchMeow_Curious", duration: 0.42f, f0Start: 455f, f0Peak: 635f, f0End: 780f, peakT: 0.55f, trillStrength: 0.32f, breathiness: 0.08f, seed: 202),
+                    SynthesizeFormantMeow("PatchMeow_Chirp",   duration: 0.26f, f0Start: 410f, f0Peak: 770f, f0End: 690f, peakT: 0.72f, trillStrength: 0.45f, breathiness: 0.11f, seed: 303)
+                };
+            }
+
+            var loadedYowls = new List<AudioClip>();
+            foreach (var resPath in new[] { "Audio/Cat/patch_yowl_alarmed", "Audio/Cat/patch_hiss_startled" })
+            {
+                var c = Resources.Load<AudioClip>(resPath);
+                if (c != null) loadedYowls.Add(c);
+            }
+            if (loadedYowls.Count > 0)
+            {
+                _yowlClips = loadedYowls.ToArray();
+            }
+            else
+            {
+                _yowlClips = new[]
+                {
+                    SynthesizeFormantMeow("PatchStartledYowl", duration: 0.68f, f0Start: 620f, f0Peak: 1120f, f0End: 540f, peakT: 0.24f, trillStrength: 0.15f, breathiness: 0.14f, seed: 404, isYowl: true)
+                };
+            }
         }
 
         private struct FormantResonator
