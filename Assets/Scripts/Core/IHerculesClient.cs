@@ -515,7 +515,7 @@ namespace ComputerRoom.Core
             if (string.IsNullOrEmpty(json)) return;
             var objMatches = System.Text.RegularExpressions.Regex.Matches(
                 json,
-                @"\{""devnum"":""([^""]+)"",""subchannel"":""[^""]*"",""devclass"":""([^""]*)"",""devtype"":""([^""]*)"",""status"":""([^""]*)"",""assignment"":""((?:[^""\\]|\\.)*)""\}");
+                @"\{\s*""devnum""\s*:\s*""([^""]+)""\s*,\s*""subchannel""\s*:\s*""[^""]*""\s*,\s*""devclass""\s*:\s*""([^""]*)""\s*,\s*""devtype""\s*:\s*""([^""]*)""\s*,\s*""status""\s*:\s*""([^""]*)""\s*,\s*""assignment""\s*:\s*""((?:[^""\\]|\\.)*)""\s*\}");
             foreach (System.Text.RegularExpressions.Match m in objMatches)
             {
                 string flags = m.Groups[4].Value.Trim();
