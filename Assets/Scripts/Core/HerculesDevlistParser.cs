@@ -147,12 +147,13 @@ namespace ComputerRoom.Core
                         }
                     }
 
-                    // 0009 exists with no explicit prefix -> Hercules built-in default is '.'
-                    return '.';
+                    // 0009 (3215-C / 1052-C) exists with no explicit prefix -> Hercules' built-in 3215-C default is '/'
+                    // ('.' routes to the SCLP console, which fails with HHC00002E on S/370 / MVS 3.8j TK5).
+                    return '/';
                 }
             }
 
-            // No 0009 defined (e.g. z/OS ADCD) -> Hercules default SCP prefix is '.'
+            // No 0009 / 3215-C defined (e.g. z/OS ADCD using SCLP) -> Hercules default SCLP prefix is '.'
             return '.';
         }
 

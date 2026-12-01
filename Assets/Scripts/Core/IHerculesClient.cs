@@ -141,6 +141,10 @@ namespace ComputerRoom.Core
         {
             if (string.IsNullOrEmpty(output))
                 return false;
+            if (usedPrefix == '.' &&
+                (output.IndexOf("HHC00002E", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 output.IndexOf("SCLP console not receiving operator commands", StringComparison.OrdinalIgnoreCase) >= 0))
+                return true;
             return output.IndexOf($"HHC01600E Unknown command {usedPrefix}", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    output.IndexOf($"Unknown command {usedPrefix}", StringComparison.OrdinalIgnoreCase) >= 0;
         }
