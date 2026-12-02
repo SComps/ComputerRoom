@@ -212,19 +212,23 @@ namespace ComputerRoom.Devices
             if (parent == null || ledMat == null)
                 return;
 
+            // ActivityLed sits near the right edge of the blue header (x = -0.46, cabinet edge = -0.61).
+            // Shrink to crisp incandescent backlit-lens proportions and step INWARD (+X toward center)
+            // so all three bulbs sit cleanly inside the right side of the header panel.
             Vector3 basePos = ActivityLedRenderer.transform.localPosition;
-            Vector3 baseScale = ActivityLedRenderer.transform.localScale;
-            float stepX = baseScale.x + 0.014f;
+            Vector3 bulbScale = new Vector3(0.052f, 0.026f, 0.014f);
+            ActivityLedRenderer.transform.localScale = bulbScale;
+            float stepX = bulbScale.x + 0.014f; // 0.066m center-to-center
 
             var readyTf = parent.Find("ClassicDasdReadyBulb");
             _classicReadyLamp = readyTf != null
                 ? readyTf.GetComponent<Renderer>()
-                : CreateClassicBulb("ClassicDasdReadyBulb", parent, basePos + new Vector3(-stepX, 0f, 0f), baseScale, ledMat);
+                : CreateClassicBulb("ClassicDasdReadyBulb", parent, basePos + new Vector3(stepX, 0f, 0f), bulbScale, ledMat);
 
             var powerTf = parent.Find("ClassicDasdPowerBulb");
             _classicPowerLamp = powerTf != null
                 ? powerTf.GetComponent<Renderer>()
-                : CreateClassicBulb("ClassicDasdPowerBulb", parent, basePos + new Vector3(-stepX * 2f, 0f, 0f), baseScale, ledMat);
+                : CreateClassicBulb("ClassicDasdPowerBulb", parent, basePos + new Vector3(stepX * 2f, 0f, 0f), bulbScale, ledMat);
         }
 
         private static Renderer CreateClassicBulb(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
