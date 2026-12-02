@@ -1255,11 +1255,11 @@ namespace ComputerRoom.UI
             if (res.Success)
             {
                 tape.SetMountedTape(file.FullPath);
-                _actionFeedback = $"Mounted {file.FileName} on {tape.CuuAddress}.";
+                _actionFeedback = $"Loaded {file.FileName} on {tape.CuuAddress}.";
             }
             else
             {
-                _actionFeedback = $"Mount failed: {res.ErrorMessage}";
+                _actionFeedback = $"Load failed: {res.ErrorMessage}";
             }
         }
 
@@ -1270,11 +1270,11 @@ namespace ComputerRoom.UI
             if (res.Success)
             {
                 tape.SetMountedTape("");
-                _actionFeedback = $"Dismounted tape from {tape.CuuAddress}.";
+                _actionFeedback = $"Unloaded tape from {tape.CuuAddress}.";
             }
             else
             {
-                _actionFeedback = $"Dismount failed: {res.ErrorMessage}";
+                _actionFeedback = $"Unload failed: {res.ErrorMessage}";
             }
         }
 

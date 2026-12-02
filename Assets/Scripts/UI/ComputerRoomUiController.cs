@@ -1609,9 +1609,9 @@ namespace ComputerRoom.UI
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(160)))
                 RefreshTapeList();
-            if (GUILayout.Button("Mount Selected", GUILayout.Width(125)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
+            if (GUILayout.Button("Load Selected", GUILayout.Width(125)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
                 _ = MountSelectedTapeAsync(tape, _tapeFiles[_selectedTapeIndex]);
-            if (GUILayout.Button("Dismount", GUILayout.Width(90)))
+            if (GUILayout.Button("Unload", GUILayout.Width(90)))
                 _ = DismountTapeAsync(tape);
 
             GUI.backgroundColor = _showCreateTapePanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
@@ -1699,7 +1699,7 @@ namespace ComputerRoom.UI
             _tapeUnlabeledNl = GUILayout.Toggle(_tapeUnlabeledNl, " Unlabeled / NL (-n)", GUILayout.Width(155));
             if (_tapeUseRemoteHetinit)
                 _tapeDisableCompression = GUILayout.Toggle(_tapeDisableCompression, " Uncompressed (-d)", GUILayout.Width(160));
-            _tapeAutoMountAfterCreate = GUILayout.Toggle(_tapeAutoMountAfterCreate, $" Auto-Mount on {targetCuu}", GUILayout.Width(185));
+            _tapeAutoMountAfterCreate = GUILayout.Toggle(_tapeAutoMountAfterCreate, $" Auto-Load on {targetCuu}", GUILayout.Width(185));
             GUILayout.EndHorizontal();
 
             if (_tapeUseRemoteHetinit)
@@ -1713,7 +1713,7 @@ namespace ComputerRoom.UI
             GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
             string createBtnLabel = _tapeCreateInProgress
                 ? "Creating Tape..."
-                : (_tapeAutoMountAfterCreate ? $"Create & Mount on {targetCuu}" : "Create Tape File");
+                : (_tapeAutoMountAfterCreate ? $"Create & Load on {targetCuu}" : "Create Tape File");
             if (GUILayout.Button(createBtnLabel, GUILayout.Width(220), GUILayout.Height(26)))
                 _ = ExecuteCreateTapeAsync(targetCuu, library3494);
             GUI.backgroundColor = Color.white;
@@ -1784,7 +1784,7 @@ namespace ComputerRoom.UI
                         else
                         {
                             var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, remoteFile);
-                            _actionFeedback = mRes.Success ? $"Created & mounted {remoteFile} on {targetCuu}." : $"Created, but mount failed: {mRes.ErrorMessage}";
+                            _actionFeedback = mRes.Success ? $"Created & loaded {remoteFile} on {targetCuu}." : $"Created, but load failed: {mRes.ErrorMessage}";
                             _ = SyncHerculesNowAsync();
                         }
                     }
@@ -1819,7 +1819,7 @@ namespace ComputerRoom.UI
                         else
                         {
                             var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, fullPath);
-                            _actionFeedback = mRes.Success ? $"Created & mounted {fname} on {targetCuu}." : $"Created {fname}, but mount failed: {mRes.ErrorMessage}";
+                            _actionFeedback = mRes.Success ? $"Created & loaded {fname} on {targetCuu}." : $"Created {fname}, but load failed: {mRes.ErrorMessage}";
                             _ = SyncHerculesNowAsync();
                         }
                     }
