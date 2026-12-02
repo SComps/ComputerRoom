@@ -149,11 +149,11 @@ namespace ComputerRoom.Devices
             // circular child rotates smoothly inside the exact painted reel outline with zero offset or wobble.
             // =====================================================================
             _leftReelPivot = Build3DReel(mechRoot, "LeftSupplyReelHolder", "LeftSupplyReelPivot",
-                new Vector3(0.155f, 1.523f, 0.396f), isSupplyReel: true, matSupplyLoadedFace, matAluminum, matDarkSteel,
+                new Vector3(0.155f, 1.498f, 0.396f), isSupplyReel: true, matSupplyLoadedFace, matAluminum, matDarkSteel,
                 out _leftMountedReelVisual, out _);
 
             _rightReelPivot = Build3DReel(mechRoot, "RightTakeupReelHolder", "RightTakeupReelPivot",
-                new Vector3(-0.155f, 1.523f, 0.396f), isSupplyReel: false, _matRightLoadedFace, matAluminum, matDarkSteel,
+                new Vector3(-0.155f, 1.498f, 0.396f), isSupplyReel: false, _matRightLoadedFace, matAluminum, matDarkSteel,
                 out _, out _rightReelFaceRenderer);
 
             UpperReel = _leftReelPivot;
@@ -312,10 +312,10 @@ namespace ComputerRoom.Devices
                 uvs[i + 1] = new Vector2(0.5f - cx * 0.485f, 0.5f + cy * 0.485f);
 
                 int next = (i + 1) % segs;
-                // Winding order facing +Z (front of cabinet)
+                // Unity left-handed CW winding viewed from +Z facing -Z (front of cabinet)
                 tris[i * 3 + 0] = 0;
-                tris[i * 3 + 1] = next + 1;
-                tris[i * 3 + 2] = i + 1;
+                tris[i * 3 + 1] = i + 1;
+                tris[i * 3 + 2] = next + 1;
             }
 
             _reelDiscMesh = new Mesh { name = "IBM3420_ReelDiscMesh" };
@@ -624,9 +624,9 @@ namespace ComputerRoom.Devices
 
             if (changed)
             {
-                if (HasTapeMounted && !wasMounted)
+                if (HasTapeMounted)
                 {
-                    TriggerActivity(2.2f); // Air-column load + load-point spin!
+                    TriggerActivity(3.8f); // Air-column load + load-point spin!
                     SyncMountedVisuals(instantLoad: false);
                 }
                 else
