@@ -33,9 +33,9 @@ if (!string.IsNullOrWhiteSpace(cliBind)) config.BindAddress = cliBind.Trim();
 if (cliPort.HasValue && cliPort.Value > 0 && cliPort.Value <= 65535) config.Port = cliPort.Value;
 if (config.Port <= 0 || config.Port > 65535) config.Port = 8039;
 
-if (string.IsNullOrWhiteSpace(config.ApiToken) || config.ApiToken.StartsWith("CHANGE-ME", StringComparison.OrdinalIgnoreCase))
+if (!config.IsTokenConfigured)
 {
-    Console.Error.WriteLine("[ComputerRoom.Agent] WARNING: ApiToken is empty or still set to the example placeholder. Set a strong secret in agent.config.json before exposing to a network.");
+    Console.Error.WriteLine("[ComputerRoom.Agent] WARNING: ApiToken is missing, too short (<16 chars), or still the placeholder. All file endpoints will return 503 until a strong ApiToken is configured.");
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,7 +43,7 @@ builder.WebHost.ConfigureKestrel(k =>
 {
     k.Limits.MaxRequestBodySize = config.MaxUploadBytes;
 
-    string bind = (config.BindAddress ?? "0.0.0.0").Trim();
+    string bind = (config.BindAddress ?? "127.0.0.1").Trim();
     if (bind == "*" || bind == "0.0.0.0")
     {
         k.ListenAnyIP(config.Port);
@@ -58,7 +58,7 @@ builder.WebHost.ConfigureKestrel(k =>
     }
     else
     {
-        throw new InvalidOperationException($"Invalid BindAddress '{bind}'. Specify an IP address (e.g. 0.0.0.0, 127.0.0.1, 192.168.1.50, ::) or 'localhost'.");
+        throw new InvalidOperationException($"Invalid BindAddress '{bind}'. Specify an IP address (e.g. 127.0.0.1, 0.0.0.0, 192.168.1.50, ::) or 'localhost'.");
     }
 });
 
@@ -66,7 +66,7 @@ Console.WriteLine($"[ComputerRoom.Agent] Binding to {config.BindAddress}:{config
 
 var app = builder.Build();
 
-// Constant-time Bearer token check for all /api/v1/* endpoints except /api/v1/health
+// Fail-closed constant-time Bearer token check for all /api/v1/* endpoints except /api/v1/health
 app.Use(async (ctx, next) =>
 {
     if (ctx.Request.Path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
@@ -75,18 +75,22 @@ app.Use(async (ctx, next) =>
         return;
     }
 
-    if (!string.IsNullOrEmpty(config.ApiToken))
+    if (!config.IsTokenConfigured)
     {
-        string auth = ctx.Request.Headers.Authorization.ToString();
-        string expected = "Bearer " + config.ApiToken;
-        byte[] a = System.Text.Encoding.UTF8.GetBytes(auth);
-        byte[] b = System.Text.Encoding.UTF8.GetBytes(expected);
-        if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await ctx.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
-            return;
-        }
+        ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Agent ApiToken is not configured (must be >= 16 characters)." });
+        return;
+    }
+
+    string auth = ctx.Request.Headers.Authorization.ToString();
+    string expected = "Bearer " + config.ApiToken;
+    byte[] a = System.Text.Encoding.UTF8.GetBytes(auth);
+    byte[] b = System.Text.Encoding.UTF8.GetBytes(expected);
+    if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
+        return;
     }
 
     await next();
@@ -110,13 +114,14 @@ app.MapGet("/api/v1/info", () =>
 
 app.MapGet("/api/v1/files/{root}", (string root, string? subpath) =>
 {
-    if (!config.TryResolveSafePath(root, subpath, out string targetDir, out string rootFull, out string err))
+    if (!config.TryResolveSafePath(root, subpath, requireAuthorizedFileExtension: false, out string targetDir, out string rootFull, out string err))
         return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
 
     if (!Directory.Exists(targetDir))
         return Results.NotFound(new { error = $"Directory not found: {subpath}" });
 
     var subdirs = Directory.GetDirectories(targetDir)
+        .Where(d => config.AllowSymlinks || (new DirectoryInfo(d).Attributes & FileAttributes.ReparsePoint) == 0)
         .Select(Path.GetFileName)
         .Where(n => !string.IsNullOrEmpty(n) && !n!.StartsWith("."))
         .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
@@ -124,6 +129,8 @@ app.MapGet("/api/v1/files/{root}", (string root, string? subpath) =>
         .ToList();
 
     var files = Directory.GetFiles(targetDir)
+        .Where(f => AgentConfig.IsAuthorizedFileExtension(root, f))
+        .Where(f => config.AllowSymlinks || (new FileInfo(f).Attributes & FileAttributes.ReparsePoint) == 0)
         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
         .Select(f =>
         {
@@ -152,7 +159,7 @@ app.MapGet("/api/v1/files/{root}", (string root, string? subpath) =>
 
 app.MapGet("/api/v1/files/{root}/download", (string root, string path) =>
 {
-    if (!config.TryResolveSafePath(root, path, out string fullPath, out _, out string err))
+    if (!config.TryResolveSafePath(root, path, requireAuthorizedFileExtension: true, out string fullPath, out _, out string err))
         return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
 
     if (!File.Exists(fullPath))
@@ -164,7 +171,10 @@ app.MapGet("/api/v1/files/{root}/download", (string root, string path) =>
 
 app.MapPut("/api/v1/files/{root}/upload", async (HttpRequest req, string root, string path, bool? overwrite, CancellationToken ct) =>
 {
-    if (!config.TryResolveSafePath(root, path, out string fullPath, out string rootFull, out string err))
+    if (!AgentConfig.IsWritableRoot(root))
+        return Results.Json(new { error = $"Uploads are not permitted for root '{root}'." }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (!config.TryResolveSafePath(root, path, requireAuthorizedFileExtension: true, out string fullPath, out string rootFull, out string err))
         return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
 
     bool allowOverwrite = overwrite ?? false;
@@ -218,7 +228,7 @@ app.MapPut("/api/v1/files/{root}/upload", async (HttpRequest req, string root, s
 
 app.MapGet("/api/v1/files/{root}/tail", async (string root, string path, long? offset, int? maxBytes, CancellationToken ct) =>
 {
-    if (!config.TryResolveSafePath(root, path, out string fullPath, out _, out string err))
+    if (!config.TryResolveSafePath(root, path, requireAuthorizedFileExtension: true, out string fullPath, out _, out string err))
         return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
 
     if (!File.Exists(fullPath))
@@ -254,7 +264,10 @@ app.MapGet("/api/v1/files/{root}/tail", async (string root, string path, long? o
 
 app.MapPost("/api/v1/files/{root}/mkdir", (string root, string path) =>
 {
-    if (!config.TryResolveSafePath(root, path, out string fullPath, out _, out string err))
+    if (!AgentConfig.IsWritableRoot(root))
+        return Results.Json(new { error = $"Directory creation is not permitted for root '{root}'." }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (!config.TryResolveSafePath(root, path, requireAuthorizedFileExtension: false, out string fullPath, out _, out string err))
         return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
 
     if (Directory.Exists(fullPath))

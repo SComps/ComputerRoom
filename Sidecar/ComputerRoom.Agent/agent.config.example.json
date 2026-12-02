@@ -1,13 +1,13 @@
 {
-  "BindAddress": "0.0.0.0",
+  "BindAddress": "127.0.0.1",
   "Port": 8039,
   "ApiToken": "CHANGE-ME-TO-A-LONG-RANDOM-SECRET",
-  "MaxUploadBytes": 2147483648,
+  "MaxUploadBytes": 536870912,
+  "AllowSymlinks": false,
   "Roots": {
     "tapes": "/opt/hercules/tape",
     "cards": "/opt/hercules/jcl",
     "punch": "/opt/hercules/pch",
-    "printouts": "/opt/hercules/prt",
-    "dasd": "/opt/hercules/dasd"
+    "printouts": "/opt/hercules/prt"
   }
 }
