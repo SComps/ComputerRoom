@@ -1483,35 +1483,41 @@ namespace ComputerRoom.Devices
 
         private void DetectHerculesHostEnvironment(HerculesSystemSnapshot snapshot)
         {
-            if (snapshot == null || snapshot.IsSimulated)
-            {
-                IsRemoteHerculesHost = false;
-                HerculesHostOs = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor
-                    ? "Windows"
-                    : (Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? "macOS" : "Linux");
-                return;
-            }
-
             bool localIsWindows = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
             bool localIsMac = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor;
             bool localIsLinux = !localIsWindows && !localIsMac;
 
+            if (snapshot == null || snapshot.IsSimulated)
+            {
+                IsRemoteHerculesHost = false;
+                HerculesHostOs = localIsWindows ? "Windows" : (localIsMac ? "macOS" : "Linux");
+                return;
+            }
+
             string ver = snapshot.VersionText ?? "";
             string detectedOs = "Unknown";
-            if (ver.IndexOf("Linux", StringComparison.OrdinalIgnoreCase) >= 0)
-                detectedOs = "Linux";
-            else if (ver.IndexOf("Darwin", StringComparison.OrdinalIgnoreCase) >= 0 || ver.IndexOf("macOS", StringComparison.OrdinalIgnoreCase) >= 0)
-                detectedOs = "macOS";
-            else if (ver.IndexOf("Windows", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     ver.IndexOf("WIN64", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     ver.IndexOf("WIN32", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     ver.IndexOf("CYGWIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     ver.IndexOf("MINGW", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (ver.IndexOf("Windows", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ver.IndexOf("WIN64", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ver.IndexOf("WIN32", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ver.IndexOf("CYGWIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ver.IndexOf("MINGW", StringComparison.OrdinalIgnoreCase) >= 0)
                 detectedOs = "Windows";
+            else if (ver.IndexOf("Darwin", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     ver.IndexOf("macOS", StringComparison.OrdinalIgnoreCase) >= 0)
+                detectedOs = "macOS";
+            else if (ver.IndexOf("Linux", StringComparison.OrdinalIgnoreCase) >= 0)
+                detectedOs = "Linux";
 
             HerculesHostOs = detectedOs;
 
+            // Local bundled profile pointing at localhost/127.0.0.1 is always local
             bool endpointRemote = Config != null && (Config.IsRemoteProfile || Config.IsEndpointRemoteHost());
+            if (!endpointRemote && Config != null && !string.IsNullOrWhiteSpace(Config.BundledHerculesDirectory))
+            {
+                IsRemoteHerculesHost = false;
+                return;
+            }
+
             bool osMismatch = (detectedOs == "Linux" && !localIsLinux)
                 || (detectedOs == "Windows" && !localIsWindows)
                 || (detectedOs == "macOS" && !localIsMac);
@@ -1521,10 +1527,19 @@ namespace ComputerRoom.Devices
             {
                 for (int i = 0; i < snapshot.Devices.Count; i++)
                 {
-                    string res = snapshot.Devices[i].AttachedResource;
+                    var dev = snapshot.Devices[i];
+                    // Only inspect file-backed storage/unit-record devices (never 3215-C consoles whose prefix is "/")
+                    if (dev.Category != HerculesDeviceCategory.Dasd &&
+                        dev.Category != HerculesDeviceCategory.TapeDrive &&
+                        dev.Category != HerculesDeviceCategory.Printer &&
+                        dev.Category != HerculesDeviceCategory.CardReader &&
+                        dev.Category != HerculesDeviceCategory.CardPunch)
+                        continue;
+
+                    string res = dev.AttachedResource;
                     if (string.IsNullOrWhiteSpace(res)) continue;
                     string trimmed = res.Trim().Trim('"');
-                    if (localIsWindows && trimmed.StartsWith("/"))
+                    if (localIsWindows && trimmed.Length >= 3 && trimmed[0] == '/' && char.IsLetter(trimmed[1]))
                     {
                         pathMismatch = true;
                         break;
@@ -1574,6 +1589,10 @@ namespace ComputerRoom.Devices
             bool isZos = activeOs == MainframeOsType.Zos || IsModernZMode;
             await Task.Delay(isZos ? 2000 : 18000);
             if (this == null || Client == null || Client.IsSimulated || MvsConsoleTerminal == null || !MvsConsoleTerminal.IsBuiltInConnected)
+                return;
+
+            // Terminal3279Unit already varied this console online when connecting — avoid duplicate v 010,console / mstcons / d t
+            if (MvsConsoleTerminal.HoldsMasterConsole)
                 return;
 
             string cuu = (string.IsNullOrWhiteSpace(MvsConsoleTerminal.CuuAddress) ? "0010" : MvsConsoleTerminal.CuuAddress)

@@ -466,6 +466,7 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public bool HoldsMasterConsole => _holdsMasterConsole;
         public bool IsDisconnecting { get; private set; }
 
         public void DisconnectBuiltInJ3270()
