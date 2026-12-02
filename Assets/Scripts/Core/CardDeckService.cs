@@ -32,8 +32,81 @@ namespace ComputerRoom.Core
             _punchDirectory = punchDirectory;
         }
 
-        public List<CardDeckFileInfo> ListReaderDecks() => ScanDirectory(_readerDirectory);
-        public List<CardDeckFileInfo> ListPunchedDecks() => ScanDirectory(_punchDirectory);
+        public string ReaderRootDirectory => _readerDirectory;
+        public string PunchRootDirectory => _punchDirectory;
+
+        public string ResolveReaderSubdirectory(string relativeSubdir) =>
+            ResolveSubdirectory(_readerDirectory, relativeSubdir);
+
+        public string ResolvePunchSubdirectory(string relativeSubdir) =>
+            ResolveSubdirectory(_punchDirectory, relativeSubdir);
+
+        public List<string> ListReaderSubdirectories(string relativeSubdir = "") =>
+            ListSubdirectories(ResolveSubdirectory(_readerDirectory, relativeSubdir));
+
+        public List<string> ListPunchSubdirectories(string relativeSubdir = "") =>
+            ListSubdirectories(ResolveSubdirectory(_punchDirectory, relativeSubdir));
+
+        public List<CardDeckFileInfo> ListReaderDecks() => ListReaderDecks("");
+        public List<CardDeckFileInfo> ListReaderDecks(string relativeSubdir) =>
+            ScanDirectory(ResolveSubdirectory(_readerDirectory, relativeSubdir));
+
+        public List<CardDeckFileInfo> ListPunchedDecks() => ListPunchedDecks("");
+        public List<CardDeckFileInfo> ListPunchedDecks(string relativeSubdir) =>
+            ScanDirectory(ResolveSubdirectory(_punchDirectory, relativeSubdir));
+
+        private static string ResolveSubdirectory(string rootDir, string relativeSubdir)
+        {
+            if (string.IsNullOrWhiteSpace(rootDir))
+                return "";
+
+            try
+            {
+                string rootFull = Path.GetFullPath(rootDir);
+                if (string.IsNullOrWhiteSpace(relativeSubdir))
+                    return rootFull;
+
+                string combined = Path.GetFullPath(Path.Combine(rootFull, relativeSubdir));
+                string rootWithSep = rootFull.EndsWith(Path.DirectorySeparatorChar.ToString())
+                    || rootFull.EndsWith(Path.AltDirectorySeparatorChar.ToString())
+                    ? rootFull
+                    : rootFull + Path.DirectorySeparatorChar;
+
+                if (!combined.Equals(rootFull, StringComparison.OrdinalIgnoreCase) &&
+                    !combined.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+                {
+                    return rootFull;
+                }
+
+                return Directory.Exists(combined) ? combined : rootFull;
+            }
+            catch
+            {
+                return rootDir;
+            }
+        }
+
+        private static List<string> ListSubdirectories(string targetDir)
+        {
+            var results = new List<string>();
+            if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
+                return results;
+
+            try
+            {
+                var dirs = Directory.GetDirectories(targetDir, "*", SearchOption.TopDirectoryOnly);
+                Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+                foreach (var d in dirs)
+                {
+                    string name = Path.GetFileName(d);
+                    if (!string.IsNullOrEmpty(name) && !name.StartsWith("."))
+                        results.Add(name);
+                }
+            }
+            catch { }
+
+            return results;
+        }
 
         public string PreviewDeck(string filePath, bool? forceEbcdic = null, int maxCards = 100)
         {
@@ -96,39 +169,43 @@ namespace ComputerRoom.Core
             if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath))
                 return results;
 
-            var files = Directory.GetFiles(dirPath, "*.*", SearchOption.TopDirectoryOnly);
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var file in files)
+            try
             {
-                var ext = Path.GetExtension(file);
-                if (!SupportedExtensions.Contains(ext))
-                    continue;
+                var files = Directory.GetFiles(dirPath, "*.*", SearchOption.TopDirectoryOnly);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
-                var fi = new FileInfo(file);
-                bool isEbcdic = false;
-                try
+                foreach (var file in files)
                 {
-                    var sampleLen = (int)Math.Min(400, fi.Length);
-                    if (sampleLen > 0)
+                    var ext = Path.GetExtension(file);
+                    if (!SupportedExtensions.Contains(ext))
+                        continue;
+
+                    var fi = new FileInfo(file);
+                    bool isEbcdic = false;
+                    try
                     {
-                        var buf = new byte[sampleLen];
-                        using (var fs = File.OpenRead(file))
-                            fs.Read(buf, 0, sampleLen);
-                        isEbcdic = EbcdicConverter.AutoDetectIsEbcdic(buf);
+                        var sampleLen = (int)Math.Min(400, fi.Length);
+                        if (sampleLen > 0)
+                        {
+                            var buf = new byte[sampleLen];
+                            using (var fs = File.OpenRead(file))
+                                fs.Read(buf, 0, sampleLen);
+                            isEbcdic = EbcdicConverter.AutoDetectIsEbcdic(buf);
+                        }
                     }
-                }
-                catch { }
+                    catch { }
 
-                results.Add(new CardDeckFileInfo
-                {
-                    FileName = fi.Name,
-                    FullPath = fi.FullName,
-                    SizeBytes = fi.Length,
-                    DetectedEbcdic = isEbcdic,
-                    LastModifiedUtc = fi.LastWriteTimeUtc
-                });
+                    results.Add(new CardDeckFileInfo
+                    {
+                        FileName = fi.Name,
+                        FullPath = fi.FullName,
+                        SizeBytes = fi.Length,
+                        DetectedEbcdic = isEbcdic,
+                        LastModifiedUtc = fi.LastWriteTimeUtc
+                    });
+                }
             }
+            catch { }
 
             return results;
         }

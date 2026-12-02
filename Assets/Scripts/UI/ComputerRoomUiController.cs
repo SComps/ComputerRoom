@@ -58,7 +58,11 @@ namespace ComputerRoom.UI
         // Card unit state
         private int _cardTab; // 0 = Reader, 1 = Punch
         private List<CardDeckFileInfo> _readerDecks = new List<CardDeckFileInfo>();
+        private List<string> _readerSubdirs = new List<string>();
+        private string _readerCurrentSubdir = "";
         private List<CardDeckFileInfo> _punchDecks = new List<CardDeckFileInfo>();
+        private List<string> _punchSubdirs = new List<string>();
+        private string _punchCurrentSubdir = "";
         private int _selectedReaderIndex = -1;
         private int _selectedPunchIndex = -1;
         private int _selectedHerculesReaderIdx = 0;
@@ -1947,7 +1951,12 @@ namespace ComputerRoom.UI
                 }
                 GUILayout.EndHorizontal();
 
-                DrawCardSplitPane(_readerDecks, ref _selectedReaderIndex);
+                DrawCardSplitPane(
+                    RoomDeviceManager.Instance?.Config?.CardReaderDirectory ?? "",
+                    _readerSubdirs,
+                    ref _readerCurrentSubdir,
+                    _readerDecks,
+                    ref _selectedReaderIndex);
             }
             else
             {
@@ -1957,17 +1966,83 @@ namespace ComputerRoom.UI
                 _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Decode as EBCDIC CP037", GUILayout.Width(200));
                 GUILayout.EndHorizontal();
 
-                DrawCardSplitPane(_punchDecks, ref _selectedPunchIndex);
+                DrawCardSplitPane(
+                    RoomDeviceManager.Instance?.Config?.CardPunchDirectory ?? "",
+                    _punchSubdirs,
+                    ref _punchCurrentSubdir,
+                    _punchDecks,
+                    ref _selectedPunchIndex);
             }
         }
 
-        private void DrawCardSplitPane(List<CardDeckFileInfo> decks, ref int selectedIdx)
+        private void DrawCardSplitPane(
+            string rootDir,
+            List<string> subdirs,
+            ref string currentSubdir,
+            List<CardDeckFileInfo> decks,
+            ref int selectedIdx)
         {
+            bool inSubdir = !string.IsNullOrEmpty(currentSubdir);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = inSubdir;
+            if (GUILayout.Button("Root", GUILayout.Width(54)))
+            {
+                currentSubdir = "";
+                selectedIdx = -1;
+                _cardListScroll = Vector2.zero;
+                RefreshCardLists();
+            }
+            if (GUILayout.Button("Up", GUILayout.Width(44)))
+            {
+                currentSubdir = Path.GetDirectoryName(currentSubdir) ?? "";
+                selectedIdx = -1;
+                _cardListScroll = Vector2.zero;
+                RefreshCardLists();
+            }
+            GUI.enabled = true;
+            string displayDir = inSubdir ? Path.Combine(rootDir ?? "", currentSubdir) : (rootDir ?? "");
+            GUILayout.Label($"Dir: {displayDir}");
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(4);
             GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
 
             _cardListScroll = GUILayout.BeginScrollView(_cardListScroll, GUILayout.Width(250));
-            if (decks.Count == 0)
+            if (inSubdir)
+            {
+                GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                if (GUILayout.Button("  [DIR] .. (Parent)", GUI.skin.label))
+                {
+                    currentSubdir = Path.GetDirectoryName(currentSubdir) ?? "";
+                    selectedIdx = -1;
+                    _cardListScroll = Vector2.zero;
+                    RefreshCardLists();
+                }
+                GUI.contentColor = Color.white;
+            }
+
+            if (subdirs != null)
+            {
+                for (int s = 0; s < subdirs.Count; s++)
+                {
+                    string dirName = subdirs[s];
+                    GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                    if (GUILayout.Button($"  [DIR] {dirName}/", GUI.skin.label))
+                    {
+                        currentSubdir = string.IsNullOrEmpty(currentSubdir)
+                            ? dirName
+                            : Path.Combine(currentSubdir, dirName);
+                        selectedIdx = -1;
+                        _cardListScroll = Vector2.zero;
+                        RefreshCardLists();
+                        GUI.contentColor = Color.white;
+                        break;
+                    }
+                    GUI.contentColor = Color.white;
+                }
+            }
+
+            if ((subdirs == null || subdirs.Count == 0) && decks.Count == 0)
             {
                 GUILayout.Label("(no card files found)");
             }

@@ -1033,9 +1033,31 @@ namespace ComputerRoom.UI
 
         private void RefreshCardLists()
         {
-            if (RoomDeviceManager.Instance == null) return;
-            _readerDecks = RoomDeviceManager.Instance.CardService.ListReaderDecks();
-            _punchDecks = RoomDeviceManager.Instance.CardService.ListPunchedDecks();
+            var svc = RoomDeviceManager.Instance?.CardService;
+            if (svc == null)
+            {
+                _readerSubdirs = new List<string>();
+                _readerDecks = new List<CardDeckFileInfo>();
+                _punchSubdirs = new List<string>();
+                _punchDecks = new List<CardDeckFileInfo>();
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_readerCurrentSubdir))
+            {
+                if (string.Equals(svc.ResolveReaderSubdirectory(_readerCurrentSubdir), svc.ResolveReaderSubdirectory(""), StringComparison.OrdinalIgnoreCase))
+                    _readerCurrentSubdir = "";
+            }
+            if (!string.IsNullOrEmpty(_punchCurrentSubdir))
+            {
+                if (string.Equals(svc.ResolvePunchSubdirectory(_punchCurrentSubdir), svc.ResolvePunchSubdirectory(""), StringComparison.OrdinalIgnoreCase))
+                    _punchCurrentSubdir = "";
+            }
+
+            _readerSubdirs = svc.ListReaderSubdirectories(_readerCurrentSubdir);
+            _readerDecks = svc.ListReaderDecks(_readerCurrentSubdir);
+            _punchSubdirs = svc.ListPunchSubdirectories(_punchCurrentSubdir);
+            _punchDecks = svc.ListPunchedDecks(_punchCurrentSubdir);
         }
 
         private void RefreshPrintoutList(Printer1403Unit printer = null)
