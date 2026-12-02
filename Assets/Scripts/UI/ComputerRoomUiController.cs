@@ -50,6 +50,8 @@ namespace ComputerRoom.UI
 
         // Tape drive state
         private List<TapeFileInfo> _tapeFiles = new List<TapeFileInfo>();
+        private List<string> _tapeSubdirs = new List<string>();
+        private string _tapeCurrentSubdir = "";
         private int _selectedTapeIndex = -1;
         private Vector2 _tapeScroll;
 
@@ -1624,7 +1626,29 @@ namespace ComputerRoom.UI
             GUI.backgroundColor = Color.white;
 
             GUILayout.FlexibleSpace();
-            GUILayout.Label($"Dir: {RoomDeviceManager.Instance?.Config.TapeDirectory}");
+            GUILayout.EndHorizontal();
+
+            // Subdirectory navigation bar
+            GUILayout.BeginHorizontal();
+            bool inSubdir = !string.IsNullOrEmpty(_tapeCurrentSubdir);
+            GUI.enabled = inSubdir;
+            if (GUILayout.Button("Root", GUILayout.Width(54)))
+            {
+                _tapeCurrentSubdir = "";
+                _tapeScroll = Vector2.zero;
+                RefreshTapeList();
+            }
+            if (GUILayout.Button("Up", GUILayout.Width(44)))
+            {
+                NavigateTapeDirUp();
+            }
+            GUI.enabled = true;
+
+            string rootDir = RoomDeviceManager.Instance?.Config?.TapeDirectory ?? "";
+            string displayDir = inSubdir
+                ? Path.Combine(rootDir, _tapeCurrentSubdir)
+                : rootDir;
+            GUILayout.Label($"Dir: {displayDir}");
             GUILayout.EndHorizontal();
 
             if (_showCreateTapePanel)
@@ -1635,9 +1659,37 @@ namespace ComputerRoom.UI
 
             GUILayout.Space(4);
             _tapeScroll = GUILayout.BeginScrollView(_tapeScroll, GUILayout.ExpandHeight(true));
-            if (_tapeFiles.Count == 0)
+
+            if (inSubdir)
             {
-                GUILayout.Label("No .aws or .het tape files found in configured Tape Directory.");
+                GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                if (GUILayout.Button("   [DIR]  ..   (Parent Folder)", GUI.skin.label))
+                {
+                    NavigateTapeDirUp();
+                }
+                GUI.contentColor = Color.white;
+            }
+
+            for (int d = 0; d < _tapeSubdirs.Count; d++)
+            {
+                string dirName = _tapeSubdirs[d];
+                GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                if (GUILayout.Button($"   [DIR]  {dirName}/", GUI.skin.label))
+                {
+                    _tapeCurrentSubdir = string.IsNullOrEmpty(_tapeCurrentSubdir)
+                        ? dirName
+                        : Path.Combine(_tapeCurrentSubdir, dirName);
+                    _tapeScroll = Vector2.zero;
+                    RefreshTapeList();
+                    GUI.contentColor = Color.white;
+                    break;
+                }
+                GUI.contentColor = Color.white;
+            }
+
+            if (_tapeSubdirs.Count == 0 && _tapeFiles.Count == 0)
+            {
+                GUILayout.Label("No .aws or .het tape files found in this directory.");
             }
             else
             {
@@ -1651,6 +1703,16 @@ namespace ComputerRoom.UI
                 }
             }
             GUILayout.EndScrollView();
+        }
+
+        private void NavigateTapeDirUp()
+        {
+            if (string.IsNullOrEmpty(_tapeCurrentSubdir))
+                return;
+            string parent = Path.GetDirectoryName(_tapeCurrentSubdir);
+            _tapeCurrentSubdir = parent ?? "";
+            _tapeScroll = Vector2.zero;
+            RefreshTapeList();
         }
 
         private void DrawCreateTapePanel(string targetCuu, TapeLibrary3494Unit library3494)
@@ -1795,7 +1857,9 @@ namespace ComputerRoom.UI
                 }
                 else
                 {
-                    string tapeDir = mgr.Config?.TapeDirectory;
+                    string tapeDir = mgr.TapeService != null && !string.IsNullOrWhiteSpace(mgr.TapeService.RootDirectory)
+                        ? mgr.TapeService.ResolveSubdirectory(_tapeCurrentSubdir)
+                        : mgr.Config?.TapeDirectory;
                     if (string.IsNullOrWhiteSpace(tapeDir))
                         tapeDir = Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "Tapes");
 

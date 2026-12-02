@@ -1009,9 +1009,25 @@ namespace ComputerRoom.UI
 
         private void RefreshTapeList()
         {
-            _tapeFiles = RoomDeviceManager.Instance != null
-                ? RoomDeviceManager.Instance.TapeService.ListTapes()
-                : new List<TapeFileInfo>();
+            var svc = RoomDeviceManager.Instance?.TapeService;
+            if (svc == null)
+            {
+                _tapeSubdirs = new List<string>();
+                _tapeFiles = new List<TapeFileInfo>();
+                _selectedTapeIndex = -1;
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_tapeCurrentSubdir))
+            {
+                string resolved = svc.ResolveSubdirectory(_tapeCurrentSubdir);
+                string root = svc.ResolveSubdirectory("");
+                if (string.Equals(resolved, root, StringComparison.OrdinalIgnoreCase))
+                    _tapeCurrentSubdir = "";
+            }
+
+            _tapeSubdirs = svc.ListSubdirectories(_tapeCurrentSubdir);
+            _tapeFiles = svc.ListTapes(_tapeCurrentSubdir);
             _selectedTapeIndex = _tapeFiles.Count > 0 ? 0 : -1;
         }
 

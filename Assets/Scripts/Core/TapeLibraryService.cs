@@ -27,33 +27,100 @@ namespace ComputerRoom.Core
             _directoryPath = directoryPath;
         }
 
-        public List<TapeFileInfo> ListTapes()
+        public string RootDirectory => _directoryPath;
+
+        /// <summary>
+        /// Safely resolves a relative subdirectory path under the configured TapeDirectory root,
+        /// preventing traversal outside the root directory.
+        /// </summary>
+        public string ResolveSubdirectory(string relativeSubdir)
         {
-            var results = new List<TapeFileInfo>();
-            if (string.IsNullOrWhiteSpace(_directoryPath) || !Directory.Exists(_directoryPath))
+            if (string.IsNullOrWhiteSpace(_directoryPath))
+                return "";
+
+            try
+            {
+                string rootFull = Path.GetFullPath(_directoryPath);
+                if (string.IsNullOrWhiteSpace(relativeSubdir))
+                    return rootFull;
+
+                string combined = Path.GetFullPath(Path.Combine(rootFull, relativeSubdir));
+                string rootWithSep = rootFull.EndsWith(Path.DirectorySeparatorChar.ToString())
+                    || rootFull.EndsWith(Path.AltDirectorySeparatorChar.ToString())
+                    ? rootFull
+                    : rootFull + Path.DirectorySeparatorChar;
+
+                if (!combined.Equals(rootFull, StringComparison.OrdinalIgnoreCase) &&
+                    !combined.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+                {
+                    return rootFull;
+                }
+
+                return Directory.Exists(combined) ? combined : rootFull;
+            }
+            catch
+            {
+                return _directoryPath;
+            }
+        }
+
+        public List<string> ListSubdirectories(string relativeSubdir = "")
+        {
+            var results = new List<string>();
+            string targetDir = ResolveSubdirectory(relativeSubdir);
+            if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
                 return results;
 
-            var files = Directory.GetFiles(_directoryPath, "*.*", SearchOption.TopDirectoryOnly);
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var file in files)
+            try
             {
-                var ext = Path.GetExtension(file);
-                if (!ext.Equals(".aws", StringComparison.OrdinalIgnoreCase) &&
-                    !ext.Equals(".het", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var fi = new FileInfo(file);
-                results.Add(new TapeFileInfo
+                var dirs = Directory.GetDirectories(targetDir, "*", SearchOption.TopDirectoryOnly);
+                Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+                foreach (var d in dirs)
                 {
-                    FileName = fi.Name,
-                    FullPath = fi.FullName,
-                    Format = ext.TrimStart('.').ToUpperInvariant(),
-                    SizeBytes = fi.Length,
-                    VolumeLabel = TryReadVolumeLabel(fi.FullName),
-                    LastModifiedUtc = fi.LastWriteTimeUtc
-                });
+                    string name = Path.GetFileName(d);
+                    if (!string.IsNullOrEmpty(name) && !name.StartsWith("."))
+                        results.Add(name);
+                }
             }
+            catch { }
+
+            return results;
+        }
+
+        public List<TapeFileInfo> ListTapes() => ListTapes("");
+
+        public List<TapeFileInfo> ListTapes(string relativeSubdir)
+        {
+            var results = new List<TapeFileInfo>();
+            string targetDir = ResolveSubdirectory(relativeSubdir);
+            if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
+                return results;
+
+            try
+            {
+                var files = Directory.GetFiles(targetDir, "*.*", SearchOption.TopDirectoryOnly);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var file in files)
+                {
+                    var ext = Path.GetExtension(file);
+                    if (!ext.Equals(".aws", StringComparison.OrdinalIgnoreCase) &&
+                        !ext.Equals(".het", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var fi = new FileInfo(file);
+                    results.Add(new TapeFileInfo
+                    {
+                        FileName = fi.Name,
+                        FullPath = fi.FullName,
+                        Format = ext.TrimStart('.').ToUpperInvariant(),
+                        SizeBytes = fi.Length,
+                        VolumeLabel = TryReadVolumeLabel(fi.FullName),
+                        LastModifiedUtc = fi.LastWriteTimeUtc
+                    });
+                }
+            }
+            catch { }
 
             return results;
         }
