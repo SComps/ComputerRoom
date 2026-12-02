@@ -1,0 +1,12 @@
+{
+  "ListenUrl": "http://0.0.0.0:8039",
+  "ApiToken": "CHANGE-ME-TO-A-LONG-RANDOM-SECRET",
+  "MaxUploadBytes": 2147483648,
+  "Roots": {
+    "tapes": "/opt/hercules/tape",
+    "cards": "/opt/hercules/jcl",
+    "punch": "/opt/hercules/pch",
+    "printouts": "/opt/hercules/prt",
+    "dasd": "/opt/hercules/dasd"
+  }
+}

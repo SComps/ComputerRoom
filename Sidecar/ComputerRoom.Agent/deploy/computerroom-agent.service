@@ -1,0 +1,18 @@
+[Unit]
+Description=IBM Mainframe Computer Room Remote Sidecar Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hercules
+Group=hercules
+WorkingDirectory=/opt/computerroom-agent
+ExecStart=/opt/computerroom-agent/ComputerRoom.Agent /opt/computerroom-agent/agent.config.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

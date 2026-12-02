@@ -1,0 +1,222 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using ComputerRoom.Agent;
+
+string configPath = args.Length > 0 && !args[0].StartsWith("-")
+    ? args[0]
+    : Path.Combine(AppContext.BaseDirectory, "agent.config.json");
+
+var config = AgentConfig.Load(configPath);
+if (string.IsNullOrWhiteSpace(config.ApiToken) || config.ApiToken.StartsWith("CHANGE-ME", StringComparison.OrdinalIgnoreCase))
+{
+    Console.Error.WriteLine("[ComputerRoom.Agent] WARNING: ApiToken is empty or still set to the example placeholder. Set a strong secret in agent.config.json before exposing to a network.");
+}
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseUrls(config.ListenUrl);
+builder.WebHost.ConfigureKestrel(k =>
+{
+    k.Limits.MaxRequestBodySize = config.MaxUploadBytes;
+});
+
+var app = builder.Build();
+
+// Constant-time Bearer token check for all /api/v1/* endpoints except /api/v1/health
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
+    {
+        await next();
+        return;
+    }
+
+    if (!string.IsNullOrEmpty(config.ApiToken))
+    {
+        string auth = ctx.Request.Headers.Authorization.ToString();
+        string expected = "Bearer " + config.ApiToken;
+        byte[] a = System.Text.Encoding.UTF8.GetBytes(auth);
+        byte[] b = System.Text.Encoding.UTF8.GetBytes(expected);
+        if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
+            return;
+        }
+    }
+
+    await next();
+});
+
+app.MapGet("/api/v1/health", () => Results.Ok(new { status = "ok", version = "0.1.0" }));
+
+app.MapGet("/api/v1/info", () =>
+{
+    string osPlatform = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+        ? "Windows"
+        : (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "macOS" : "Linux");
+
+    return Results.Ok(new AgentInfoResponse
+    {
+        OsPlatform = osPlatform,
+        MaxUploadBytes = config.MaxUploadBytes,
+        Roots = config.Roots
+    });
+});
+
+app.MapGet("/api/v1/files/{root}", (string root, string? subpath) =>
+{
+    if (!config.TryResolveSafePath(root, subpath, out string targetDir, out string rootFull, out string err))
+        return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (!Directory.Exists(targetDir))
+        return Results.NotFound(new { error = $"Directory not found: {subpath}" });
+
+    var subdirs = Directory.GetDirectories(targetDir)
+        .Select(Path.GetFileName)
+        .Where(n => !string.IsNullOrEmpty(n) && !n!.StartsWith("."))
+        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+        .Cast<string>()
+        .ToList();
+
+    var files = Directory.GetFiles(targetDir)
+        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+        .Select(f =>
+        {
+            var fi = new FileInfo(f);
+            string rel = Path.GetRelativePath(rootFull, fi.FullName).Replace('\\', '/');
+            return new AgentFileEntry
+            {
+                Name = fi.Name,
+                RelativePath = rel,
+                HostPath = fi.FullName,
+                SizeBytes = fi.Length,
+                LastModifiedUtc = fi.LastWriteTimeUtc
+            };
+        })
+        .ToList();
+
+    return Results.Ok(new DirectoryListResponse
+    {
+        Root = root,
+        Subpath = (subpath ?? "").Trim().Replace('\\', '/'),
+        HostPath = targetDir,
+        Subdirectories = subdirs,
+        Files = files
+    });
+});
+
+app.MapGet("/api/v1/files/{root}/download", (string root, string path) =>
+{
+    if (!config.TryResolveSafePath(root, path, out string fullPath, out _, out string err))
+        return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (!File.Exists(fullPath))
+        return Results.NotFound(new { error = "File not found." });
+
+    var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+    return Results.File(fs, "application/octet-stream", Path.GetFileName(fullPath), enableRangeProcessing: true);
+});
+
+app.MapPut("/api/v1/files/{root}/upload", async (HttpRequest req, string root, string path, bool? overwrite, CancellationToken ct) =>
+{
+    if (!config.TryResolveSafePath(root, path, out string fullPath, out string rootFull, out string err))
+        return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
+
+    bool allowOverwrite = overwrite ?? false;
+    if (!allowOverwrite && File.Exists(fullPath))
+        return Results.Conflict(new { error = $"File already exists: {path}. Refusing to overwrite." });
+
+    string? parentDir = Path.GetDirectoryName(fullPath);
+    if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir))
+        Directory.CreateDirectory(parentDir);
+
+    string tempPath = fullPath + ".uploading." + Guid.NewGuid().ToString("N");
+    long totalBytes = 0;
+    string shaHex;
+
+    try
+    {
+        using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        {
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = await req.Body.ReadAsync(buffer, ct)) > 0)
+            {
+                totalBytes += read;
+                if (totalBytes > config.MaxUploadBytes)
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+                await fs.WriteAsync(buffer.AsMemory(0, read), ct);
+                hasher.AppendData(buffer, 0, read);
+            }
+            shaHex = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+        }
+
+        File.Move(tempPath, fullPath, overwrite: allowOverwrite);
+    }
+    catch
+    {
+        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        throw;
+    }
+
+    return Results.Ok(new UploadResultResponse
+    {
+        Root = root,
+        RelativePath = Path.GetRelativePath(rootFull, fullPath).Replace('\\', '/'),
+        HostPath = fullPath,
+        SizeBytes = totalBytes,
+        Sha256 = shaHex
+    });
+});
+
+app.MapGet("/api/v1/files/{root}/tail", async (string root, string path, long? offset, int? maxBytes, CancellationToken ct) =>
+{
+    if (!config.TryResolveSafePath(root, path, out string fullPath, out _, out string err))
+        return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (!File.Exists(fullPath))
+        return Results.NotFound(new { error = "File not found." });
+
+    long reqOffset = Math.Max(0, offset ?? 0);
+    int limit = Math.Clamp(maxBytes ?? 65536, 1024, 1024 * 1024);
+
+    using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+    long fileLen = fs.Length;
+    bool truncated = reqOffset > fileLen;
+    long readFrom = truncated ? 0 : reqOffset;
+    int toRead = (int)Math.Min(limit, Math.Max(0, fileLen - readFrom));
+
+    byte[] buf = new byte[toRead];
+    int got = 0;
+    if (toRead > 0)
+    {
+        fs.Seek(readFrom, SeekOrigin.Begin);
+        got = await fs.ReadAsync(buf.AsMemory(0, toRead), ct);
+    }
+
+    return Results.Ok(new FileTailResponse
+    {
+        HostPath = fullPath,
+        RequestedOffset = reqOffset,
+        NextOffset = readFrom + got,
+        FileLength = fileLen,
+        Truncated = truncated,
+        DataBase64 = got > 0 ? Convert.ToBase64String(buf, 0, got) : ""
+    });
+});
+
+app.MapPost("/api/v1/files/{root}/mkdir", (string root, string path) =>
+{
+    if (!config.TryResolveSafePath(root, path, out string fullPath, out _, out string err))
+        return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
+
+    if (Directory.Exists(fullPath))
+        return Results.Conflict(new { error = "Directory already exists." });
+
+    Directory.CreateDirectory(fullPath);
+    return Results.Ok(new { created = fullPath });
+});
+
+app.Run();

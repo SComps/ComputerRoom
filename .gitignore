@@ -59,3 +59,9 @@ computer_room_config.json
 # OS files
 .DS_Store
 Thumbs.db
+
+# Sidecar build outputs and local secrets
+/Sidecar/*/bin/
+/Sidecar/*/obj/
+/Sidecar/*/dist/
+/Sidecar/*/agent.config.json
