@@ -1,5 +1,11 @@
 # ComputerRoom.Agent — Remote Hercules Sidecar Architecture
 
+> **SECURITY NOTICE & DISCLAIMER OF LIABILITY**
+>
+> `ComputerRoom.Agent` is an optional network service provided **"AS IS"**, without warranty of any kind. **The end user is solely responsible for securing their host operating system, network perimeter, firewall rules, and Hercules environment.** The authors and contributors assume **no responsibility or liability** for unauthorized access, data loss, data corruption, or any damages resulting from deploying or operating this sidecar.
+>
+> **Least-Privilege Requirement**: Always run `ComputerRoom.Agent` under a **dedicated, unprivileged OS account** (never `root`, `Administrator`, or `SYSTEM`) whose filesystem permissions are strictly limited to the specific `tape/`, `jcl/`, `pch/`, and `prt/` directories required — with **no** read or write access to `dasd/` or the rest of the host filesystem. Never expose the sidecar port directly to the public internet; use a trusted LAN, VPN (WireGuard/Tailscale), or SSH tunnel.
+
 ## Purpose
 `ComputerRoom.Agent` is a lightweight, self-contained companion daemon that runs alongside Hercules on a **remote Linux or Windows host**. It bridges the gap between the Unity 3D Computer Room client and a remote Hercules filesystem **without requiring SMB/NFS mounts or `SHCMDOPT ENABLE` in Hercules**.
 

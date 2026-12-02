@@ -131,6 +131,7 @@ if (Test-Path $sidecarProj) {
         throw "dotnet publish ComputerRoom.Agent (linux-x64) failed with exit code $LASTEXITCODE"
     }
     Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\agent.config.example.json") (Join-Path $agentDst "agent.config.example.json") -Force
+    Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\README.md") (Join-Path $agentDst "README.md") -Force
     Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\deploy\computerroom-agent.service") (Join-Path $agentDst "computerroom-agent.service") -Force
 }
 
