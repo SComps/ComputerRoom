@@ -182,6 +182,83 @@ namespace ComputerRoom.Core
         public bool IsRemoteProfile = false;
         public string ScpPrefix = "/"; // "/" (TK5 / VM / common custom) or "." (Hercules default / z/OS)
         public bool AllowEnableShCmdOpt = false; // Opt-in: automatically run `shcmdopt enable` on connect if disabled
+        public string RemoteTapePathPrefix = ""; // Optional: remote Hercules host prefix for mounted SMB/NFS TapeDirectory (e.g. /opt/hercules/tapes)
+        public string RemoteCardReaderPathPrefix = ""; // Optional: remote Hercules host prefix for mounted CardReaderDirectory
+        public string RemoteCardPunchPathPrefix = ""; // Optional: remote Hercules host prefix for mounted CardPunchDirectory
+
+        /// <summary>
+        /// Returns true if the configured Hercules HTTP endpoint resolves to a host other than this local machine.
+        /// </summary>
+        public bool IsEndpointRemoteHost()
+        {
+            string host = GetHerculesHost();
+            if (string.IsNullOrWhiteSpace(host))
+                return IsRemoteProfile;
+
+            string h = host.Trim();
+            if (h.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                h == "127.0.0.1" ||
+                h == "::1" ||
+                h == "[::1]" ||
+                h == "0.0.0.0" ||
+                h.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (System.Net.IPAddress.TryParse(h.Trim('[', ']'), out var targetIp))
+                {
+                    if (System.Net.IPAddress.IsLoopback(targetIp))
+                        return false;
+                    foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                    {
+                        foreach (var ua in nic.GetIPProperties().UnicastAddresses)
+                        {
+                            if (ua.Address != null && ua.Address.Equals(targetIp))
+                                return false;
+                        }
+                    }
+                    return true;
+                }
+            }
+            catch { }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Translates a local file path under <paramref name="localRoot"/> to a remote Hercules host path
+        /// using <paramref name="remotePrefix"/> (for SMB/NFS mounted shares). Returns null if no prefix is configured
+        /// or if the file is outside <paramref name="localRoot"/>.
+        /// </summary>
+        public static string TranslateLocalToRemotePath(string localRoot, string remotePrefix, string localFullPath, bool targetIsUnix)
+        {
+            if (string.IsNullOrWhiteSpace(localRoot) || string.IsNullOrWhiteSpace(remotePrefix) || string.IsNullOrWhiteSpace(localFullPath))
+                return null;
+
+            try
+            {
+                string rootFull = Path.GetFullPath(localRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string fileFull = Path.GetFullPath(localFullPath);
+                if (!fileFull.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                    !fileFull.StartsWith(rootFull + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                string rel = fileFull.Substring(rootFull.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                char sep = targetIsUnix ? '/' : '\\';
+                string cleanPrefix = remotePrefix.Trim().TrimEnd('/', '\\');
+                string cleanRel = rel.Replace('\\', sep).Replace('/', sep);
+                return string.IsNullOrEmpty(cleanRel) ? cleanPrefix : cleanPrefix + sep + cleanRel;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         public static RoomConfig CreateFactoryDefaults(bool firstRunCompleted = false)
         {

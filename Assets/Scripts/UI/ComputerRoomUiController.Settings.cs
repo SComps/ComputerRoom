@@ -333,6 +333,14 @@ namespace ComputerRoom.UI
                 GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
                 _editConfig.AllowEnableShCmdOpt = GUILayout.Toggle(_editConfig.AllowEnableShCmdOpt, " Allow enabling Hercules SHCMDOPT on connect (for remote dasdinit64 / hetinit)");
+                if (_editConfig.IsRemoteProfile || (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsRemoteHerculesHost))
+                {
+                    GUILayout.Space(4);
+                    GUILayout.Label("Optional Remote Share Path Prefixes (only needed if local folders are SMB/NFS shares of remote Hercules):", _subHeaderStyle);
+                    _editConfig.RemoteTapePathPrefix = LabeledField("Remote Tape Prefix:", _editConfig.RemoteTapePathPrefix);
+                    _editConfig.RemoteCardReaderPathPrefix = LabeledField("Remote Reader Prefix:", _editConfig.RemoteCardReaderPathPrefix);
+                    _editConfig.RemoteCardPunchPathPrefix = LabeledField("Remote Punch Prefix:", _editConfig.RemoteCardPunchPathPrefix);
+                }
                 _editConfig.AutoMount3494Tapes = GUILayout.Toggle(_editConfig.AutoMount3494Tapes, " Auto-mount 3590 tapes in IBM 3494 Library on IEF233A / IEC501A");
                 _editConfig.AutoConnectJ3270OnStart = GUILayout.Toggle(_editConfig.AutoConnectJ3270OnStart, " Auto-connect built-in j3270 terminals on startup (live 3D CRT screens)");
                 _editConfig.UseOfflineSimulation = GUILayout.Toggle(_editConfig.UseOfflineSimulation, " Force Offline Simulation Mode (do not connect to Hercules HTTP)");
@@ -1288,16 +1296,236 @@ namespace ComputerRoom.UI
 
         private async System.Threading.Tasks.Task MountSelectedTapeAsync(TapeDriveUnit tape, TapeFileInfo file)
         {
-            var res = await RoomDeviceManager.Instance.TapeService.MountTapeAsync(
-                RoomDeviceManager.Instance.Client, tape.CuuAddress, file.FullPath);
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.TapeService == null) return;
+
+            string targetPath = file.FullPath;
+            if (mgr.IsRemoteHerculesHost)
+            {
+                string mapped = RoomConfig.TranslateLocalToRemotePath(
+                    mgr.Config?.TapeDirectory, mgr.Config?.RemoteTapePathPrefix, file.FullPath, mgr.IsHerculesHostUnix);
+                if (string.IsNullOrEmpty(mapped))
+                {
+                    _actionFeedback = $"'{file.FileName}' is local to your machine. Copy it to the remote Hercules host's tape directory and use 'Load Remote Path' (or map a Remote Tape Prefix in Settings).";
+                    return;
+                }
+                targetPath = mapped;
+            }
+
+            var res = await mgr.TapeService.MountTapeAsync(mgr.Client, tape.CuuAddress, targetPath);
             if (res.Success)
             {
-                tape.SetMountedTape(file.FullPath);
+                tape.SetMountedTape(targetPath);
                 _actionFeedback = $"Loaded {file.FileName} on {tape.CuuAddress}.";
             }
             else
             {
                 _actionFeedback = $"Load failed: {res.ErrorMessage}";
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadRemoteTapePathAsync(TapeDriveUnit tape, string remotePath)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.TapeService == null || string.IsNullOrWhiteSpace(remotePath)) return;
+
+            var res = await mgr.TapeService.MountTapeAsync(mgr.Client, tape.CuuAddress, remotePath);
+            if (res.Success)
+            {
+                tape.SetMountedTape(remotePath);
+                _actionFeedback = $"Loaded remote tape {remotePath} on {tape.CuuAddress}.";
+                _ = SyncHerculesNowAsync();
+            }
+            else
+            {
+                _actionFeedback = $"Remote load failed: {res.ErrorMessage}";
+            }
+        }
+
+        private void TrySubmitCardDeckWithRemoteGuard(CardReaderPunchUnit card, HerculesDeviceInfo target, CardDeckFileInfo deck)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || deck == null || target == null) return;
+
+            if (target.IsSockDev || !mgr.IsRemoteHerculesHost)
+            {
+                _pendingRemoteDeck = null;
+                _pendingRemoteReader = null;
+                _pendingRemoteSockDevFallback = null;
+                _ = SubmitCardDeckAsync(target, deck);
+                return;
+            }
+
+            // Remote Hercules + file-based reader: translate if RemoteCardReaderPathPrefix is mapped
+            string mapped = RoomConfig.TranslateLocalToRemotePath(
+                mgr.Config?.CardReaderDirectory, mgr.Config?.RemoteCardReaderPathPrefix, deck.FullPath, mgr.IsHerculesHostUnix);
+            if (!string.IsNullOrEmpty(mapped))
+            {
+                _pendingRemoteDeck = null;
+                _pendingRemoteReader = null;
+                _pendingRemoteSockDevFallback = null;
+                _ = SubmitRemoteFileCardDeckAsync(target, deck.FileName, mapped);
+                return;
+            }
+
+            // Otherwise warn the user and offer to send via an available sockdev reader!
+            HerculesDeviceInfo sockFallback = null;
+            if (card != null && card.BoundReaders != null)
+            {
+                for (int i = 0; i < card.BoundReaders.Count; i++)
+                {
+                    if (card.BoundReaders[i].IsSockDev && card.BoundReaders[i].SockDevPort > 0)
+                    {
+                        sockFallback = card.BoundReaders[i];
+                        break;
+                    }
+                }
+            }
+
+            _pendingRemoteDeck = deck;
+            _pendingRemoteReader = target;
+            _pendingRemoteSockDevFallback = sockFallback;
+        }
+
+        private async System.Threading.Tasks.Task SubmitRemoteFileCardDeckAsync(HerculesDeviceInfo reader, string displayName, string remotePath)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.Client == null) return;
+            mgr.CardUnit?.PlayCardFeedSound();
+            string mode = _cardForceEbcdic ? "ebcdic" : "ascii";
+            var res = await mgr.Client.SendCommandAsync($"devinit {reader.CuuAddress} \"{remotePath}\" {mode}");
+            _actionFeedback = res.Success
+                ? $"Submitted remote deck {displayName} to reader {reader.CuuAddress}: {res.Output}"
+                : $"Submit failed: {res.ErrorMessage}";
+        }
+
+        private void CreateNewCardDeckInCurrentDir()
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null) return;
+
+            string dir = mgr.CardService != null && !string.IsNullOrWhiteSpace(mgr.CardService.ReaderRootDirectory)
+                ? mgr.CardService.ResolveReaderSubdirectory(_readerCurrentSubdir)
+                : mgr.Config?.CardReaderDirectory;
+            if (string.IsNullOrWhiteSpace(dir))
+                dir = Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "CardReader");
+
+            string fname = Path.GetFileName((_newDeckFileName ?? "NEWJOB.jcl").Trim());
+            if (string.IsNullOrWhiteSpace(fname)) fname = "NEWJOB.jcl";
+            if (string.IsNullOrEmpty(Path.GetExtension(fname)))
+                fname += ".jcl";
+
+            try
+            {
+                if (!Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                string fullPath = Path.Combine(dir, fname);
+                if (File.Exists(fullPath))
+                {
+                    _actionFeedback = $"Deck '{fname}' already exists in this folder — refusing to overwrite.";
+                    return;
+                }
+
+                string jobName = Path.GetFileNameWithoutExtension(fname).ToUpperInvariant();
+                if (jobName.Length > 8) jobName = jobName.Substring(0, 8);
+                if (string.IsNullOrEmpty(jobName) || !char.IsLetter(jobName[0])) jobName = "NEWJOB";
+
+                string content = _newDeckIncludeJclHeader
+                    ? $"//{jobName} JOB (ACCT),'USER',CLASS=A,MSGCLASS=H,NOTIFY=&SYSUID\r\n//STEP1    EXEC PGM=IEFBR14\r\n//\r\n"
+                    : "";
+                File.WriteAllText(fullPath, content, System.Text.Encoding.ASCII);
+                RefreshCardLists();
+
+                for (int i = 0; i < _readerDecks.Count; i++)
+                {
+                    if (string.Equals(_readerDecks[i].FullPath, fullPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _selectedReaderIndex = i;
+                        _cardPreviewText = mgr.CardService.PreviewDeck(fullPath, _cardForceEbcdic);
+                        break;
+                    }
+                }
+                _actionFeedback = $"Created new card deck {fname}.";
+            }
+            catch (Exception ex)
+            {
+                _actionFeedback = $"Failed to create card deck: {ex.Message}";
+            }
+        }
+
+        private async System.Threading.Tasks.Task CreateNewPunchFileAsync(string punchCuu)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null) return;
+
+            bool isRemote = mgr.IsRemoteHerculesHost;
+            bool hasPunchPrefix = mgr.Config != null && !string.IsNullOrWhiteSpace(mgr.Config.RemoteCardPunchPathPrefix);
+            string mode = _cardForceEbcdic ? "ebcdic" : "ascii";
+
+            if (isRemote && !hasPunchPrefix)
+            {
+                string remotePath = (_newPunchFileName ?? "pch/PUNCH01.pch").Trim();
+                if (string.IsNullOrWhiteSpace(remotePath))
+                {
+                    _actionFeedback = "Enter a remote punch output path (e.g. pch/PUNCH01.pch).";
+                    return;
+                }
+                if (mgr.Client == null || mgr.Client.IsSimulated)
+                {
+                    _actionFeedback = "Connect to Hercules to create a remote punch output file.";
+                    return;
+                }
+                var res = await mgr.Client.SendCommandAsync($"devinit {punchCuu} \"{remotePath}\" {mode}");
+                _actionFeedback = res.Success
+                    ? $"Redirected punch {punchCuu} to remote file '{remotePath}' ({mode})."
+                    : $"Remote punch devinit failed: {res.ErrorMessage}";
+                return;
+            }
+
+            string dir = mgr.CardService != null && !string.IsNullOrWhiteSpace(mgr.CardService.PunchRootDirectory)
+                ? mgr.CardService.ResolvePunchSubdirectory(_punchCurrentSubdir)
+                : mgr.Config?.CardPunchDirectory;
+            if (string.IsNullOrWhiteSpace(dir))
+                dir = Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "CardPunch");
+
+            string fname = Path.GetFileName((_newPunchFileName ?? "PUNCH01.pch").Trim());
+            if (string.IsNullOrWhiteSpace(fname)) fname = "PUNCH01.pch";
+            if (string.IsNullOrEmpty(Path.GetExtension(fname)))
+                fname += ".pch";
+
+            try
+            {
+                if (!Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                string fullPath = Path.Combine(dir, fname);
+                if (File.Exists(fullPath))
+                {
+                    _actionFeedback = $"Punch file '{fname}' already exists in this folder — refusing to overwrite.";
+                    return;
+                }
+
+                File.WriteAllText(fullPath, "", System.Text.Encoding.ASCII);
+                RefreshCardLists();
+
+                if (_newPunchDevinitAfterCreate && mgr.Client != null && !string.IsNullOrWhiteSpace(punchCuu))
+                {
+                    string targetPath = isRemote
+                        ? RoomConfig.TranslateLocalToRemotePath(mgr.Config?.CardPunchDirectory, mgr.Config?.RemoteCardPunchPathPrefix, fullPath, mgr.IsHerculesHostUnix)
+                        : fullPath;
+                    if (!string.IsNullOrEmpty(targetPath))
+                    {
+                        var res = await mgr.Client.SendCommandAsync($"devinit {punchCuu} \"{targetPath}\" {mode}");
+                        _actionFeedback = res.Success
+                            ? $"Created {fname} and attached to punch {punchCuu} ({mode})."
+                            : $"Created {fname}, but devinit {punchCuu} failed: {res.ErrorMessage}";
+                        return;
+                    }
+                }
+                _actionFeedback = $"Created new punch file {fname}.";
+            }
+            catch (Exception ex)
+            {
+                _actionFeedback = $"Failed to create punch file: {ex.Message}";
             }
         }
 

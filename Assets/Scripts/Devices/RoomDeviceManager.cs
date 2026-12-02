@@ -674,6 +674,7 @@ namespace ComputerRoom.Devices
             }
 
             LatestSnapshot = snapshot;
+            DetectHerculesHostEnvironment(snapshot);
             ApplySnapshotToRoom(snapshot);
             SnapshotUpdated?.Invoke(snapshot);
 
@@ -759,13 +760,12 @@ namespace ComputerRoom.Devices
                 _ = SyncHerculesUptimeOnceAsync();
             }
 
-            // If user opted into AllowEnableShCmdOpt for this profile, check once on connect and enable if disabled
+            // Check shcmdopt status once on connect (and enable only if user opted into AllowEnableShCmdOpt)
             if (snapshot.Connected && !snapshot.IsSimulated && Client != null &&
-                Config != null && Config.AllowEnableShCmdOpt &&
                 !string.Equals(_shCmdOptCheckedUrl, snapshot.SourceUrl, StringComparison.OrdinalIgnoreCase))
             {
                 _shCmdOptCheckedUrl = snapshot.SourceUrl ?? "";
-                _ = EnsureShCmdOptEnabledOnceAsync();
+                _ = CheckOrEnableShCmdOptOnceAsync(Config != null && Config.AllowEnableShCmdOpt);
             }
 
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
@@ -1452,17 +1452,90 @@ namespace ComputerRoom.Devices
             catch { }
         }
 
-        private async Task EnsureShCmdOptEnabledOnceAsync()
+        public bool IsRemoteHerculesHost { get; private set; }
+        public string HerculesHostOs { get; private set; } = "Unknown";
+        public bool IsHerculesHostUnix => HerculesHostOs == "Linux" || HerculesHostOs == "macOS";
+        public bool ShCmdOptEnabled { get; private set; }
+
+        private void DetectHerculesHostEnvironment(HerculesSystemSnapshot snapshot)
+        {
+            if (snapshot == null || snapshot.IsSimulated)
+            {
+                IsRemoteHerculesHost = false;
+                HerculesHostOs = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor
+                    ? "Windows"
+                    : (Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? "macOS" : "Linux");
+                return;
+            }
+
+            bool localIsWindows = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+            bool localIsMac = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor;
+            bool localIsLinux = !localIsWindows && !localIsMac;
+
+            string ver = snapshot.VersionText ?? "";
+            string detectedOs = "Unknown";
+            if (ver.IndexOf("Linux", StringComparison.OrdinalIgnoreCase) >= 0)
+                detectedOs = "Linux";
+            else if (ver.IndexOf("Darwin", StringComparison.OrdinalIgnoreCase) >= 0 || ver.IndexOf("macOS", StringComparison.OrdinalIgnoreCase) >= 0)
+                detectedOs = "macOS";
+            else if (ver.IndexOf("Windows", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     ver.IndexOf("WIN64", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     ver.IndexOf("WIN32", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     ver.IndexOf("CYGWIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     ver.IndexOf("MINGW", StringComparison.OrdinalIgnoreCase) >= 0)
+                detectedOs = "Windows";
+
+            HerculesHostOs = detectedOs;
+
+            bool endpointRemote = Config != null && (Config.IsRemoteProfile || Config.IsEndpointRemoteHost());
+            bool osMismatch = (detectedOs == "Linux" && !localIsLinux)
+                || (detectedOs == "Windows" && !localIsWindows)
+                || (detectedOs == "macOS" && !localIsMac);
+
+            bool pathMismatch = false;
+            if (snapshot.Devices != null)
+            {
+                for (int i = 0; i < snapshot.Devices.Count; i++)
+                {
+                    string res = snapshot.Devices[i].AttachedResource;
+                    if (string.IsNullOrWhiteSpace(res)) continue;
+                    string trimmed = res.Trim().Trim('"');
+                    if (localIsWindows && trimmed.StartsWith("/"))
+                    {
+                        pathMismatch = true;
+                        break;
+                    }
+                    if (!localIsWindows && trimmed.Length >= 3 && char.IsLetter(trimmed[0]) && trimmed[1] == ':' && (trimmed[2] == '\\' || trimmed[2] == '/'))
+                    {
+                        pathMismatch = true;
+                        break;
+                    }
+                }
+            }
+
+            IsRemoteHerculesHost = endpointRemote || osMismatch || pathMismatch;
+        }
+
+        private async Task CheckOrEnableShCmdOptOnceAsync(bool allowEnable)
         {
             if (Client == null || Client.IsSimulated)
                 return;
             try
             {
                 var check = await Client.SendCommandAsync("shcmdopt");
-                if (check != null && check.Success && !string.IsNullOrEmpty(check.Output) &&
-                    check.Output.IndexOf("DISABLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (check != null && check.Success && !string.IsNullOrEmpty(check.Output))
                 {
-                    await Client.SendCommandAsync("shcmdopt enable");
+                    bool disabled = check.Output.IndexOf("DISABLE", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (disabled && allowEnable)
+                    {
+                        var en = await Client.SendCommandAsync("shcmdopt enable");
+                        ShCmdOptEnabled = en != null && en.Success &&
+                            (en.Output ?? "").IndexOf("DISABLE", StringComparison.OrdinalIgnoreCase) < 0;
+                    }
+                    else
+                    {
+                        ShCmdOptEnabled = !disabled;
+                    }
                 }
             }
             catch { }

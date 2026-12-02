@@ -1609,9 +1609,25 @@ namespace ComputerRoom.UI
         private string _tapeNewFileName = "TAPE01.aws";
         private bool _tapeAutoMountAfterCreate = true;
         private bool _tapeCreateInProgress;
+        private string _tapeRemotePathInput = "tapes/TAPE01.aws";
+
+        // Card Reader / Punch "Create New" & remote sockdev redirect prompt state
+        private bool _showCreateDeckPanel;
+        private string _newDeckFileName = "NEWJOB.jcl";
+        private bool _newDeckIncludeJclHeader = true;
+        private bool _showCreatePunchPanel;
+        private string _newPunchFileName = "PUNCH01.pch";
+        private bool _newPunchDevinitAfterCreate = true;
+        private CardDeckFileInfo _pendingRemoteDeck;
+        private HerculesDeviceInfo _pendingRemoteReader;
+        private HerculesDeviceInfo _pendingRemoteSockDevFallback;
 
         private void DrawTapeDriveBody(TapeDriveUnit tape)
         {
+            var mgr = RoomDeviceManager.Instance;
+            bool isRemote = mgr != null && mgr.IsRemoteHerculesHost;
+            bool hasTapePrefix = mgr?.Config != null && !string.IsNullOrWhiteSpace(mgr.Config.RemoteTapePathPrefix);
+
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(160)))
                 RefreshTapeList();
@@ -1625,12 +1641,29 @@ namespace ComputerRoom.UI
             {
                 _showCreateTapePanel = !_showCreateTapePanel;
                 if (_showCreateTapePanel)
-                    _tapeUseRemoteHetinit = RoomDeviceManager.Instance?.Config?.IsRemoteProfile ?? false;
+                    _tapeUseRemoteHetinit = isRemote && !hasTapePrefix;
             }
             GUI.backgroundColor = Color.white;
 
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+
+            if (isRemote && !hasTapePrefix)
+            {
+                GUILayout.Space(4);
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUI.contentColor = new Color(1.0f, 0.84f, 0.38f);
+                GUILayout.Label($"Remote Hercules Host ({mgr.HerculesHostOs}) — Local tape files cannot be read directly by the remote host.");
+                GUI.contentColor = Color.white;
+                GUILayout.Label("To load an existing local tape, manually copy it to the remote host's tape directory (or configure a Remote Tape Prefix in Settings), or load a remote host path directly:");
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Remote Path:", GUILayout.Width(88));
+                _tapeRemotePathInput = GUILayout.TextField(_tapeRemotePathInput ?? "");
+                if (GUILayout.Button("Load Remote Path", GUILayout.Width(135)) && !string.IsNullOrWhiteSpace(_tapeRemotePathInput))
+                    _ = LoadRemoteTapePathAsync(tape, _tapeRemotePathInput.Trim());
+                GUILayout.EndHorizontal();
+                GUILayout.EndVertical();
+            }
 
             // Subdirectory navigation bar
             GUILayout.BeginHorizontal();
@@ -1872,6 +1905,11 @@ namespace ComputerRoom.UI
                     if (!fname.EndsWith(".aws", StringComparison.OrdinalIgnoreCase) && !fname.EndsWith(".het", StringComparison.OrdinalIgnoreCase))
                         fname += ".aws";
                     string fullPath = Path.Combine(tapeDir, fname);
+                    if (File.Exists(fullPath))
+                    {
+                        _actionFeedback = $"Tape '{fname}' already exists in this folder — refusing to overwrite. Choose a different filename.";
+                        return;
+                    }
 
                     if (!TapeLibraryService.CreateLocalAwsTape(fullPath, _tapeNewVolser, _tapeNewOwner, _tapeUnlabeledNl, out string err))
                     {
@@ -1882,11 +1920,24 @@ namespace ComputerRoom.UI
                     RefreshTapeList();
                     if (_tapeAutoMountAfterCreate && !string.IsNullOrWhiteSpace(targetCuu) && mgr.Client != null)
                     {
+                        string loadPath = fullPath;
+                        if (mgr.IsRemoteHerculesHost)
+                        {
+                            string mapped = RoomConfig.TranslateLocalToRemotePath(
+                                mgr.Config?.TapeDirectory, mgr.Config?.RemoteTapePathPrefix, fullPath, mgr.IsHerculesHostUnix);
+                            if (string.IsNullOrEmpty(mapped))
+                            {
+                                _actionFeedback = $"Created local tape {fname}. Since Hercules is remote, manually copy it to the host's tape directory (or use Remote Host 'sh hetinit' / Remote Tape Prefix).";
+                                return;
+                            }
+                            loadPath = mapped;
+                        }
+
                         if (library3494 != null)
-                            _actionFeedback = await library3494.MountCartridgeAsync(targetCuu, fullPath);
+                            _actionFeedback = await library3494.MountCartridgeAsync(targetCuu, loadPath);
                         else
                         {
-                            var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, fullPath);
+                            var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, loadPath);
                             _actionFeedback = mRes.Success ? $"Created & loaded {fname} on {targetCuu}." : $"Created {fname}, but load failed: {mRes.ErrorMessage}";
                             _ = SyncHerculesNowAsync();
                         }
@@ -1939,17 +1990,82 @@ namespace ComputerRoom.UI
                 }
 
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Refresh Decks", GUILayout.Width(120)))
+                if (GUILayout.Button("Refresh Decks", GUILayout.Width(115)))
                     RefreshCardLists();
-                _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Preview/Send as EBCDIC CP037", GUILayout.Width(220));
-                if (GUILayout.Button("Submit Selected Deck", GUILayout.Width(160)) && _selectedReaderIndex >= 0 && _selectedReaderIndex < _readerDecks.Count)
+                _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " EBCDIC CP037", GUILayout.Width(125));
+                if (GUILayout.Button("Submit Selected Deck", GUILayout.Width(155)) && _selectedReaderIndex >= 0 && _selectedReaderIndex < _readerDecks.Count)
                 {
                     var target = card.BoundReaders.Count > 0
                         ? card.BoundReaders[_selectedHerculesReaderIdx]
                         : new HerculesDeviceInfo { CuuAddress = card.ReaderCuu, DeviceType = "3505" };
-                    _ = SubmitCardDeckAsync(target, _readerDecks[_selectedReaderIndex]);
+                    TrySubmitCardDeckWithRemoteGuard(card, target, _readerDecks[_selectedReaderIndex]);
                 }
+                GUI.backgroundColor = _showCreateDeckPanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
+                if (GUILayout.Button(_showCreateDeckPanel ? "Hide Create Deck" : "+ Create New Deck...", GUILayout.Width(155)))
+                    _showCreateDeckPanel = !_showCreateDeckPanel;
+                GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
+
+                if (_showCreateDeckPanel)
+                {
+                    GUILayout.Space(4);
+                    GUILayout.BeginVertical(GUI.skin.box);
+                    GUILayout.Label("Create New Card Deck in Current Folder (will not overwrite existing files)", _subHeaderStyle);
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Filename:", GUILayout.Width(72));
+                    _newDeckFileName = GUILayout.TextField(_newDeckFileName ?? "NEWJOB.jcl", GUILayout.Width(190));
+                    _newDeckIncludeJclHeader = GUILayout.Toggle(_newDeckIncludeJclHeader, " Starter JCL Header", GUILayout.Width(145));
+                    GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
+                    if (GUILayout.Button("Create Deck", GUILayout.Width(110)))
+                        CreateNewCardDeckInCurrentDir();
+                    GUI.backgroundColor = Color.white;
+                    GUILayout.EndHorizontal();
+                    GUILayout.EndVertical();
+                }
+
+                if (_pendingRemoteDeck != null)
+                {
+                    GUILayout.Space(4);
+                    GUILayout.BeginVertical(GUI.skin.box);
+                    GUI.contentColor = new Color(1.0f, 0.84f, 0.38f);
+                    if (_pendingRemoteSockDevFallback != null)
+                    {
+                        GUILayout.Label($"'{_pendingRemoteDeck.FileName}' is local to your machine, but Hercules is on a remote host (target {_pendingRemoteReader?.CuuAddress} is a host file reader).");
+                        GUI.contentColor = Color.white;
+                        GUILayout.Label($"Would you like to send it to {_pendingRemoteSockDevFallback.CuuAddress} (sockdev:{_pendingRemoteSockDevFallback.SockDevPort}) instead?");
+                        GUILayout.BeginHorizontal();
+                        GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
+                        if (GUILayout.Button($"Send via {_pendingRemoteSockDevFallback.CuuAddress} (sockdev)", GUILayout.Width(215)))
+                        {
+                            var sockTarget = _pendingRemoteSockDevFallback;
+                            var deckToSend = _pendingRemoteDeck;
+                            _pendingRemoteDeck = null;
+                            _pendingRemoteReader = null;
+                            _pendingRemoteSockDevFallback = null;
+                            _ = SubmitCardDeckAsync(sockTarget, deckToSend);
+                        }
+                        GUI.backgroundColor = Color.white;
+                        if (GUILayout.Button("Cancel", GUILayout.Width(80)))
+                        {
+                            _pendingRemoteDeck = null;
+                            _pendingRemoteReader = null;
+                            _pendingRemoteSockDevFallback = null;
+                        }
+                        GUILayout.EndHorizontal();
+                    }
+                    else
+                    {
+                        GUILayout.Label($"'{_pendingRemoteDeck.FileName}' is local to your machine, and remote Hercules has no sockdev reader or Remote Reader Prefix mapped.");
+                        GUI.contentColor = Color.white;
+                        GUILayout.Label("Please manually copy this deck file to the Hercules host's JCL/card directory (or enable a sockdev reader such as 000C 3505 3505 sockdev).");
+                        if (GUILayout.Button("Dismiss", GUILayout.Width(90)))
+                        {
+                            _pendingRemoteDeck = null;
+                            _pendingRemoteReader = null;
+                        }
+                    }
+                    GUILayout.EndVertical();
+                }
 
                 DrawCardSplitPane(
                     RoomDeviceManager.Instance?.Config?.CardReaderDirectory ?? "",
@@ -1960,11 +2076,53 @@ namespace ComputerRoom.UI
             }
             else
             {
+                var mgr = RoomDeviceManager.Instance;
+                bool isRemote = mgr != null && mgr.IsRemoteHerculesHost;
+                bool hasPunchPrefix = mgr?.Config != null && !string.IsNullOrWhiteSpace(mgr.Config.RemoteCardPunchPathPrefix);
+                string punchCuu = (card.BoundPunches != null && card.BoundPunches.Count > 0)
+                    ? card.BoundPunches[0].CuuAddress
+                    : card.PunchCuu;
+
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Refresh Punched Decks", GUILayout.Width(160)))
                     RefreshCardLists();
-                _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Decode as EBCDIC CP037", GUILayout.Width(200));
+                _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Decode as EBCDIC CP037", GUILayout.Width(185));
+                GUI.backgroundColor = _showCreatePunchPanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
+                if (GUILayout.Button(_showCreatePunchPanel ? "Hide New Punch" : "+ Create New Punch...", GUILayout.Width(160)))
+                    _showCreatePunchPanel = !_showCreatePunchPanel;
+                GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
+
+                if (isRemote && !hasPunchPrefix)
+                {
+                    GUILayout.Space(4);
+                    GUILayout.BeginVertical(GUI.skin.box);
+                    GUI.contentColor = new Color(1.0f, 0.84f, 0.38f);
+                    GUILayout.Label($"Remote Hercules Host ({mgr.HerculesHostOs}) — Local punch directory is not shared with the remote host.");
+                    GUI.contentColor = Color.white;
+                    GUILayout.Label("You can create/redirect a brand-new punch output file on the remote host via '+ Create New Punch...' (devinit), or map a Remote Punch Prefix in Settings to inspect existing remote punch files.");
+                    GUILayout.EndVertical();
+                }
+
+                if (_showCreatePunchPanel)
+                {
+                    GUILayout.Space(4);
+                    GUILayout.BeginVertical(GUI.skin.box);
+                    GUILayout.Label(isRemote && !hasPunchPrefix
+                        ? $"Create / Redirect New Remote Punch Output on {punchCuu} (via devinit)"
+                        : $"Create New Punch File in Current Folder (will not overwrite existing files)", _subHeaderStyle);
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(isRemote && !hasPunchPrefix ? "Remote Path:" : "Filename:", GUILayout.Width(86));
+                    _newPunchFileName = GUILayout.TextField(_newPunchFileName ?? "PUNCH01.pch", GUILayout.Width(210));
+                    if (!isRemote || hasPunchPrefix)
+                        _newPunchDevinitAfterCreate = GUILayout.Toggle(_newPunchDevinitAfterCreate, $" Attach to {punchCuu}", GUILayout.Width(130));
+                    GUI.backgroundColor = new Color(0.22f, 0.70f, 0.36f);
+                    if (GUILayout.Button("Create Punch File", GUILayout.Width(135)))
+                        _ = CreateNewPunchFileAsync(punchCuu);
+                    GUI.backgroundColor = Color.white;
+                    GUILayout.EndHorizontal();
+                    GUILayout.EndVertical();
+                }
 
                 DrawCardSplitPane(
                     RoomDeviceManager.Instance?.Config?.CardPunchDirectory ?? "",
