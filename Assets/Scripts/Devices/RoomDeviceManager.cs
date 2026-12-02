@@ -562,7 +562,10 @@ namespace ComputerRoom.Devices
                 }
 
                 if (Mainframe != null)
+                {
+                    Mainframe.ReportLiveRates(telemetry.MipsRate, telemetry.SiosRate, telemetry.CpuPercent, telemetry.HasRates);
                     Mainframe.ReportSilentPsw(telemetry.PswText, telemetry.PswBits, telemetry.IsCpuWait, anyDeviceBusy || syslogChanged);
+                }
 
                 if (Printers != null && Printers.Count > 0)
                 {

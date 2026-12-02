@@ -26,6 +26,12 @@ namespace ComputerRoom.Devices
         private bool _isCpuWait = true;
         private bool _anyDeviceBusy;
         private float _ioActivityRemaining;
+        private bool _hasLiveRates;
+        private float _mipsRate;
+        private int _siosRate;
+        private int _cpuPercent;
+        private float _cpuLoad01;
+        private float _ioLoad01;
         private readonly uint[] _generalRegisters = new uint[16];
         private readonly uint[] _controlRegisters = new uint[16];
         private int _displayRegIndex;
@@ -95,9 +101,21 @@ namespace ComputerRoom.Devices
 
         public override string StatusSummary =>
             IsRunning
-                ? $"{(_ioActivityRemaining > 0f || !_isCpuWait ? "ACTIVE" : "WAIT")} • Arch: {ActiveArchMode}" +
+                ? $"{(_cpuLoad01 > 0.14f || _ioActivityRemaining > 0f || !_isCpuWait ? "ACTIVE" : "WAIT")} • Arch: {ActiveArchMode}" +
+                  (_hasLiveRates ? $" • {_mipsRate:F2} MIPS • {_siosRate} SIO/s" : "") +
                   (string.IsNullOrEmpty(_lastPswText) ? "" : $" • PSW: {_lastPswText}")
                 : $"Stopped • Arch: {ActiveArchMode}";
+
+        public void ReportLiveRates(float mipsRate, int siosRate, int cpuPercent, bool hasRates)
+        {
+            _hasLiveRates = hasRates;
+            if (!hasRates) return;
+            _mipsRate = Mathf.Max(0f, mipsRate);
+            _siosRate = Mathf.Max(0, siosRate);
+            _cpuPercent = Mathf.Clamp(cpuPercent, 0, 100);
+            if (_siosRate > 0)
+                _ioActivityRemaining = Mathf.Max(_ioActivityRemaining, 1.4f);
+        }
 
         public void ReportSilentPsw(string pswText, ulong pswBits, bool isCpuWait, bool anyDeviceBusy)
         {
@@ -156,30 +174,61 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private void UpdateLoadFactors(float dt)
+        {
+            float targetCpu;
+            float targetIo;
+            if (_hasLiveRates)
+            {
+                // Logarithmic MIPS curve: 0.05 MIPS -> ~0.04, 0.5 MIPS -> ~0.24, 3 MIPS -> ~0.64, 15+ MIPS -> ~0.95+
+                float mipsNorm = Mathf.Clamp01(Mathf.Log10(1f + _mipsRate * 2.5f) / 1.45f);
+                float pctNorm = _cpuPercent / 100f;
+                targetCpu = _cpuPercent > 0 ? Mathf.Max(pctNorm, mipsNorm * 0.85f) : mipsNorm;
+                if (!_isCpuWait)
+                    targetCpu = Mathf.Max(targetCpu, 0.35f);
+                targetIo = Mathf.Clamp01(Mathf.Log10(1f + _siosRate * 0.6f) / 1.85f);
+                if (_anyDeviceBusy)
+                    targetIo = Mathf.Max(targetIo, 0.40f);
+            }
+            else
+            {
+                bool busy = _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
+                targetCpu = busy ? 0.50f : 0.04f;
+                targetIo = (_anyDeviceBusy || _ioActivityRemaining > 0.4f) ? 0.45f : 0.0f;
+            }
+
+            _cpuLoad01 = Mathf.Lerp(_cpuLoad01, IsRunning ? targetCpu : 0f, dt * 3.5f);
+            _ioLoad01 = Mathf.Lerp(_ioLoad01, IsRunning ? targetIo : 0f, dt * 4.5f);
+        }
+
         private void Update()
         {
+            float dt = Time.deltaTime;
+            if (_ioActivityRemaining > 0f)
+                _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - dt);
+
+            UpdateLoadFactors(dt);
+
             if (IsModernZEnterprise && _zGreenBarRenderers != null && _zGreenBarRenderers.Count > 0)
             {
-                if (_ioActivityRemaining > 0f)
-                    _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - Time.deltaTime);
-
-                _zLedAccum += Time.deltaTime;
+                _zLedAccum += dt;
                 if (_zLedAccum < 0.033f)
                     return;
                 _zLedAccum = 0f;
 
                 if (_mpb == null) _mpb = new MaterialPropertyBlock();
 
-                bool busy = _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
+                float combinedLoad = Mathf.Max(_cpuLoad01, _ioLoad01);
+                float waveSpeed = Mathf.Lerp(1.4f, 8.5f, combinedLoad);
                 float t = Time.time;
                 for (int i = 0; i < _zGreenBarRenderers.Count; i++)
                 {
                     var r = _zGreenBarRenderers[i];
                     if (r == null) continue;
-                    float wave = 0.5f + 0.5f * Mathf.Sin(t * (busy ? 5.5f : 1.6f) - i * 0.55f);
-                    float intensity = IsRunning
-                        ? (busy ? Mathf.Lerp(1.5f, 3.2f, wave) : Mathf.Lerp(0.95f, 1.55f, wave))
-                        : 0.2f;
+                    float wave = 0.5f + 0.5f * Mathf.Sin(t * waveSpeed - i * 0.55f);
+                    float minInt = Mathf.Lerp(0.90f, 1.85f, combinedLoad);
+                    float maxInt = Mathf.Lerp(1.45f, 3.80f, combinedLoad);
+                    float intensity = IsRunning ? Mathf.Lerp(minInt, maxInt, wave) : 0.2f;
                     Color c = IsRunning ? new Color(0.14f, 0.96f, 0.30f) : new Color(0.45f, 0.35f, 0.12f);
                     r.GetPropertyBlock(_mpb);
                     _mpb.SetColor(BaseColorId, c);
@@ -213,10 +262,6 @@ namespace ComputerRoom.Devices
                 }
             }
 
-            float dt = Time.deltaTime;
-            if (_ioActivityRemaining > 0f)
-                _ioActivityRemaining = Mathf.Max(0f, _ioActivityRemaining - dt);
-
             // Subtle MVS timer-interrupt heartbeat (real MVS wakes on 100Hz/1s timer pops even while mostly in Wait)
             _heartbeatTimer -= dt;
             if (_heartbeatTimer <= 0f)
@@ -227,11 +272,12 @@ namespace ComputerRoom.Devices
             if (_heartbeatBurst > 0f)
                 _heartbeatBurst = Mathf.Max(0f, _heartbeatBurst - dt);
 
-            bool activeBurst = _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
+            bool activeBurst = _cpuLoad01 > 0.16f || _ioLoad01 > 0.22f || _ioActivityRemaining > 0f || !_isCpuWait || _anyDeviceBusy;
 
-            // Step through live General Registers (falling back to live Control Registers CR00-CR15 when GRs are zeroed in Wait)
+            // Step through live General Registers (falling back to Control Registers CR00-CR15 when GRs are zeroed in Wait)
+            // Cycle rate scales continuously with live CPU MIPS/load!
             _regCycleTimer += dt;
-            float regStepInterval = activeBurst ? 0.10f : 0.40f;
+            float regStepInterval = Mathf.Lerp(0.48f, 0.055f, _cpuLoad01);
             if (_regCycleTimer >= regStepInterval)
             {
                 _regCycleTimer = 0f;
@@ -248,35 +294,53 @@ namespace ComputerRoom.Devices
                 _displayRegIndex = nextIdx;
             }
 
-            // Realistic zero-overhead S/370 simulated instruction-address & register-bus shimmer
-            // (calm MVS dispatcher/timer activity when idle, brisk execution bursts on real 1.5s telemetry/I/O activity)
+            // MIPS-proportional S/370 instruction-address & register-bus shimmer:
+            // calm wait tick at ~0 MIPS -> brisk execution dance at 1-5 MIPS -> rapid full-width churn under heavy load!
             _busTickTimer += dt;
-            float busStep = activeBurst ? 0.055f : (_heartbeatBurst > 0f ? 0.085f : 0.16f);
+            float busStep = _heartbeatBurst > 0f && _cpuLoad01 < 0.15f
+                ? 0.085f
+                : Mathf.Lerp(0.24f, 0.026f, _cpuLoad01);
             if (_busTickTimer >= busStep)
             {
                 _busTickTimer = 0f;
                 uint seed = (uint)(_pswBits ^ (_pswBits >> 32));
                 if (seed == 0u) seed = 0x070E1976u;
 
-                if (activeBurst)
+                uint liveReg = _generalRegisters[_displayRegIndex] != 0u
+                    ? _generalRegisters[_displayRegIndex]
+                    : _controlRegisters[_displayRegIndex];
+
+                if (_cpuLoad01 >= 0.45f)
                 {
-                    // Brisk S/370 instruction-fetch & register-bus churn
-                    _liveAddrBus = (_liveAddrBus + (uint)Random.Range(2, 24)) & 0x00FFFFFFu;
-                    if ((Random.Range(0, 7)) == 0)
-                        _liveAddrBus ^= (uint)Random.Range(0x100, 0x3FFF);
-                    _liveDataBus = (_liveDataBus << 3) ^ (_liveDataBus >> 5) ^ (_liveAddrBus * 2654435761u) ^ seed;
+                    // Heavy compute / job crunch: rapid full-width instruction fetch, branch jumps & register churn
+                    _liveAddrBus = (_liveAddrBus + (uint)Random.Range(4, 64)) & 0x00FFFFFFu;
+                    if (Random.Range(0, 4) == 0)
+                        _liveAddrBus ^= (uint)Random.Range(0x200, 0xFFFF);
+                    _liveDataBus = ((_liveDataBus << 5) ^ (_liveDataBus >> 3) ^ (_liveAddrBus * 2654435761u) ^ liveReg ^ seed);
+                }
+                else if (activeBurst)
+                {
+                    // Light-to-moderate S/370 workload (TSO / JES2 / I/O): moderate fetch & real register blend
+                    _liveAddrBus = (_liveAddrBus + (uint)Random.Range(2, 20)) & 0x00FFFFFFu;
+                    if (Random.Range(0, 8) == 0)
+                        _liveAddrBus ^= (uint)Random.Range(0x80, 0x1FFF);
+                    _liveDataBus = liveReg != 0u
+                        ? (liveReg ^ ((_liveAddrBus & 0xFFu) * 0x0101u))
+                        : ((_liveDataBus << 3) ^ (_liveDataBus >> 5) ^ _liveAddrBus ^ seed);
                 }
                 else if (_heartbeatBurst > 0f)
                 {
                     // Brief MVS 100Hz timer-interrupt / JES2 poll burst
                     _liveAddrBus = (0x00F800u | (uint)Random.Range(0, 0x07FF));
-                    _liveDataBus = (_liveDataBus << 1) ^ (uint)Random.Range(0, 0xFFFF) ^ seed;
+                    _liveDataBus = (liveReg != 0u ? liveReg : _liveDataBus) ^ (uint)Random.Range(0, 0x0FFF);
                 }
                 else
                 {
-                    // Calm ambient supervisor/wait bus shimmer (low bits gently ticking, high bits steady)
-                    _liveAddrBus = (_liveAddrBus & 0x00FF00u) | ((_liveAddrBus + (uint)Random.Range(2, 10)) & 0x0000FFu);
-                    _liveDataBus = (_liveDataBus & 0xFFFF0000u) | (((_liveDataBus ^ 0x00A5u) + (uint)Random.Range(1, 31)) & 0xFFFFu);
+                    // Calm ambient Wait state: high bits steady, only lowest byte gently ticking
+                    _liveAddrBus = (_liveAddrBus & 0x00FF00u) | ((_liveAddrBus + (uint)Random.Range(2, 8)) & 0x0000FFu);
+                    _liveDataBus = liveReg != 0u
+                        ? ((liveReg & 0xFFFFFF00u) | ((liveReg + (uint)Random.Range(0, 15)) & 0xFFu))
+                        : ((_liveDataBus & 0xFFFF0000u) | (((_liveDataBus ^ 0x00A5u) + (uint)Random.Range(1, 17)) & 0xFFFFu));
                 }
             }
 
@@ -289,7 +353,7 @@ namespace ComputerRoom.Devices
 
                 // Incandescent tungsten filament rise (fast) & warm afterglow decay (slightly slower)
                 float target = _lampTarget[i] ? 1f : 0f;
-                float speed = target > _lampBrightness[i] ? 24f : 8.0f;
+                float speed = target > _lampBrightness[i] ? Mathf.Lerp(22f, 34f, _cpuLoad01) : 8.5f;
                 _lampBrightness[i] = Mathf.MoveTowards(_lampBrightness[i], target, speed * dt);
 
                 float b = _lampBrightness[i];
@@ -315,7 +379,17 @@ namespace ComputerRoom.Devices
             bool ecMode = (pswHi & 0x00080000u) != 0;            // PSW bit 12
             bool waitBit = (pswHi & 0x00020000u) != 0;           // PSW bit 14
             bool probBit = (pswHi & 0x00010000u) != 0;           // PSW bit 15
-            uint instrAddr = (pswLo & 0x00FFFFFFu) != 0u ? (pswLo & 0x00FFFFFFu) : _liveAddrBus;
+            uint realIa = pswLo & 0x00FFFFFFu;
+            uint instrAddr = (_cpuLoad01 > 0.20f || realIa == 0u) ? _liveAddrBus : realIa;
+
+            // On a real S/370, the WAIT lamp's duty cycle is literally (1 - CPU utilization),
+            // and I/O ACTIVE flickers proportionally to SIOs/sec!
+            bool waitLampOn = _cpuLoad01 < 0.10f
+                ? (waitBit && _heartbeatBurst <= 0f)
+                : (_cpuLoad01 < 0.55f && waitBit && ((_liveDataBus & 3u) == 0u));
+            bool ioLampOn = _ioLoad01 > 0.45f
+                || (_ioLoad01 > 0.08f && ((_liveDataBus & 1u) == 0u))
+                || _anyDeviceBusy;
 
             for (int i = 0; i < count; i++)
             {
@@ -335,14 +409,14 @@ namespace ComputerRoom.Devices
                         {
                             _lampTarget[i] = col switch
                             {
-                                0 => activeBurst || _heartbeatBurst > 0f,        // SYSTEM active
-                                1 => !IsRunning,                                 // MANUAL
-                                2 => waitBit && !activeBurst,                    // WAIT
-                                3 => probBit || (activeBurst && ((_liveDataBus & 4u) != 0)), // PROBLEM STATE
-                                4 => !probBit,                                   // SUPERVISOR STATE
-                                5 => ecMode,                                     // EC MODE
-                                6 => _anyDeviceBusy || _ioActivityRemaining > 0.4f, // I/O ACTIVE
-                                7 => sysMask != 0,                               // INTERRUPTS ENABLED
+                                0 => _cpuLoad01 > 0.12f || activeBurst || _heartbeatBurst > 0f, // SYSTEM active
+                                1 => !IsRunning,                                                // MANUAL
+                                2 => waitLampOn,                                                // WAIT (inverse of CPU load)
+                                3 => probBit || (_cpuLoad01 > 0.25f && ((_liveDataBus & 4u) != 0)), // PROBLEM STATE
+                                4 => !probBit,                                                  // SUPERVISOR STATE
+                                5 => ecMode,                                                    // EC MODE
+                                6 => ioLampOn,                                                  // I/O ACTIVE (SIO/s driven)
+                                7 => sysMask != 0,                                              // INTERRUPTS ENABLED
                                 _ => false
                             };
                         }
@@ -362,7 +436,7 @@ namespace ComputerRoom.Devices
                         else
                         {
                             int bit = 7 - (col - 8);
-                            byte flagsByte = activeBurst ? (byte)(ilcCcMask ^ (_liveDataBus & 0xFFu)) : ilcCcMask;
+                            byte flagsByte = _cpuLoad01 > 0.12f ? (byte)(ilcCcMask ^ (_liveDataBus & 0xFFu)) : ilcCcMask;
                             _lampTarget[i] = ((flagsByte >> bit) & 1) != 0;
                         }
                         break;
