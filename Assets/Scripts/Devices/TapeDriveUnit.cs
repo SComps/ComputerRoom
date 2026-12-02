@@ -52,8 +52,8 @@ namespace ComputerRoom.Devices
         private float _rightReelVel;
         private float _capstanVel;
 
-        private const float ColumnTopY = 0.925f;
-        private const float ColumnUsableHeight = 0.39f;
+        private const float ColumnTopY = 0.905f;
+        private const float ColumnUsableHeight = 0.515f;
 
         private void Awake()
         {
@@ -145,80 +145,62 @@ namespace ComputerRoom.Devices
             mechRoot.SetParent(VisualRoot, false);
 
             // =====================================================================
-            // 1. UPPER TAPE TRANSPORT: Photorealistic 512x512 Spinning 3D Reels + Capstan
-            // Aligned precisely over the upper glass bay reels (x = ±0.150, y = 1.505, diam = 0.278m)
+            // 1. UPPER TAPE TRANSPORT: Photorealistic 512x512 Spinning 3D Reels
+            // Aligned millimeter-exact to ibm3420_tape_front.jpg mapped on FrontFacade (0.72 x 1.62 @ y=0.96).
+            // Non-uniform aspect parent (1.0, 1.246, 1.0) matches FrontFacade's UV stretch so the spinning
+            // circular child rotates smoothly inside the exact painted reel outline with zero offset or wobble.
             // =====================================================================
-            _leftReelPivot = Build3DReel(mechRoot, "LeftSupplyReelPivot", new Vector3(0.150f, 1.505f, 0.402f),
-                isSupplyReel: true, matSupplyLoadedFace, matAluminum, matDarkSteel,
+            _leftReelPivot = Build3DReel(mechRoot, "LeftSupplyReelHolder", "LeftSupplyReelPivot",
+                new Vector3(0.155f, 1.523f, 0.396f), isSupplyReel: true, matSupplyLoadedFace, matAluminum, matDarkSteel,
                 out _leftMountedReelVisual, out _);
 
-            _rightReelPivot = Build3DReel(mechRoot, "RightTakeupReelPivot", new Vector3(-0.150f, 1.505f, 0.402f),
-                isSupplyReel: false, _matRightLoadedFace, matAluminum, matDarkSteel,
+            _rightReelPivot = Build3DReel(mechRoot, "RightTakeupReelHolder", "RightTakeupReelPivot",
+                new Vector3(-0.155f, 1.523f, 0.396f), isSupplyReel: false, _matRightLoadedFace, matAluminum, matDarkSteel,
                 out _, out _rightReelFaceRenderer);
 
             UpperReel = _leftReelPivot;
             LowerReel = _rightReelPivot;
 
-            // Central Read/Write Head Block, Capstan Roller, and Ceramic Guide Rollers
-            MakeBox("RwHeadBlock", mechRoot, new Vector3(0f, 1.298f, 0.402f), new Vector3(0.082f, 0.046f, 0.022f), matAluminum);
-            MakeBox("RwHeadGap", mechRoot, new Vector3(0f, 1.298f, 0.414f), new Vector3(0.052f, 0.014f, 0.004f), matCharcoal);
-
+            // Spinning capstan roller aligned to the painted capstan between the reels
             _capstanPivot = new GameObject("CapstanPivot").transform;
             _capstanPivot.SetParent(mechRoot, false);
-            _capstanPivot.localPosition = new Vector3(0f, 1.242f, 0.404f);
-            MakeCyl("CapstanDrum", _capstanPivot, Vector3.zero, new Vector3(0.050f, 0.012f, 0.050f), matCharcoal);
-            MakeCyl("CapstanHub", _capstanPivot, new Vector3(0f, 0f, 0.008f), new Vector3(0.024f, 0.006f, 0.024f), matAluminum);
-            MakeBox("CapstanIndexMark", _capstanPivot, new Vector3(0f, 0.014f, 0.012f), new Vector3(0.006f, 0.016f, 0.003f), matWhite);
-
-            MakeCyl("GuideRollerLeft", mechRoot, new Vector3(0.088f, 1.258f, 0.404f), new Vector3(0.028f, 0.012f, 0.028f), matAluminum);
-            MakeCyl("GuideRollerRight", mechRoot, new Vector3(-0.088f, 1.258f, 0.404f), new Vector3(0.028f, 0.012f, 0.028f), matAluminum);
+            _capstanPivot.localPosition = new Vector3(0.088f, 1.278f, 0.397f);
+            MakeCyl("CapstanDrum", _capstanPivot, Vector3.zero, new Vector3(0.036f, 0.008f, 0.036f), matCharcoal);
+            MakeCyl("CapstanHub", _capstanPivot, new Vector3(0f, 0f, 0.005f), new Vector3(0.018f, 0.004f, 0.018f), matAluminum);
+            MakeBox("CapstanIndexMark", _capstanPivot, new Vector3(0f, 0.010f, 0.008f), new Vector3(0.005f, 0.012f, 0.003f), matWhite);
 
             // =====================================================================
-            // 2. LOWER TWIN VACUUM COLUMNS (Air-Loading & Servo Buffer Bay)
+            // 2. LOWER TWIN VACUUM COLUMNS (Aligned strictly inside the two painted column windows
+            //    at x = ±0.184, y = 0.355..0.915 so the center IBM 3420 badge & louvers stay 100% visible!)
             // =====================================================================
             var vacRoot = new GameObject("VacuumColumnsRoot").transform;
             vacRoot.SetParent(mechRoot, false);
 
-            // Recessed dark chamber backing + outer charcoal bezel frame
-            MakeBox("VacChamberBacking", vacRoot, new Vector3(0f, 0.715f, 0.396f), new Vector3(0.56f, 0.50f, 0.008f), matChamber);
-            MakeBox("VacBezelTop", vacRoot, new Vector3(0f, 0.968f, 0.406f), new Vector3(0.59f, 0.026f, 0.020f), matCharcoal);
-            MakeBox("VacBezelBottom", vacRoot, new Vector3(0f, 0.462f, 0.406f), new Vector3(0.59f, 0.026f, 0.020f), matCharcoal);
-            MakeBox("VacBezelLeft", vacRoot, new Vector3(0.285f, 0.715f, 0.406f), new Vector3(0.024f, 0.532f, 0.020f), matCharcoal);
-            MakeBox("VacBezelRight", vacRoot, new Vector3(-0.285f, 0.715f, 0.406f), new Vector3(0.024f, 0.532f, 0.020f), matCharcoal);
+            // Backlit interior vacuum column panels tucked inside the left & right column slots
+            _leftColumnBacklight = MakeBox("LeftColumnBacklight", vacRoot, new Vector3(0.184f, 0.635f, 0.396f), new Vector3(0.082f, 0.555f, 0.003f), matColBack).GetComponent<Renderer>();
+            _rightColumnBacklight = MakeBox("RightColumnBacklight", vacRoot, new Vector3(-0.184f, 0.635f, 0.396f), new Vector3(0.082f, 0.555f, 0.003f), matColBack).GetComponent<Renderer>();
 
-            // Brushed-aluminum vertical rails & center sensor divider
-            MakeBox("VacCenterDivider", vacRoot, new Vector3(0f, 0.715f, 0.403f), new Vector3(0.036f, 0.482f, 0.014f), matAluminum);
-            MakeBox("VacLeftOuterRail", vacRoot, new Vector3(0.256f, 0.715f, 0.403f), new Vector3(0.018f, 0.482f, 0.014f), matDarkSteel);
-            MakeBox("VacRightOuterRail", vacRoot, new Vector3(-0.256f, 0.715f, 0.403f), new Vector3(0.018f, 0.482f, 0.014f), matDarkSteel);
-
-            // Vacuum sensor photo-cell index ticks along center divider
+            // Subtle vacuum-sensor photo-cell ticks along the inner edge of each column
             for (int i = 0; i < 5; i++)
             {
-                float ty = 0.54f + i * 0.085f;
-                MakeBox($"VacSensorMark_{i}", vacRoot, new Vector3(0f, ty, 0.411f), new Vector3(0.026f, 0.006f, 0.003f), matCharcoal);
+                float ty = 0.43f + i * 0.105f;
+                MakeBox($"VacSensorMarkL_{i}", vacRoot, new Vector3(0.146f, ty, 0.399f), new Vector3(0.010f, 0.005f, 0.002f), matCharcoal);
+                MakeBox($"VacSensorMarkR_{i}", vacRoot, new Vector3(-0.146f, ty, 0.399f), new Vector3(0.010f, 0.005f, 0.002f), matCharcoal);
             }
 
-            // Bottom vacuum blower intake grilles & top air-guide slots
-            MakeBox("VacSlotTopL", vacRoot, new Vector3(0.134f, 0.946f, 0.404f), new Vector3(0.21f, 0.018f, 0.014f), matDarkSteel);
-            MakeBox("VacSlotTopR", vacRoot, new Vector3(-0.134f, 0.946f, 0.404f), new Vector3(0.21f, 0.018f, 0.014f), matDarkSteel);
-            MakeBox("VacManifoldBotL", vacRoot, new Vector3(0.134f, 0.484f, 0.404f), new Vector3(0.21f, 0.022f, 0.014f), matDarkSteel);
-            MakeBox("VacManifoldBotR", vacRoot, new Vector3(-0.134f, 0.484f, 0.404f), new Vector3(0.21f, 0.022f, 0.014f), matDarkSteel);
-
-            // Backlit interior vacuum column panels (solid opaque with emissive MPB glow)
-            _leftColumnBacklight = MakeBox("LeftColumnBacklight", vacRoot, new Vector3(0.134f, 0.715f, 0.399f), new Vector3(0.216f, 0.445f, 0.004f), matColBack).GetComponent<Renderer>();
-            _rightColumnBacklight = MakeBox("RightColumnBacklight", vacRoot, new Vector3(-0.134f, 0.715f, 0.399f), new Vector3(0.216f, 0.445f, 0.004f), matColBack).GetComponent<Renderer>();
-
-            // Animated 3D magnetic tape U-loops inside Left & Right vacuum columns
-            BuildTapeLoop(vacRoot, "LeftTapeLoop", 0.134f, matTapeOxide,
+            // Animated 3D magnetic tape U-loops inside Left & Right vacuum column slots
+            BuildTapeLoop(vacRoot, "LeftTapeLoop", 0.184f, matTapeOxide,
                 out _leftLoopRoot, out _leftLoopLegOuter, out _leftLoopLegInner, out _leftLoopBottom);
-            BuildTapeLoop(vacRoot, "RightTapeLoop", -0.134f, matTapeOxide,
+            BuildTapeLoop(vacRoot, "RightTapeLoop", -0.184f, matTapeOxide,
                 out _rightLoopRoot, out _rightLoopLegOuter, out _rightLoopLegInner, out _rightLoopBottom);
         }
 
         private void BindExistingMechanics(Transform mechRoot)
         {
-            _leftReelPivot = mechRoot.Find("LeftSupplyReelPivot");
-            _rightReelPivot = mechRoot.Find("RightTakeupReelPivot");
+            var leftHolder = mechRoot.Find("LeftSupplyReelHolder");
+            var rightHolder = mechRoot.Find("RightTakeupReelHolder");
+            _leftReelPivot = leftHolder != null ? leftHolder.Find("LeftSupplyReelPivot") : mechRoot.Find("LeftSupplyReelPivot");
+            _rightReelPivot = rightHolder != null ? rightHolder.Find("RightTakeupReelPivot") : mechRoot.Find("RightTakeupReelPivot");
             UpperReel = _leftReelPivot;
             LowerReel = _rightReelPivot;
             _leftMountedReelVisual = _leftReelPivot != null ? _leftReelPivot.Find("MountedReelGroup")?.gameObject : null;
@@ -257,17 +239,23 @@ namespace ComputerRoom.Devices
         }
 
         private static Transform Build3DReel(
-            Transform parent, string name, Vector3 localPos, bool isSupplyReel,
+            Transform parent, string holderName, string pivotName, Vector3 localPos, bool isSupplyReel,
             Material matReelFace, Material matAluminum, Material matDarkSteel,
             out GameObject mountedReelGroup, out Renderer reelFaceRenderer)
         {
-            var pivot = new GameObject(name).transform;
-            pivot.SetParent(parent, false);
-            pivot.localPosition = localPos;
+            var holder = new GameObject(holderName).transform;
+            holder.SetParent(parent, false);
+            holder.localPosition = localPos;
+            // Matches FrontFacade UV aspect ratio (768/1376 vs 0.72/1.62) so spinning reels align 1:1 with the backdrop
+            holder.localScale = new Vector3(1f, 1.246f, 1f);
+
+            var pivot = new GameObject(pivotName).transform;
+            pivot.SetParent(holder, false);
+            pivot.localPosition = Vector3.zero;
 
             // Permanent aluminum spindle hub (visible when left supply reel is unmounted)
-            MakeCyl("SpindleBase", pivot, new Vector3(0f, 0f, 0.002f), new Vector3(0.072f, 0.006f, 0.072f), matDarkSteel);
-            MakeCyl("SpindleShaft", pivot, new Vector3(0f, 0f, 0.009f), new Vector3(0.036f, 0.012f, 0.036f), matAluminum);
+            MakeCyl("SpindleBase", pivot, new Vector3(0f, 0f, 0.002f), new Vector3(0.064f, 0.004f, 0.064f), matDarkSteel);
+            MakeCyl("SpindleShaft", pivot, new Vector3(0f, 0f, 0.006f), new Vector3(0.032f, 0.008f, 0.032f), matAluminum);
 
             Transform reelParent;
             if (isSupplyReel)
@@ -283,23 +271,20 @@ namespace ComputerRoom.Devices
                 reelParent = pivot;
             }
 
-            // Thin 3D cylindrical rim backing for subtle side-angle depth
-            MakeCyl("ReelRimDepth", reelParent, new Vector3(0f, 0f, 0.004f), new Vector3(0.272f, 0.006f, 0.272f), matDarkSteel);
-
             // Smooth photorealistic 512x512 alpha-clipped circular reel face
             var face = GameObject.CreatePrimitive(PrimitiveType.Quad);
             face.name = "ReelFaceQuad";
             face.transform.SetParent(reelParent, false);
-            face.transform.localPosition = new Vector3(0f, 0f, 0.0115f);
+            face.transform.localPosition = new Vector3(0f, 0f, 0.004f);
             face.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // Face +Z forward
-            face.transform.localScale = new Vector3(0.278f, 0.278f, 1f);
+            face.transform.localScale = new Vector3(0.260f, 0.260f, 1f);
             Destroy(face.GetComponent<Collider>());
             reelFaceRenderer = face.GetComponent<Renderer>();
             reelFaceRenderer.sharedMaterial = matReelFace;
             reelFaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             // Raised central aluminum locking hub cap for real 3D relief
-            MakeCyl("CenterHubCap", reelParent, new Vector3(0f, 0f, 0.013f), new Vector3(0.044f, 0.004f, 0.044f), matAluminum);
+            MakeCyl("CenterHubCap", reelParent, new Vector3(0f, 0f, 0.006f), new Vector3(0.038f, 0.003f, 0.038f), matAluminum);
 
             return pivot;
         }
@@ -429,30 +414,29 @@ namespace ComputerRoom.Devices
         {
             loopRoot = new GameObject(name).transform;
             loopRoot.SetParent(parent, false);
-            loopRoot.localPosition = new Vector3(centerX, 0f, 0.405f);
+            loopRoot.localPosition = new Vector3(centerX, 0f, 0.400f);
 
-            legOuter = MakeBox("LegOuter", loopRoot, new Vector3(0.072f, 0.78f, 0f), new Vector3(0.008f, 0.25f, 0.009f), matTapeOxide).transform;
-            legInner = MakeBox("LegInner", loopRoot, new Vector3(-0.072f, 0.78f, 0f), new Vector3(0.008f, 0.25f, 0.009f), matTapeOxide).transform;
+            legOuter = MakeBox("LegOuter", loopRoot, new Vector3(0.028f, 0.72f, 0f), new Vector3(0.006f, 0.25f, 0.006f), matTapeOxide).transform;
+            legInner = MakeBox("LegInner", loopRoot, new Vector3(-0.028f, 0.72f, 0f), new Vector3(0.006f, 0.25f, 0.006f), matTapeOxide).transform;
 
-            // Sleek curved U-bend arc made of slim tape-ribbon segments matching the vertical leg thickness
+            // Sleek curved U-bend arc tucked cleanly inside the narrow vacuum column slot
             var arcRoot = new GameObject("LoopBottom").transform;
             arcRoot.SetParent(loopRoot, false);
-            arcRoot.localPosition = new Vector3(0f, 0.65f, 0f);
+            arcRoot.localPosition = new Vector3(0f, 0.60f, 0f);
             const int segs = 7;
-            const float radX = 0.072f;
-            const float radY = 0.032f;
+            const float radX = 0.028f;
+            const float radY = 0.022f;
             for (int i = 0; i < segs; i++)
             {
                 float a0 = Mathf.PI + (i / (float)segs) * Mathf.PI;
                 float a1 = Mathf.PI + ((i + 1) / (float)segs) * Mathf.PI;
-                float am = 0.5f * (a0 + a1);
                 Vector3 p0 = new Vector3(Mathf.Cos(a0) * radX, Mathf.Sin(a0) * radY, 0f);
                 Vector3 p1 = new Vector3(Mathf.Cos(a1) * radX, Mathf.Sin(a1) * radY, 0f);
                 Vector3 mid = 0.5f * (p0 + p1);
                 Vector3 d = p1 - p0;
-                float segLen = d.magnitude + 0.004f;
+                float segLen = d.magnitude + 0.003f;
                 float rotZ = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
-                var seg = MakeBox($"ArcSeg_{i}", arcRoot, mid, new Vector3(segLen, 0.008f, 0.009f), matTapeOxide);
+                var seg = MakeBox($"ArcSeg_{i}", arcRoot, mid, new Vector3(segLen, 0.006f, 0.006f), matTapeOxide);
                 seg.transform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
             }
             loopBottom = arcRoot;
@@ -536,11 +520,11 @@ namespace ComputerRoom.Devices
             float legHeight = Mathf.Max(0.02f, ColumnTopY - bottomY);
             float legCenterY = bottomY + legHeight * 0.5f;
 
-            legOuter.localPosition = new Vector3(0.072f, legCenterY, 0f);
-            legOuter.localScale = new Vector3(0.008f, legHeight, 0.009f);
+            legOuter.localPosition = new Vector3(0.028f, legCenterY, 0f);
+            legOuter.localScale = new Vector3(0.006f, legHeight, 0.006f);
 
-            legInner.localPosition = new Vector3(-0.072f, legCenterY, 0f);
-            legInner.localScale = new Vector3(0.008f, legHeight, 0.009f);
+            legInner.localPosition = new Vector3(-0.028f, legCenterY, 0f);
+            legInner.localScale = new Vector3(0.006f, legHeight, 0.006f);
 
             bottom.localPosition = new Vector3(0f, bottomY, 0f);
         }
