@@ -25,7 +25,9 @@ namespace ComputerRoom.Devices
         private Transform _leftReelPivot;
         private Transform _rightReelPivot;
         private GameObject _leftMountedReelVisual;
-        private GameObject _rightTapePackVisual;
+        private Renderer _rightReelFaceRenderer;
+        private Material _matRightEmptyFace;
+        private Material _matRightLoadedFace;
         private Transform _capstanPivot;
         private Transform _leftLoopRoot;
         private Transform _leftLoopLegOuter;
@@ -37,6 +39,10 @@ namespace ComputerRoom.Devices
         private Transform _rightLoopBottom;
         private Renderer _leftColumnBacklight;
         private Renderer _rightColumnBacklight;
+
+        private static Texture2D _texSupplyLoaded;
+        private static Texture2D _texTakeupLoaded;
+        private static Texture2D _texTakeupEmpty;
 
         // Servo simulation state for realistic start-stop 3420 tape motion
         private float _servoPhase;
@@ -108,29 +114,47 @@ namespace ComputerRoom.Devices
 
             var matCharcoal = MakeMat(new Color(0.11f, 0.12f, 0.14f), 0.15f, 0.35f);
             var matChamber = MakeMat(new Color(0.08f, 0.09f, 0.11f), 0.10f, 0.25f);
-            var matAluminum = MakeMat(new Color(0.78f, 0.80f, 0.83f), 0.78f, 0.65f);
-            var matDarkSteel = MakeMat(new Color(0.32f, 0.34f, 0.37f), 0.65f, 0.55f);
-            var matFlange = MakeMat(new Color(0.22f, 0.24f, 0.27f), 0.20f, 0.60f);
-            var matTapeOxide = MakeMat(new Color(0.18f, 0.10f, 0.06f), 0.18f, 0.72f);
-            var matIbmBlue = MakeMat(new Color(0.10f, 0.42f, 0.74f), 0.15f, 0.55f);
+            var matAluminum = MakeMat(new Color(0.76f, 0.78f, 0.81f), 0.78f, 0.65f);
+            var matDarkSteel = MakeMat(new Color(0.30f, 0.32f, 0.35f), 0.65f, 0.55f);
+            var matTapeOxide = MakeMat(new Color(0.16f, 0.10f, 0.07f), 0.18f, 0.72f);
             var matWhite = MakeMat(new Color(0.92f, 0.92f, 0.90f), 0.05f, 0.50f);
             var matColBack = MakeMat(new Color(0.68f, 0.78f, 0.84f), 0.05f, 0.35f, emissive: true);
+
+            if (_texSupplyLoaded == null) _texSupplyLoaded = BuildPhotorealisticReelTexture(isSupply: true, hasTape: true);
+            if (_texTakeupLoaded == null) _texTakeupLoaded = BuildPhotorealisticReelTexture(isSupply: false, hasTape: true);
+            if (_texTakeupEmpty == null)  _texTakeupEmpty  = BuildPhotorealisticReelTexture(isSupply: false, hasTape: false);
+
+            Material MakeReelFaceMat(Texture2D tex)
+            {
+                var m = new Material(shader);
+                m.SetTexture("_BaseMap", tex);
+                m.SetColor(BaseColorId, Color.white);
+                m.SetFloat("_Metallic", 0.28f);
+                m.SetFloat("_Smoothness", 0.62f);
+                m.SetFloat("_AlphaClip", 1f);
+                m.SetFloat("_Cutoff", 0.45f);
+                m.EnableKeyword("_ALPHATEST_ON");
+                return m;
+            }
+
+            var matSupplyLoadedFace = MakeReelFaceMat(_texSupplyLoaded);
+            _matRightLoadedFace = MakeReelFaceMat(_texTakeupLoaded);
+            _matRightEmptyFace = MakeReelFaceMat(_texTakeupEmpty);
 
             var mechRoot = new GameObject("Tape3420_MechanicsRoot").transform;
             mechRoot.SetParent(VisualRoot, false);
 
             // =====================================================================
-            // 1. UPPER TAPE TRANSPORT: 3D Spinning Supply & Take-Up Reels + Capstan
+            // 1. UPPER TAPE TRANSPORT: Photorealistic 512x512 Spinning 3D Reels + Capstan
+            // Aligned precisely over the upper glass bay reels (x = ±0.150, y = 1.505, diam = 0.278m)
             // =====================================================================
-            // Left = Supply / File Reel (+X is viewer's left when facing +Z front)
-            _leftReelPivot = Build3DReel(mechRoot, "LeftSupplyReelPivot", new Vector3(0.145f, 1.465f, 0.402f),
-                isSupplyReel: true, matFlange, matTapeOxide, matAluminum, matDarkSteel, matIbmBlue, matWhite,
+            _leftReelPivot = Build3DReel(mechRoot, "LeftSupplyReelPivot", new Vector3(0.150f, 1.505f, 0.402f),
+                isSupplyReel: true, matSupplyLoadedFace, matAluminum, matDarkSteel,
                 out _leftMountedReelVisual, out _);
 
-            // Right = Take-Up / Machine Reel (-X is viewer's right when facing +Z front)
-            _rightReelPivot = Build3DReel(mechRoot, "RightTakeupReelPivot", new Vector3(-0.145f, 1.465f, 0.402f),
-                isSupplyReel: false, matFlange, matTapeOxide, matAluminum, matDarkSteel, matIbmBlue, matWhite,
-                out _, out _rightTapePackVisual);
+            _rightReelPivot = Build3DReel(mechRoot, "RightTakeupReelPivot", new Vector3(-0.150f, 1.505f, 0.402f),
+                isSupplyReel: false, _matRightLoadedFace, matAluminum, matDarkSteel,
+                out _, out _rightReelFaceRenderer);
 
             UpperReel = _leftReelPivot;
             LowerReel = _rightReelPivot;
@@ -198,7 +222,15 @@ namespace ComputerRoom.Devices
             UpperReel = _leftReelPivot;
             LowerReel = _rightReelPivot;
             _leftMountedReelVisual = _leftReelPivot != null ? _leftReelPivot.Find("MountedReelGroup")?.gameObject : null;
-            _rightTapePackVisual = _rightReelPivot != null ? _rightReelPivot.Find("TapePack")?.gameObject : null;
+            _rightReelFaceRenderer = _rightReelPivot != null ? _rightReelPivot.Find("ReelFaceQuad")?.GetComponent<Renderer>() : null;
+            if (_rightReelFaceRenderer != null && _matRightLoadedFace == null)
+            {
+                if (_texTakeupLoaded == null) _texTakeupLoaded = BuildPhotorealisticReelTexture(isSupply: false, hasTape: true);
+                if (_texTakeupEmpty == null)  _texTakeupEmpty  = BuildPhotorealisticReelTexture(isSupply: false, hasTape: false);
+                _matRightLoadedFace = _rightReelFaceRenderer.sharedMaterial;
+                _matRightEmptyFace = new Material(_matRightLoadedFace);
+                _matRightEmptyFace.SetTexture("_BaseMap", _texTakeupEmpty);
+            }
             _capstanPivot = mechRoot.Find("CapstanPivot");
 
             var vacRoot = mechRoot.Find("VacuumColumnsRoot");
@@ -226,16 +258,15 @@ namespace ComputerRoom.Devices
 
         private static Transform Build3DReel(
             Transform parent, string name, Vector3 localPos, bool isSupplyReel,
-            Material matFlange, Material matTapeOxide, Material matAluminum, Material matDarkSteel,
-            Material matIbmBlue, Material matWhite,
-            out GameObject mountedReelGroup, out GameObject tapePackObj)
+            Material matReelFace, Material matAluminum, Material matDarkSteel,
+            out GameObject mountedReelGroup, out Renderer reelFaceRenderer)
         {
             var pivot = new GameObject(name).transform;
             pivot.SetParent(parent, false);
             pivot.localPosition = localPos;
 
-            // Permanent aluminum spindle hub (visible even when no supply reel is mounted)
-            MakeCyl("SpindleBase", pivot, new Vector3(0f, 0f, 0.002f), new Vector3(0.068f, 0.006f, 0.068f), matDarkSteel);
+            // Permanent aluminum spindle hub (visible when left supply reel is unmounted)
+            MakeCyl("SpindleBase", pivot, new Vector3(0f, 0f, 0.002f), new Vector3(0.072f, 0.006f, 0.072f), matDarkSteel);
             MakeCyl("SpindleShaft", pivot, new Vector3(0f, 0f, 0.009f), new Vector3(0.036f, 0.012f, 0.036f), matAluminum);
 
             Transform reelParent;
@@ -252,46 +283,145 @@ namespace ComputerRoom.Devices
                 reelParent = pivot;
             }
 
-            // Back flange disc (10.5" reel ~0.252m diameter)
-            MakeCyl("BackFlange", reelParent, new Vector3(0f, 0f, 0.001f), new Vector3(0.252f, 0.003f, 0.252f), matFlange);
+            // Thin 3D cylindrical rim backing for subtle side-angle depth
+            MakeCyl("ReelRimDepth", reelParent, new Vector3(0f, 0f, 0.004f), new Vector3(0.272f, 0.006f, 0.272f), matDarkSteel);
 
-            // Wound dark iron-oxide magnetic tape pack
-            float packDiam = isSupplyReel ? 0.206f : 0.172f;
-            tapePackObj = MakeCyl("TapePack", reelParent, new Vector3(0f, 0f, 0.006f), new Vector3(packDiam, 0.006f, packDiam), matTapeOxide);
+            // Smooth photorealistic 512x512 alpha-clipped circular reel face
+            var face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            face.name = "ReelFaceQuad";
+            face.transform.SetParent(reelParent, false);
+            face.transform.localPosition = new Vector3(0f, 0f, 0.0115f);
+            face.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // Face +Z forward
+            face.transform.localScale = new Vector3(0.278f, 0.278f, 1f);
+            Destroy(face.GetComponent<Collider>());
+            reelFaceRenderer = face.GetComponent<Renderer>();
+            reelFaceRenderer.sharedMaterial = matReelFace;
+            reelFaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            // 3 Iconic IBM 3420 radial spokes + rim segments (high contrast so spin is unmistakable)
-            for (int i = 0; i < 3; i++)
-            {
-                float angle = i * 120f + (isSupplyReel ? 18f : -22f);
-                var spokePivot = new GameObject($"Spoke_{i}").transform;
-                spokePivot.SetParent(reelParent, false);
-                spokePivot.localRotation = Quaternion.Euler(0f, 0f, angle);
-                MakeBox("SpokeBar", spokePivot, new Vector3(0f, 0.062f, 0.012f), new Vector3(0.024f, 0.122f, 0.004f), matAluminum);
-                // Bright IBM reel identification tab on spoke 0 so rotation speed is immediately readable
-                if (i == 0)
-                    MakeBox("ReelIdStripe", spokePivot, new Vector3(0f, 0.088f, 0.015f), new Vector3(0.018f, 0.044f, 0.002f), isSupplyReel ? matIbmBlue : matWhite);
-            }
-
-            // Outer flange rim ring (12 slim segments around circumference)
-            const int rimSegs = 12;
-            for (int i = 0; i < rimSegs; i++)
-            {
-                float angle = i * (360f / rimSegs);
-                var segPivot = new GameObject($"Rim_{i}").transform;
-                segPivot.SetParent(reelParent, false);
-                segPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
-                MakeBox("RimSeg", segPivot, new Vector3(0f, 0.123f, 0.012f), new Vector3(0.066f, 0.009f, 0.004f), matAluminum);
-            }
-
-            // Front locking hub + IBM write-ring accent
-            MakeCyl("FrontHubRing", reelParent, new Vector3(0f, 0f, 0.013f), new Vector3(0.074f, 0.006f, 0.074f), matAluminum);
-            MakeCyl("WriteRingAccent", reelParent, new Vector3(0f, 0f, 0.016f), new Vector3(0.052f, 0.003f, 0.052f), isSupplyReel ? matIbmBlue : matDarkSteel);
-            MakeCyl("CenterCap", reelParent, new Vector3(0f, 0f, 0.018f), new Vector3(0.030f, 0.004f, 0.030f), matCharcoalFallback(matDarkSteel));
+            // Raised central aluminum locking hub cap for real 3D relief
+            MakeCyl("CenterHubCap", reelParent, new Vector3(0f, 0f, 0.013f), new Vector3(0.044f, 0.004f, 0.044f), matAluminum);
 
             return pivot;
         }
 
-        private static Material matCharcoalFallback(Material m) => m;
+        private static Texture2D BuildPhotorealisticReelTexture(bool isSupply, bool hasTape)
+        {
+            const int size = 512;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var pixels = new Color32[size * size];
+
+            float half = size * 0.5f;
+            float invHalf = 1f / half;
+            float packOuter = isSupply ? 0.855f : 0.725f;
+            float packInner = 0.345f;
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f - half) * invHalf;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f - half) * invHalf;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    if (r > 0.985f)
+                    {
+                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float ang = Mathf.Atan2(ny, nx); // -PI..PI
+                    float deg = (ang * Mathf.Rad2Deg + 360f) % 360f;
+                    // Subtle top-left studio lighting gradient across the reel
+                    float sheen = Mathf.Clamp01(0.55f + (-nx * 0.28f + ny * 0.32f));
+
+                    Color col;
+                    if (r > 0.945f)
+                    {
+                        // Outer smooth dark-metallic flange edge bevel
+                        float rimLit = 0.34f + sheen * 0.24f;
+                        col = new Color(rimLit * 0.94f, rimLit * 0.96f, rimLit, 1f);
+                    }
+                    else if (r > 0.895f)
+                    {
+                        // Smoked polycarbonate outer flange ring
+                        float v = 0.22f + sheen * 0.14f;
+                        col = new Color(v, v * 1.02f, v * 1.05f, 1f);
+                    }
+                    else if (r > 0.345f)
+                    {
+                        // 3-spoke IBM 3420 flange with 3 smooth rounded cutout windows
+                        float sector = (deg + (isSupply ? 15f : 45f)) % 120f;
+                        bool inCutout = sector > 19f && sector < 101f && r > 0.415f && r < 0.870f;
+
+                        // Subtle wound iron-oxide tape pack texture underneath
+                        float groove = 0.5f + 0.5f * Mathf.Sin(r * 210f);
+                        bool onPack = hasTape && r >= packInner && r <= packOuter;
+                        Color underCol = onPack
+                            ? new Color(
+                                0.135f + groove * 0.032f + sheen * 0.045f,
+                                0.105f + groove * 0.024f + sheen * 0.035f,
+                                0.095f + groove * 0.020f + sheen * 0.032f, 1f)
+                            : new Color(0.11f + sheen * 0.05f, 0.12f + sheen * 0.05f, 0.13f + sheen * 0.05f, 1f);
+
+                        if (inCutout)
+                        {
+                            // Open cutout window: shows crisp wound tape pack directly
+                            col = underCol;
+                            // Thin beveled highlight along cutout border
+                            if (sector < 21.5f || sector > 98.5f || r < 0.432f || r > 0.855f)
+                                col = Color.Lerp(col, new Color(0.45f, 0.47f, 0.50f, 1f), 0.45f);
+                        }
+                        else
+                        {
+                            // Semi-smoked clear/grey IBM reel flange spoke over the tape pack
+                            Color flangeTint = new Color(0.36f + sheen * 0.18f, 0.38f + sheen * 0.18f, 0.40f + sheen * 0.18f, 1f);
+                            col = Color.Lerp(underCol, flangeTint, 0.58f);
+
+                            // Classic IBM reel ID label sticker on one spoke so spin is clearly readable
+                            float labelSector = (deg + (isSupply ? 15f : 45f)) % 360f;
+                            if (labelSector > 3.5f && labelSector < 15.5f && r > 0.56f && r < 0.82f)
+                            {
+                                col = isSupply
+                                    ? new Color(0.84f, 0.86f, 0.88f, 1f)
+                                    : new Color(0.76f, 0.78f, 0.80f, 1f);
+                                if (r > 0.65f && r < 0.72f)
+                                    col = isSupply ? new Color(0.12f, 0.42f, 0.74f, 1f) : new Color(0.28f, 0.30f, 0.34f, 1f);
+                            }
+                        }
+                    }
+                    else if (r > 0.255f)
+                    {
+                        // Inner precision hub flange & write-protect ring groove
+                        float v = 0.50f + sheen * 0.26f;
+                        col = new Color(v, v * 1.01f, v * 1.03f, 1f);
+                        if (r > 0.295f && r < 0.320f)
+                            col = isSupply && hasTape ? new Color(0.14f, 0.44f, 0.76f, 1f) : new Color(0.18f, 0.19f, 0.21f, 1f);
+                    }
+                    else if (r > 0.135f)
+                    {
+                        // Recessed dark steel locking collar
+                        float v = 0.18f + sheen * 0.12f;
+                        col = new Color(v, v, v * 1.04f, 1f);
+                    }
+                    else
+                    {
+                        // Central machined aluminum spindle hub
+                        float v = 0.62f + sheen * 0.26f;
+                        col = new Color(v, v, v * 1.02f, 1f);
+                    }
+
+                    // Soft circular anti-aliased outer edge
+                    float alpha = Mathf.Clamp01((0.985f - r) / 0.015f);
+                    col.a = alpha;
+                    pixels[y * size + x] = col;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(true, true);
+            return tex;
+        }
 
         private static void BuildTapeLoop(
             Transform parent, string name, float centerX, Material matTapeOxide,
@@ -301,9 +431,31 @@ namespace ComputerRoom.Devices
             loopRoot.SetParent(parent, false);
             loopRoot.localPosition = new Vector3(centerX, 0f, 0.405f);
 
-            legOuter = MakeBox("LegOuter", loopRoot, new Vector3(0.072f, 0.78f, 0f), new Vector3(0.011f, 0.25f, 0.010f), matTapeOxide).transform;
-            legInner = MakeBox("LegInner", loopRoot, new Vector3(-0.072f, 0.78f, 0f), new Vector3(0.011f, 0.25f, 0.010f), matTapeOxide).transform;
-            loopBottom = MakeCyl("LoopBottom", loopRoot, new Vector3(0f, 0.65f, 0f), new Vector3(0.155f, 0.010f, 0.064f), matTapeOxide).transform;
+            legOuter = MakeBox("LegOuter", loopRoot, new Vector3(0.072f, 0.78f, 0f), new Vector3(0.008f, 0.25f, 0.009f), matTapeOxide).transform;
+            legInner = MakeBox("LegInner", loopRoot, new Vector3(-0.072f, 0.78f, 0f), new Vector3(0.008f, 0.25f, 0.009f), matTapeOxide).transform;
+
+            // Sleek curved U-bend arc made of slim tape-ribbon segments matching the vertical leg thickness
+            var arcRoot = new GameObject("LoopBottom").transform;
+            arcRoot.SetParent(loopRoot, false);
+            arcRoot.localPosition = new Vector3(0f, 0.65f, 0f);
+            const int segs = 7;
+            const float radX = 0.072f;
+            const float radY = 0.032f;
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = Mathf.PI + (i / (float)segs) * Mathf.PI;
+                float a1 = Mathf.PI + ((i + 1) / (float)segs) * Mathf.PI;
+                float am = 0.5f * (a0 + a1);
+                Vector3 p0 = new Vector3(Mathf.Cos(a0) * radX, Mathf.Sin(a0) * radY, 0f);
+                Vector3 p1 = new Vector3(Mathf.Cos(a1) * radX, Mathf.Sin(a1) * radY, 0f);
+                Vector3 mid = 0.5f * (p0 + p1);
+                Vector3 d = p1 - p0;
+                float segLen = d.magnitude + 0.004f;
+                float rotZ = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+                var seg = MakeBox($"ArcSeg_{i}", arcRoot, mid, new Vector3(segLen, 0.008f, 0.009f), matTapeOxide);
+                seg.transform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
+            }
+            loopBottom = arcRoot;
         }
 
         private static GameObject MakeBox(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
@@ -340,8 +492,8 @@ namespace ComputerRoom.Devices
             bool mounted = HasTapeMounted;
             if (_leftMountedReelVisual != null)
                 _leftMountedReelVisual.SetActive(mounted);
-            if (_rightTapePackVisual != null)
-                _rightTapePackVisual.SetActive(mounted);
+            if (_rightReelFaceRenderer != null)
+                _rightReelFaceRenderer.sharedMaterial = mounted ? _matRightLoadedFace : _matRightEmptyFace;
             if (_leftLoopRoot != null)
                 _leftLoopRoot.gameObject.SetActive(mounted);
             if (_rightLoopRoot != null)
@@ -385,10 +537,10 @@ namespace ComputerRoom.Devices
             float legCenterY = bottomY + legHeight * 0.5f;
 
             legOuter.localPosition = new Vector3(0.072f, legCenterY, 0f);
-            legOuter.localScale = new Vector3(0.011f, legHeight, 0.010f);
+            legOuter.localScale = new Vector3(0.008f, legHeight, 0.009f);
 
             legInner.localPosition = new Vector3(-0.072f, legCenterY, 0f);
-            legInner.localScale = new Vector3(0.011f, legHeight, 0.010f);
+            legInner.localScale = new Vector3(0.008f, legHeight, 0.009f);
 
             bottom.localPosition = new Vector3(0f, bottomY, 0f);
         }
