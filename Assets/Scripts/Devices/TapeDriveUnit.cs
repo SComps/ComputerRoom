@@ -39,6 +39,11 @@ namespace ComputerRoom.Devices
         private Transform _rightLoopBottom;
         private Renderer _leftColumnBacklight;
         private Renderer _rightColumnBacklight;
+        private Renderer _lampPower;
+        private Renderer _lampLoad;
+        private Renderer _lampReady;
+        private Renderer _lampOnline;
+        private Renderer _lampBusy;
 
         private static Texture2D _texSupplyLoaded;
         private static Texture2D _texTakeupLoaded;
@@ -191,6 +196,21 @@ namespace ComputerRoom.Devices
                 out _leftLoopRoot, out _leftLoopLegOuter, out _leftLoopLegInner, out _leftLoopBottom);
             BuildTapeLoop(vacRoot, "RightTapeLoop", -0.184f, matTapeOxide,
                 out _rightLoopRoot, out _rightLoopLegOuter, out _rightLoopLegInner, out _rightLoopBottom);
+
+            // =====================================================================
+            // 3. LIVE OPERATOR PANEL INDICATOR LAMPS (POWER, LOAD, READY, ONLINE, BUSY)
+            // Uses ReadyLedRenderer's compiled emissive Led.mat + MaterialPropertyBlock so
+            // _EMISSION is guaranteed intact in standalone Windows/Linux player builds.
+            // =====================================================================
+            Material ledMat = ReadyLedRenderer != null && ReadyLedRenderer.sharedMaterial != null
+                ? ReadyLedRenderer.sharedMaterial
+                : MakeMat(Color.white, 0.05f, 0.6f, emissive: true);
+
+            _lampPower  = MakeCyl("Lamp_Power",  mechRoot, new Vector3( 0.275f, 1.055f, 0.396f), new Vector3(0.022f, 0.005f, 0.022f), ledMat).GetComponent<Renderer>();
+            _lampLoad   = MakeBox("Lamp_Load",   mechRoot, new Vector3( 0.168f, 1.054f, 0.396f), new Vector3(0.025f, 0.031f, 0.005f), ledMat).GetComponent<Renderer>();
+            _lampReady  = MakeCyl("Lamp_Ready",  mechRoot, new Vector3(-0.211f, 1.055f, 0.396f), new Vector3(0.013f, 0.005f, 0.013f), ledMat).GetComponent<Renderer>();
+            _lampOnline = MakeCyl("Lamp_Online", mechRoot, new Vector3(-0.248f, 1.055f, 0.396f), new Vector3(0.013f, 0.005f, 0.013f), ledMat).GetComponent<Renderer>();
+            _lampBusy   = MakeCyl("Lamp_Busy",   mechRoot, new Vector3(-0.287f, 1.055f, 0.396f), new Vector3(0.013f, 0.005f, 0.013f), ledMat).GetComponent<Renderer>();
         }
 
         private void BindExistingMechanics(Transform mechRoot)
@@ -212,6 +232,11 @@ namespace ComputerRoom.Devices
                 _matRightEmptyFace.SetTexture("_BaseMap", _texTakeupEmpty);
             }
             _capstanPivot = mechRoot.Find("CapstanPivot");
+            _lampPower  = mechRoot.Find("Lamp_Power")?.GetComponent<Renderer>();
+            _lampLoad   = mechRoot.Find("Lamp_Load")?.GetComponent<Renderer>();
+            _lampReady  = mechRoot.Find("Lamp_Ready")?.GetComponent<Renderer>();
+            _lampOnline = mechRoot.Find("Lamp_Online")?.GetComponent<Renderer>();
+            _lampBusy   = mechRoot.Find("Lamp_Busy")?.GetComponent<Renderer>();
 
             var vacRoot = mechRoot.Find("VacuumColumnsRoot");
             if (vacRoot != null)
@@ -780,6 +805,39 @@ namespace ComputerRoom.Devices
 
             ApplyBacklight(_leftColumnBacklight, colBase, colEmissive);
             ApplyBacklight(_rightColumnBacklight, colBase, colEmissive);
+
+            // Live IBM 3420 operator panel status lamps (POWER, LOAD, READY, ONLINE, BUSY)
+            bool busyNow = _activityTimer > 0f || _isAirLoading;
+            bool busyFlash = (Time.time * 12f) % 1f < 0.65f;
+            bool isOnline = BoundDeviceInfo != null || (RoomDeviceManager.Instance?.LatestSnapshot != null && RoomDeviceManager.Instance.LatestSnapshot.Connected);
+            bool isReady = HasTapeMounted && !_isAirLoading;
+
+            // POWER: steady warm crimson red
+            ApplyBacklight(_lampPower, new Color(0.85f, 0.14f, 0.12f), new Color(1.4f, 0.16f, 0.12f));
+
+            // LOAD: bright emerald pulse during air-column loading, dim dark green otherwise
+            if (_isAirLoading)
+                ApplyBacklight(_lampLoad, new Color(0.20f, 1.0f, 0.38f), new Color(0.35f, 2.4f, 0.65f) * (busyFlash ? 1.15f : 0.65f));
+            else
+                ApplyBacklight(_lampLoad, new Color(0.10f, 0.34f, 0.15f), new Color(0.03f, 0.12f, 0.04f));
+
+            // READY: bright emerald green when tape is mounted and loaded, dark off when empty
+            if (isReady)
+                ApplyBacklight(_lampReady, new Color(0.18f, 0.96f, 0.36f), new Color(0.30f, 2.2f, 0.55f));
+            else
+                ApplyBacklight(_lampReady, new Color(0.07f, 0.14f, 0.08f), Color.black);
+
+            // ONLINE: warm amber when connected/bound to Hercules
+            if (isOnline)
+                ApplyBacklight(_lampOnline, new Color(0.98f, 0.68f, 0.12f), new Color(2.0f, 1.25f, 0.18f));
+            else
+                ApplyBacklight(_lampOnline, new Color(0.16f, 0.12f, 0.06f), Color.black);
+
+            // BUSY: bright flickering crimson red during active I/O or air-loading, dark off when idle
+            if (busyNow)
+                ApplyBacklight(_lampBusy, new Color(1.0f, 0.18f, 0.14f), new Color(2.8f, 0.30f, 0.20f) * (busyFlash ? 1.1f : 0.45f));
+            else
+                ApplyBacklight(_lampBusy, new Color(0.16f, 0.06f, 0.06f), Color.black);
         }
 
         private void ApplyBacklight(Renderer r, Color baseCol, Color emissiveCol)
