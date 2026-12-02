@@ -26,7 +26,11 @@ namespace ComputerRoom.Devices
         private List<Renderer> _ds8000BlueGlowRenderers;
         private MaterialPropertyBlock _mpb;
         private float _ds8000LedAccum;
-        private bool _lastClassicLedActive = true;
+        private Renderer _classicReadyLamp;
+        private Renderer _classicPowerLamp;
+        private bool _classicLampsEnsured;
+        private float _classicActBulbGlow;
+        private float _classicReadyBulbGlow;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         public bool IsModernDs8000 { get; private set; }
@@ -197,14 +201,67 @@ namespace ComputerRoom.Devices
             return sum;
         }
 
+        private void EnsureClassicStatusBulbs()
+        {
+            if (_classicLampsEnsured || ActivityLedRenderer == null)
+                return;
+            _classicLampsEnsured = true;
+
+            var parent = ActivityLedRenderer.transform.parent;
+            var ledMat = ActivityLedRenderer.sharedMaterial;
+            if (parent == null || ledMat == null)
+                return;
+
+            Vector3 basePos = ActivityLedRenderer.transform.localPosition;
+            Vector3 baseScale = ActivityLedRenderer.transform.localScale;
+            float stepX = baseScale.x + 0.014f;
+
+            var readyTf = parent.Find("ClassicDasdReadyBulb");
+            _classicReadyLamp = readyTf != null
+                ? readyTf.GetComponent<Renderer>()
+                : CreateClassicBulb("ClassicDasdReadyBulb", parent, basePos + new Vector3(-stepX, 0f, 0f), baseScale, ledMat);
+
+            var powerTf = parent.Find("ClassicDasdPowerBulb");
+            _classicPowerLamp = powerTf != null
+                ? powerTf.GetComponent<Renderer>()
+                : CreateClassicBulb("ClassicDasdPowerBulb", parent, basePos + new Vector3(-stepX * 2f, 0f, 0f), baseScale, ledMat);
+        }
+
+        private static Renderer CreateClassicBulb(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            Destroy(go.GetComponent<Collider>());
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return r;
+        }
+
+        private void ApplyClassicIncandescentBulb(Renderer r, Color offLens, Color litTungsten, float glow01, float emissionScale)
+        {
+            if (r == null) return;
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            Color baseCol = Color.Lerp(offLens, litTungsten, glow01);
+            Color emCol = litTungsten * (glow01 * glow01 * emissionScale);
+            r.GetPropertyBlock(_mpb);
+            _mpb.SetColor(BaseColorId, baseCol);
+            _mpb.SetColor(EmissionColorId, emCol);
+            r.SetPropertyBlock(_mpb);
+        }
+
         private void Update()
         {
+            float dt = Time.deltaTime;
             if (_activityTimer > 0f)
-                _activityTimer -= Time.deltaTime;
+                _activityTimer = Mathf.Max(0f, _activityTimer - dt);
 
             if (IsModernDs8000 && _ds8000BlueGlowRenderers != null && _ds8000BlueGlowRenderers.Count > 0)
             {
-                _ds8000LedAccum += Time.deltaTime;
+                _ds8000LedAccum += dt;
                 if (_ds8000LedAccum < 0.04f)
                     return;
                 _ds8000LedAccum = 0f;
@@ -236,35 +293,26 @@ namespace ComputerRoom.Devices
                 float targetVol = _activityTimer > 0f ? (0.09f * fanMix) : 0f;
                 if (targetVol > 0.0005f && !_rattleSource.isPlaying)
                     _rattleSource.Play();
-                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, Time.deltaTime * 1.8f);
+                _rattleSource.volume = Mathf.MoveTowards(_rattleSource.volume, targetVol, dt * 1.8f);
                 if (targetVol <= 0.0005f && _rattleSource.volume <= 0.0005f && _rattleSource.isPlaying)
                     _rattleSource.Stop();
             }
 
+            EnsureClassicStatusBulbs();
+
+            // Classic 1970s IBM 3350/3380/2314 warm incandescent tungsten bulbs (POWER, READY, SELECT/ACT)
             bool isClassicActive = _activityTimer > 0f;
-            if (!isClassicActive && !_lastClassicLedActive)
-                return;
-            _lastClassicLedActive = isClassicActive;
+            bool seekPulse = (Time.time * 10f) % 1f < 0.62f;
+            bool isReady = BoundVolumes != null && BoundVolumes.Count > 0;
 
-            Color c;
-            float intensity;
-            if (isClassicActive)
-            {
-                bool flash = (Time.time * 14f) % 1f < 0.55f;
-                c = flash ? new Color(0.25f, 1.0f, 0.38f) : new Color(1.0f, 0.75f, 0.18f);
-                intensity = flash ? 2.6f : 1.4f;
-            }
-            else
-            {
-                c = new Color(0.12f, 0.50f, 0.22f);
-                intensity = 0.7f;
-            }
+            float actTarget = isClassicActive ? (seekPulse ? 1f : 0.42f) : 0f;
+            float readyTarget = isReady ? 1f : 0f;
+            _classicActBulbGlow = Mathf.MoveTowards(_classicActBulbGlow, actTarget, (actTarget > _classicActBulbGlow ? 18f : 5.5f) * dt);
+            _classicReadyBulbGlow = Mathf.MoveTowards(_classicReadyBulbGlow, readyTarget, (readyTarget > _classicReadyBulbGlow ? 18f : 5.5f) * dt);
 
-            if (_mpb == null) _mpb = new MaterialPropertyBlock();
-            ActivityLedRenderer.GetPropertyBlock(_mpb);
-            _mpb.SetColor(BaseColorId, c);
-            _mpb.SetColor(EmissionColorId, c * intensity);
-            ActivityLedRenderer.SetPropertyBlock(_mpb);
+            ApplyClassicIncandescentBulb(ActivityLedRenderer, new Color(0.16f, 0.11f, 0.05f), new Color(1.00f, 0.72f, 0.20f), _classicActBulbGlow, 2.15f);
+            ApplyClassicIncandescentBulb(_classicReadyLamp,   new Color(0.08f, 0.14f, 0.07f), new Color(0.52f, 0.90f, 0.30f), _classicReadyBulbGlow, 1.80f);
+            ApplyClassicIncandescentBulb(_classicPowerLamp,   new Color(0.18f, 0.05f, 0.04f), new Color(1.00f, 0.30f, 0.16f), 1.0f, 1.45f);
         }
     }
 }

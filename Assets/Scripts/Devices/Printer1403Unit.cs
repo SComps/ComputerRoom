@@ -26,7 +26,9 @@ namespace ComputerRoom.Devices
         private float _printActivityTimer;
         private AudioSource _printSource;
         private MaterialPropertyBlock _ledMpb;
-        private int _lastLedState = -1;
+        private float _readyBulbGlow;
+        private float _notReadyBulbGlow;
+        private float _printBulbGlow;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
@@ -225,7 +227,6 @@ namespace ComputerRoom.Devices
 
             RebindVisualReferences();
             RefreshDymoLabel();
-            _lastLedState = -1;
         }
 
         protected override Vector3 DymoLabelLocalPosition => IsTabletopDotMatrixVisual
@@ -351,7 +352,9 @@ namespace ComputerRoom.Devices
             _notReadyLedRenderer = null;
             _startButtonRenderer = null;
             _stopButtonRenderer = null;
-            _lastLedState = -1;
+            _readyBulbGlow = 0f;
+            _notReadyBulbGlow = 0f;
+            _printBulbGlow = 0f;
 
             if (VisualRoot != null)
             {
@@ -1065,6 +1068,7 @@ namespace ComputerRoom.Devices
 
             if (ReadyLedRenderer != null)
             {
+                float dt = Time.deltaTime;
                 bool printingNow = _printActivityTimer > 0f;
                 int ledState;
                 if (IsClusterPrinter3287)
@@ -1080,67 +1084,40 @@ namespace ComputerRoom.Devices
                     ledState = printingNow ? 3 : (online ? 2 : 0);
                 }
 
-                bool animate = ledState == 3 || ledState == 1;
-                if (animate || ledState != _lastLedState)
+                // Warm 1970s incandescent tungsten filament glow & afterglow on 1403 / 3211 / 3287 / Proprinter bulbs
+                bool printPulse = (Time.time * 9.5f) % 1f < 0.62f;
+                float readyTarget = ledState >= 2 ? 1f : (ledState == 1 ? (0.4f + 0.6f * (0.5f + 0.5f * Mathf.Sin(Time.time * 5.5f))) : 0f);
+                float printTarget = ledState == 3 ? (printPulse ? 1f : 0.45f) : 0f;
+                float notReadyTarget = ledState == 0 ? 1f : 0f;
+
+                _readyBulbGlow    = Mathf.MoveTowards(_readyBulbGlow,    readyTarget,    (readyTarget    > _readyBulbGlow    ? 18f : 5.5f) * dt);
+                _printBulbGlow    = Mathf.MoveTowards(_printBulbGlow,    printTarget,    (printTarget    > _printBulbGlow    ? 20f : 6.0f) * dt);
+                _notReadyBulbGlow = Mathf.MoveTowards(_notReadyBulbGlow, notReadyTarget, (notReadyTarget > _notReadyBulbGlow ? 18f : 5.5f) * dt);
+
+                Color readyOff = IsClusterPrinter3287 ? new Color(0.20f, 0.07f, 0.06f) : new Color(0.10f, 0.16f, 0.09f);
+                Color readyLit = ledState == 1
+                    ? new Color(1.00f, 0.72f, 0.20f) // Warm golden-amber while connecting
+                    : Color.Lerp(new Color(0.52f, 0.90f, 0.30f), new Color(1.00f, 0.78f, 0.24f), _printBulbGlow * 0.65f);
+                float readyGlow = Mathf.Max(_readyBulbGlow, _printBulbGlow);
+                ApplyPanelLensGlow(ReadyLedRenderer, Color.Lerp(readyOff, readyLit, readyGlow), readyGlow * readyGlow * (1.75f + _printBulbGlow * 0.75f));
+
+                // IBM 1403 / 3211 backlit incandescent NOT READY, START, and STOP lenses
+                if (_notReadyLedRenderer != null)
                 {
-                    _lastLedState = ledState;
-                    Color c;
-                    float intensity;
-                    switch (ledState)
-                    {
-                        case 3: // Printing
-                        {
-                            bool flash = (Time.time * 12f) % 1f < 0.55f;
-                            c = flash ? new Color(0.25f, 1.0f, 0.45f) : new Color(1.0f, 0.78f, 0.20f);
-                            intensity = flash ? 2.8f : 1.4f;
-                            break;
-                        }
-                        case 2: // Online / Connected & Ready
-                            c = new Color(0.15f, 1.0f, 0.35f);
-                            intensity = IsClusterPrinter3287 ? 2.4f : 1.6f;
-                            break;
-                        case 1: // Connecting (pulsing amber)
-                        {
-                            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
-                            c = new Color(1.0f, 0.72f, 0.12f);
-                            intensity = 0.8f + pulse * 1.6f;
-                            break;
-                        }
-                        default: // Offline / Disconnected
-                            c = IsClusterPrinter3287 ? new Color(0.85f, 0.12f, 0.08f) : new Color(0.14f, 0.24f, 0.16f);
-                            intensity = IsClusterPrinter3287 ? 0.45f : 0.0f;
-                            break;
-                    }
+                    Color nrLit = new Color(1.00f, 0.68f, 0.18f);
+                    ApplyPanelLensGlow(_notReadyLedRenderer, Color.Lerp(new Color(0.22f, 0.19f, 0.15f), nrLit, _notReadyBulbGlow), _notReadyBulbGlow * _notReadyBulbGlow * 1.75f);
+                }
 
-                    ApplyPanelLensGlow(ReadyLedRenderer, c, intensity);
+                if (_startButtonRenderer != null)
+                {
+                    Color stLit = new Color(0.46f, 0.86f, 0.28f);
+                    ApplyPanelLensGlow(_startButtonRenderer, Color.Lerp(new Color(0.11f, 0.24f, 0.11f), stLit, _readyBulbGlow), _readyBulbGlow * _readyBulbGlow * (0.95f + _printBulbGlow * 0.65f));
+                }
 
-                    // IBM 1403 Model N1 4x4 backlit operator lenses & START/STOP pushbuttons
-                    if (_notReadyLedRenderer != null)
-                    {
-                        bool notReady = ledState == 0;
-                        ApplyPanelLensGlow(
-                            _notReadyLedRenderer,
-                            notReady ? new Color(1.0f, 0.68f, 0.10f) : new Color(0.26f, 0.24f, 0.20f),
-                            notReady ? 1.8f : 0.0f);
-                    }
-
-                    if (_startButtonRenderer != null)
-                    {
-                        bool active = ledState >= 2;
-                        ApplyPanelLensGlow(
-                            _startButtonRenderer,
-                            active ? new Color(0.16f, 0.85f, 0.34f) : new Color(0.12f, 0.38f, 0.18f),
-                            active ? (ledState == 3 ? 1.4f : 0.75f) : 0.0f);
-                    }
-
-                    if (_stopButtonRenderer != null)
-                    {
-                        bool stopped = ledState == 0;
-                        ApplyPanelLensGlow(
-                            _stopButtonRenderer,
-                            stopped ? new Color(0.95f, 0.18f, 0.12f) : new Color(0.42f, 0.12f, 0.10f),
-                            stopped ? 1.5f : 0.0f);
-                    }
+                if (_stopButtonRenderer != null)
+                {
+                    Color spLit = new Color(1.00f, 0.30f, 0.16f);
+                    ApplyPanelLensGlow(_stopButtonRenderer, Color.Lerp(new Color(0.28f, 0.09f, 0.08f), spLit, _notReadyBulbGlow), _notReadyBulbGlow * _notReadyBulbGlow * 1.65f);
                 }
             }
         }
