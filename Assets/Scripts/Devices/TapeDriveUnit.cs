@@ -44,6 +44,10 @@ namespace ComputerRoom.Devices
         private Renderer _lampReady;
         private Renderer _lampOnline;
         private Renderer _lampBusy;
+        private float _loadBulbGlow;
+        private float _readyBulbGlow;
+        private float _onlineBulbGlow;
+        private float _busyBulbGlow;
 
         private static Texture2D _texSupplyLoaded;
         private static Texture2D _texTakeupLoaded;
@@ -737,7 +741,7 @@ namespace ComputerRoom.Devices
                 UpdateVacuumLoopGeometry();
             }
 
-            if (wasBusy != busy || busy)
+            if (wasBusy != busy || busy || _busyBulbGlow > 0.001f || _loadBulbGlow > 0.001f)
                 UpdateLed();
 
             if (_whisperSource != null)
@@ -806,38 +810,43 @@ namespace ComputerRoom.Devices
             ApplyBacklight(_leftColumnBacklight, colBase, colEmissive);
             ApplyBacklight(_rightColumnBacklight, colBase, colEmissive);
 
-            // Live IBM 3420 operator panel status lamps (POWER, LOAD, READY, ONLINE, BUSY)
+            // Live IBM 3420 incandescent tungsten operator-panel bulbs (warm filament rise & afterglow decay)
+            float dt = Time.deltaTime;
             bool busyNow = _activityTimer > 0f || _isAirLoading;
-            bool busyFlash = (Time.time * 12f) % 1f < 0.65f;
+            bool busyPulse = (Time.time * 9f) % 1f < 0.65f;
             bool isOnline = BoundDeviceInfo != null || (RoomDeviceManager.Instance?.LatestSnapshot != null && RoomDeviceManager.Instance.LatestSnapshot.Connected);
             bool isReady = HasTapeMounted && !_isAirLoading;
 
-            // POWER: steady warm crimson red
-            ApplyBacklight(_lampPower, new Color(0.85f, 0.14f, 0.12f), new Color(1.4f, 0.16f, 0.12f));
+            _loadBulbGlow   = StepIncandescent(_loadBulbGlow,   _isAirLoading ? (busyPulse ? 1f : 0.55f) : 0f, dt);
+            _readyBulbGlow  = StepIncandescent(_readyBulbGlow,  isReady ? 1f : 0f, dt);
+            _onlineBulbGlow = StepIncandescent(_onlineBulbGlow, isOnline ? 1f : 0f, dt);
+            _busyBulbGlow   = StepIncandescent(_busyBulbGlow,   busyNow ? (busyPulse ? 1f : 0.40f) : 0f, dt);
 
-            // LOAD: bright emerald pulse during air-column loading, dim dark green otherwise
-            if (_isAirLoading)
-                ApplyBacklight(_lampLoad, new Color(0.20f, 1.0f, 0.38f), new Color(0.35f, 2.4f, 0.65f) * (busyFlash ? 1.15f : 0.65f));
-            else
-                ApplyBacklight(_lampLoad, new Color(0.10f, 0.34f, 0.15f), new Color(0.03f, 0.12f, 0.04f));
+            // POWER: steady warm tungsten behind ruby-red lens
+            ApplyIncandescentBulb(_lampPower,  new Color(0.20f, 0.05f, 0.04f), new Color(1.00f, 0.30f, 0.16f), 1.0f, 1.55f);
+            // LOAD: warm incandescent olive-green pushbutton lens during air-loading
+            ApplyIncandescentBulb(_lampLoad,   new Color(0.11f, 0.28f, 0.12f), new Color(0.55f, 0.92f, 0.32f), _loadBulbGlow, 1.95f);
+            // READY: warm vintage yellow-green tungsten jewel
+            ApplyIncandescentBulb(_lampReady,  new Color(0.08f, 0.14f, 0.07f), new Color(0.52f, 0.90f, 0.30f), _readyBulbGlow, 1.85f);
+            // ONLINE: warm golden-amber tungsten jewel
+            ApplyIncandescentBulb(_lampOnline, new Color(0.16f, 0.11f, 0.05f), new Color(1.00f, 0.72f, 0.22f), _onlineBulbGlow, 1.85f);
+            // BUSY: warm ruby-orange tungsten jewel with soft filament flicker on I/O
+            ApplyIncandescentBulb(_lampBusy,   new Color(0.16f, 0.06f, 0.05f), new Color(1.00f, 0.32f, 0.16f), _busyBulbGlow, 2.20f);
+        }
 
-            // READY: bright emerald green when tape is mounted and loaded, dark off when empty
-            if (isReady)
-                ApplyBacklight(_lampReady, new Color(0.18f, 0.96f, 0.36f), new Color(0.30f, 2.2f, 0.55f));
-            else
-                ApplyBacklight(_lampReady, new Color(0.07f, 0.14f, 0.08f), Color.black);
+        private static float StepIncandescent(float current, float target, float dt)
+        {
+            // Authentic tungsten filament: brisk warm-up, softer warm afterglow cool-down
+            float rate = target > current ? 18f : 5.5f;
+            return Mathf.MoveTowards(current, target, rate * Mathf.Max(0.001f, dt));
+        }
 
-            // ONLINE: warm amber when connected/bound to Hercules
-            if (isOnline)
-                ApplyBacklight(_lampOnline, new Color(0.98f, 0.68f, 0.12f), new Color(2.0f, 1.25f, 0.18f));
-            else
-                ApplyBacklight(_lampOnline, new Color(0.16f, 0.12f, 0.06f), Color.black);
-
-            // BUSY: bright flickering crimson red during active I/O or air-loading, dark off when idle
-            if (busyNow)
-                ApplyBacklight(_lampBusy, new Color(1.0f, 0.18f, 0.14f), new Color(2.8f, 0.30f, 0.20f) * (busyFlash ? 1.1f : 0.45f));
-            else
-                ApplyBacklight(_lampBusy, new Color(0.16f, 0.06f, 0.06f), Color.black);
+        private void ApplyIncandescentBulb(Renderer r, Color offLens, Color litTungsten, float glow01, float emissionScale)
+        {
+            if (r == null) return;
+            Color baseCol = Color.Lerp(offLens, litTungsten, glow01);
+            Color emCol = litTungsten * (glow01 * glow01 * emissionScale);
+            ApplyBacklight(r, baseCol, emCol);
         }
 
         private void ApplyBacklight(Renderer r, Color baseCol, Color emissiveCol)
