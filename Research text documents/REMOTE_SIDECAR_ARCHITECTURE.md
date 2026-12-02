@@ -14,8 +14,13 @@
    - Byte-offset incremental reads (`GET /api/v1/files/printouts/tail?path=prt00e.txt&offset=12345`) so remote 1403 greenbar animation, impact audio, and per-job PDF spool capture work identically to local Hercules.
 
 ## Security Model
-- **Fail-Closed Bearer Token Auth**: Every `/api/v1/*` endpoint (except `/api/v1/health`) requires a strong `ApiToken` (`>= 16` chars, non-placeholder) checked in constant time; returns `503` if unconfigured.
-- **Explicit Interface & Port Binding**: Defaults to `127.0.0.1:8039` (loopback-only) with configurable `BindAddress` / `Port` and `--bind` / `--port` CLI flags.
+- **Strict IP Allowlist (`AllowedClientIps`)**: Defaults to `["127.0.0.1", "::1"]` and supports exact IPv4/IPv6 addresses and CIDR subnets (e.g. `"192.168.1.42"`, `"192.168.1.0/24"`). Unauthorized IPs are rejected (`403`) before handshake.
+- **Challenge-Response Handshake + Per-Request HMAC**:
+  1. `POST /api/v1/handshake/init` (requires `X-CR-Client: ComputerRoom/...`) returns a single-use 15-second `challengeId` + `serverNonce`.
+  2. `POST /api/v1/handshake/verify` verifies `HMAC-SHA256(ApiToken, "CR-AGENT-V1|clientNonce|serverNonce|timestamp")` — **`ApiToken` is never sent over the wire**.
+  3. Issues an IP-bound ephemeral session (`sessionId` + `sessionKey`). Every file endpoint requires `X-CR-Session`, `X-CR-Timestamp`, `X-CR-Nonce`, and `X-CR-Signature` with a `±30s` replay window and nonce cache.
+  4. **Brute-Force Lockout**: 5 failed handshake attempts from an IP triggers a 5-minute `429` lockout.
+- **Fail-Closed Auth & Safe Defaults**: Defaults to `127.0.0.1:8039` and returns `503` if `ApiToken` is unset, `< 16` chars, or left as placeholder.
 - **Authorized Roots Only (No DASD)**: Only `tapes`, `cards`, `punch`, and `printouts` are accepted; `dasd` and any arbitrary root names are dropped on config load and rejected with `403 Forbidden`. `printouts` is strictly read/tail-only.
 - **Path-Jail & Symlink Defense**: Rejects absolute paths, `..` traversal, null bytes, and symbolic links / reparse points (`AllowSymlinks: false` by default, so tricks like `evil.aws -> /etc/passwd` are always blocked with `403 Forbidden`).
 - **No Arbitrary Command Execution**: The sidecar never exposes a generic shell endpoint.

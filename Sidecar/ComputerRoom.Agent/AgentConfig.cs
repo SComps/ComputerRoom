@@ -16,9 +16,15 @@ public sealed class AgentConfig
     public int Port { get; set; } = 8039;
 
     /// <summary>
-    /// Required Bearer token. Agent refuses to serve file endpoints if unset or left as placeholder.
+    /// Required Bearer / HMAC secret. Agent refuses to serve file endpoints if unset or left as placeholder.
     /// </summary>
     public string ApiToken { get; set; } = "";
+
+    /// <summary>
+    /// Strictly allowed client IPs or CIDR ranges (e.g. "127.0.0.1", "::1", "192.168.1.42", "192.168.1.0/24").
+    /// Defaults to loopback-only so the agent never opens to arbitrary hosts by accident.
+    /// </summary>
+    public List<string> AllowedClientIps { get; set; } = new() { "127.0.0.1", "::1" };
 
     public long MaxUploadBytes { get; set; } = 512L * 1024 * 1024; // 512 MiB default
     public bool AllowSymlinks { get; set; } = false;

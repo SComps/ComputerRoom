@@ -2,6 +2,10 @@
   "BindAddress": "127.0.0.1",
   "Port": 8039,
   "ApiToken": "CHANGE-ME-TO-A-LONG-RANDOM-SECRET",
+  "AllowedClientIps": [
+    "127.0.0.1",
+    "::1"
+  ],
   "MaxUploadBytes": 536870912,
   "AllowSymlinks": false,
   "Roots": {

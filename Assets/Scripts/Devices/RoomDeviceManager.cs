@@ -1461,6 +1461,8 @@ namespace ComputerRoom.Devices
         public bool IsSidecarAvailable { get; private set; }
         public bool SidecarProbeCompleted { get; private set; }
         public string SidecarStatusMessage { get; private set; } = "";
+        public string SidecarSessionId { get; private set; } = "";
+        public byte[] SidecarSessionKey { get; private set; }
 
         private static readonly System.Net.Http.HttpClient _sidecarProbeClient = new System.Net.Http.HttpClient
         {
@@ -1472,6 +1474,8 @@ namespace ComputerRoom.Devices
             SidecarProbeCompleted = false;
             IsSidecarAvailable = false;
             SidecarStatusMessage = "";
+            SidecarSessionId = "";
+            SidecarSessionKey = null;
 
             string baseUrl = Config?.GetSidecarBaseUrl() ?? "";
             if (string.IsNullOrWhiteSpace(baseUrl))
@@ -1483,24 +1487,102 @@ namespace ComputerRoom.Devices
 
             try
             {
-                using var req = new System.Net.Http.HttpRequestMessage(
-                    System.Net.Http.HttpMethod.Get,
-                    $"{baseUrl}/api/v1/health");
-                if (!string.IsNullOrWhiteSpace(Config?.SidecarApiToken))
-                    req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {Config.SidecarApiToken.Trim()}");
-
-                using var resp = await _sidecarProbeClient.SendAsync(req);
-                if (resp.IsSuccessStatusCode)
+                // 1. Liveness + IP allowlist check
+                using (var healthResp = await _sidecarProbeClient.GetAsync($"{baseUrl}/api/v1/health"))
                 {
-                    IsSidecarAvailable = true;
-                    SidecarStatusMessage = $"Remote sidecar agent online ({baseUrl}).";
-                    Debug.Log($"[RoomDeviceManager] {SidecarStatusMessage}");
+                    if (healthResp.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                    {
+                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) blocked this client IP — add your IP to AllowedClientIps.";
+                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+                        return;
+                    }
+                    if (!healthResp.IsSuccessStatusCode)
+                    {
+                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) returned HTTP {(int)healthResp.StatusCode} — remote file access is unavailable.";
+                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+                        return;
+                    }
                 }
-                else
+
+                string token = Config?.SidecarApiToken?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(token))
                 {
-                    IsSidecarAvailable = false;
-                    SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) returned HTTP {(int)resp.StatusCode} — remote file access is unavailable.";
+                    SidecarStatusMessage = $"Remote sidecar agent detected at {baseUrl}, but Sidecar API Token is not configured in Settings.";
                     Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+                    return;
+                }
+
+                // 2. Challenge-response handshake (ApiToken is never sent over the wire)
+                byte[] nonceBytes = new byte[16];
+                using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+                    rng.GetBytes(nonceBytes);
+                string clientNonce = BitConverter.ToString(nonceBytes).Replace("-", "").ToLowerInvariant();
+
+                using var initReq = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Post, $"{baseUrl}/api/v1/handshake/init");
+                initReq.Headers.TryAddWithoutValidation("X-CR-Client", $"ComputerRoom/{Application.version}");
+                initReq.Content = new System.Net.Http.StringContent(
+                    $"{{\"clientNonce\":\"{clientNonce}\",\"clientVersion\":\"{Application.version}\"}}",
+                    System.Text.Encoding.UTF8, "application/json");
+
+                string challengeId, serverNonce;
+                using (var initResp = await _sidecarProbeClient.SendAsync(initReq))
+                {
+                    if (!initResp.IsSuccessStatusCode)
+                    {
+                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) handshake init failed (HTTP {(int)initResp.StatusCode}).";
+                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+                        return;
+                    }
+                    string initBody = await initResp.Content.ReadAsStringAsync();
+                    challengeId = ExtractJsonStringField(initBody, "challengeId");
+                    serverNonce = ExtractJsonStringField(initBody, "serverNonce");
+                }
+
+                if (string.IsNullOrEmpty(challengeId) || string.IsNullOrEmpty(serverNonce))
+                {
+                    SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) returned an invalid handshake challenge.";
+                    return;
+                }
+
+                long tsUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                string payload = $"CR-AGENT-V1|{clientNonce}|{serverNonce}|{tsUnix}";
+                string proofHex;
+                using (var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(token)))
+                {
+                    byte[] hash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(payload));
+                    proofHex = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                }
+
+                using var verifyReq = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Post, $"{baseUrl}/api/v1/handshake/verify");
+                verifyReq.Headers.TryAddWithoutValidation("X-CR-Client", $"ComputerRoom/{Application.version}");
+                verifyReq.Content = new System.Net.Http.StringContent(
+                    $"{{\"challengeId\":\"{challengeId}\",\"clientNonce\":\"{clientNonce}\",\"timestampUnixSeconds\":{tsUnix},\"proofHex\":\"{proofHex}\"}}",
+                    System.Text.Encoding.UTF8, "application/json");
+
+                using (var verifyResp = await _sidecarProbeClient.SendAsync(verifyReq))
+                {
+                    if (!verifyResp.IsSuccessStatusCode)
+                    {
+                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) handshake rejected (HTTP {(int)verifyResp.StatusCode}) — check Sidecar API Token.";
+                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+                        return;
+                    }
+                    string verifyBody = await verifyResp.Content.ReadAsStringAsync();
+                    string sid = ExtractJsonStringField(verifyBody, "sessionId");
+                    string skeyHex = ExtractJsonStringField(verifyBody, "sessionKeyHex");
+                    if (!string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(skeyHex) && (skeyHex.Length % 2 == 0))
+                    {
+                        byte[] skey = new byte[skeyHex.Length / 2];
+                        for (int i = 0; i < skey.Length; i++)
+                            skey[i] = Convert.ToByte(skeyHex.Substring(i * 2, 2), 16);
+                        SidecarSessionId = sid;
+                        SidecarSessionKey = skey;
+                        IsSidecarAvailable = true;
+                        SidecarStatusMessage = $"Remote sidecar agent authenticated ({baseUrl}).";
+                        Debug.Log($"[RoomDeviceManager] {SidecarStatusMessage}");
+                    }
                 }
             }
             catch
@@ -1513,6 +1595,15 @@ namespace ComputerRoom.Devices
             {
                 SidecarProbeCompleted = true;
             }
+        }
+
+        private static string ExtractJsonStringField(string json, string fieldName)
+        {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(fieldName)) return "";
+            var m = System.Text.RegularExpressions.Regex.Match(
+                json, $"\"{fieldName}\"\\s*:\\s*\"([^\"]+)\"",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value : "";
         }
 
         private void DetectHerculesHostEnvironment(HerculesSystemSnapshot snapshot)

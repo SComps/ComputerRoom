@@ -65,11 +65,29 @@ builder.WebHost.ConfigureKestrel(k =>
 Console.WriteLine($"[ComputerRoom.Agent] Binding to {config.BindAddress}:{config.Port}");
 
 var app = builder.Build();
+var security = new AgentSecurityManager();
 
-// Fail-closed constant-time Bearer token check for all /api/v1/* endpoints except /api/v1/health
+// 1. Strict IP allowlist + brute-force lockout + per-request HMAC session validation
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
+    var remoteIp = ctx.Connection.RemoteIpAddress;
+    if (!AgentSecurityManager.IsIpAllowed(remoteIp, config.AllowedClientIps))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Client IP not authorized." });
+        return;
+    }
+
+    string ipKey = AgentSecurityManager.NormalizeIp(remoteIp);
+    if (security.IsLockedOut(ipKey, out var lockRem))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await ctx.Response.WriteAsJsonAsync(new { error = $"Too many failed handshakes. Retry in {(int)lockRem.TotalSeconds}s." });
+        return;
+    }
+
+    string path = ctx.Request.Path.Value ?? "";
+    if (path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
     {
         await next();
         return;
@@ -82,21 +100,58 @@ app.Use(async (ctx, next) =>
         return;
     }
 
-    string auth = ctx.Request.Headers.Authorization.ToString();
-    string expected = "Bearer " + config.ApiToken;
-    byte[] a = System.Text.Encoding.UTF8.GetBytes(auth);
-    byte[] b = System.Text.Encoding.UTF8.GetBytes(expected);
-    if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
+    // Handshake endpoints require ComputerRoom client header and verify via HMAC-SHA256
+    if (path.Equals("/api/v1/handshake/init", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/api/v1/handshake/verify", StringComparison.OrdinalIgnoreCase))
+    {
+        string clientHdr = ctx.Request.Headers["X-CR-Client"].ToString();
+        if (!clientHdr.StartsWith("ComputerRoom/", StringComparison.OrdinalIgnoreCase))
+        {
+            security.RecordFailure(ipKey);
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Unsupported client." });
+            return;
+        }
+        await next();
+        return;
+    }
+
+    // All other /api/v1/* endpoints require a valid signed ephemeral session
+    string sessionId = ctx.Request.Headers["X-CR-Session"].ToString();
+    string tsHdr = ctx.Request.Headers["X-CR-Timestamp"].ToString();
+    string nonceHdr = ctx.Request.Headers["X-CR-Nonce"].ToString();
+    string sigHdr = ctx.Request.Headers["X-CR-Signature"].ToString();
+    string pathAndQuery = (ctx.Request.Path.Value ?? "") + (ctx.Request.QueryString.Value ?? "");
+
+    if (!security.TryValidateSignedRequest(ipKey, ctx.Request.Method, pathAndQuery, sessionId, tsHdr, nonceHdr, sigHdr, out string authErr))
     {
         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        await ctx.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
+        await ctx.Response.WriteAsJsonAsync(new { error = authErr });
         return;
     }
 
     await next();
 });
 
-app.MapGet("/api/v1/health", () => Results.Ok(new { status = "ok", version = "0.1.0" }));
+app.MapGet("/api/v1/health", () => Results.Ok(new { status = "ok" }));
+
+app.MapPost("/api/v1/handshake/init", (HttpContext ctx, HandshakeInitRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.ClientNonce) || req.ClientNonce.Length < 16 || req.ClientNonce.Length > 128)
+        return Results.BadRequest(new { error = "Invalid ClientNonce." });
+
+    string ipKey = AgentSecurityManager.NormalizeIp(ctx.Connection.RemoteIpAddress);
+    return Results.Ok(security.CreateChallenge(ipKey, req.ClientNonce.Trim()));
+});
+
+app.MapPost("/api/v1/handshake/verify", (HttpContext ctx, HandshakeVerifyRequest req) =>
+{
+    string ipKey = AgentSecurityManager.NormalizeIp(ctx.Connection.RemoteIpAddress);
+    if (!security.TryVerifyChallenge(ipKey, config.ApiToken, req, out var resp, out string err))
+        return Results.Json(new { error = err }, statusCode: StatusCodes.Status401Unauthorized);
+
+    return Results.Ok(resp);
+});
 
 app.MapGet("/api/v1/info", () =>
 {
