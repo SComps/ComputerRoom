@@ -43,6 +43,7 @@ namespace ComputerRoom.Devices
         private static Texture2D _texSupplyLoaded;
         private static Texture2D _texTakeupLoaded;
         private static Texture2D _texTakeupEmpty;
+        private static Mesh _reelDiscMesh;
 
         // Servo simulation state for realistic start-stop 3420 tape motion
         private float _servoPhase;
@@ -131,9 +132,6 @@ namespace ComputerRoom.Devices
                 m.SetColor(BaseColorId, Color.white);
                 m.SetFloat("_Metallic", 0.28f);
                 m.SetFloat("_Smoothness", 0.62f);
-                m.SetFloat("_AlphaClip", 1f);
-                m.SetFloat("_Cutoff", 0.45f);
-                m.EnableKeyword("_ALPHATEST_ON");
                 return m;
             }
 
@@ -271,15 +269,15 @@ namespace ComputerRoom.Devices
                 reelParent = pivot;
             }
 
-            // Smooth photorealistic 512x512 alpha-clipped circular reel face
-            var face = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            face.name = "ReelFaceQuad";
+            // Smooth 48-segment circular disc mesh (100% opaque — never shows black corners in Player builds)
+            var face = new GameObject("ReelFaceQuad");
             face.transform.SetParent(reelParent, false);
             face.transform.localPosition = new Vector3(0f, 0f, 0.004f);
-            face.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // Face +Z forward
+            face.transform.localRotation = Quaternion.identity;
             face.transform.localScale = new Vector3(0.260f, 0.260f, 1f);
-            Destroy(face.GetComponent<Collider>());
-            reelFaceRenderer = face.GetComponent<Renderer>();
+            var mf = face.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetReelDiscMesh();
+            reelFaceRenderer = face.AddComponent<MeshRenderer>();
             reelFaceRenderer.sharedMaterial = matReelFace;
             reelFaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
@@ -287,6 +285,46 @@ namespace ComputerRoom.Devices
             MakeCyl("CenterHubCap", reelParent, new Vector3(0f, 0f, 0.006f), new Vector3(0.038f, 0.003f, 0.038f), matAluminum);
 
             return pivot;
+        }
+
+        private static Mesh GetReelDiscMesh()
+        {
+            if (_reelDiscMesh != null) return _reelDiscMesh;
+
+            const int segs = 48;
+            var verts = new Vector3[segs + 1];
+            var norms = new Vector3[segs + 1];
+            var uvs = new Vector2[segs + 1];
+            var tris = new int[segs * 3];
+
+            verts[0] = Vector3.zero;
+            norms[0] = Vector3.forward;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float cx = Mathf.Cos(a);
+                float cy = Mathf.Sin(a);
+                verts[i + 1] = new Vector3(cx * 0.5f, cy * 0.5f, 0f);
+                norms[i + 1] = Vector3.forward;
+                // Map disc radius (0.5) to texture radius (0.485) so the smooth metallic rim aligns with the disc edge
+                uvs[i + 1] = new Vector2(0.5f - cx * 0.485f, 0.5f + cy * 0.485f);
+
+                int next = (i + 1) % segs;
+                // Winding order facing +Z (front of cabinet)
+                tris[i * 3 + 0] = 0;
+                tris[i * 3 + 1] = next + 1;
+                tris[i * 3 + 2] = i + 1;
+            }
+
+            _reelDiscMesh = new Mesh { name = "IBM3420_ReelDiscMesh" };
+            _reelDiscMesh.vertices = verts;
+            _reelDiscMesh.normals = norms;
+            _reelDiscMesh.uv = uvs;
+            _reelDiscMesh.triangles = tris;
+            _reelDiscMesh.RecalculateBounds();
+            return _reelDiscMesh;
         }
 
         private static Texture2D BuildPhotorealisticReelTexture(bool isSupply, bool hasTape)
@@ -529,11 +567,22 @@ namespace ComputerRoom.Devices
             bottom.localPosition = new Vector3(0f, bottomY, 0f);
         }
 
+        public string SafeMountedFileName
+        {
+            get
+            {
+                if (!HasTapeMounted) return "";
+                string raw = (MountedFilePath ?? "").Trim().Trim('"', '\'');
+                int sep = raw.LastIndexOfAny(new[] { '/', '\\' });
+                return sep >= 0 && sep + 1 < raw.Length ? raw.Substring(sep + 1) : raw;
+            }
+        }
+
         protected override Vector3 DymoLabelLocalPosition => new Vector3(0.18f, 1.79f, 0.402f);
         protected override string DymoLabelText => $"{CuuAddress}  {(string.IsNullOrWhiteSpace(DeviceModel) ? "3420" : DeviceModel)}";
 
         public override string StatusSummary => HasTapeMounted
-            ? $"{(IsBusy ? "ACTIVE I/O" : "Ready")} • Mounted: {System.IO.Path.GetFileName(MountedFilePath)}"
+            ? $"{(IsBusy ? "ACTIVE I/O" : "Ready")} • Mounted: {SafeMountedFileName}"
             : "Empty • Ready to mount .aws / .het tape";
 
         public override void BindHerculesDevice(Core.HerculesDeviceInfo info)

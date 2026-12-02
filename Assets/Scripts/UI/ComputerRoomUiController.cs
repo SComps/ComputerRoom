@@ -1005,7 +1005,7 @@ namespace ComputerRoom.UI
             }
             if (unit is TapeDriveUnit tape)
             {
-                string mounted = tape.HasTapeMounted ? System.IO.Path.GetFileName(tape.MountedFilePath) : "(Empty)";
+                string mounted = tape.HasTapeMounted ? tape.SafeMountedFileName : "(Empty)";
                 return $"{tape.DisplayName} — Mounted: {mounted}";
             }
             return unit.DisplayName;
