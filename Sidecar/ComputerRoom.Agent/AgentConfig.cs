@@ -4,7 +4,17 @@ namespace ComputerRoom.Agent;
 
 public sealed class AgentConfig
 {
-    public string ListenUrl { get; set; } = "http://0.0.0.0:8039";
+    /// <summary>
+    /// Network interface IP to bind to: "0.0.0.0" (all IPv4), "::" (all IPv6/dual-stack),
+    /// "127.0.0.1" (loopback only), or a specific LAN IP such as "192.168.1.50".
+    /// </summary>
+    public string BindAddress { get; set; } = "0.0.0.0";
+
+    /// <summary>
+    /// TCP port to listen on (default: 8039).
+    /// </summary>
+    public int Port { get; set; } = 8039;
+
     public string ApiToken { get; set; } = "";
     public long MaxUploadBytes { get; set; } = 2L * 1024 * 1024 * 1024; // 2 GiB
     public Dictionary<string, string> Roots { get; set; } = new(StringComparer.OrdinalIgnoreCase);

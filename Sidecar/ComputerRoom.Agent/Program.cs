@@ -1,23 +1,68 @@
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using ComputerRoom.Agent;
 
-string configPath = args.Length > 0 && !args[0].StartsWith("-")
-    ? args[0]
-    : Path.Combine(AppContext.BaseDirectory, "agent.config.json");
+string configPath = Path.Combine(AppContext.BaseDirectory, "agent.config.json");
+string? cliBind = null;
+int? cliPort = null;
+
+for (int i = 0; i < args.Length; i++)
+{
+    if ((args[i] == "--config" || args[i] == "-c") && i + 1 < args.Length)
+    {
+        configPath = args[++i];
+    }
+    else if ((args[i] == "--bind" || args[i] == "-b") && i + 1 < args.Length)
+    {
+        cliBind = args[++i];
+    }
+    else if ((args[i] == "--port" || args[i] == "-p") && i + 1 < args.Length && int.TryParse(args[i + 1], out int parsedPort))
+    {
+        cliPort = parsedPort;
+        i++;
+    }
+    else if (i == 0 && !args[i].StartsWith("-"))
+    {
+        configPath = args[i];
+    }
+}
 
 var config = AgentConfig.Load(configPath);
+if (!string.IsNullOrWhiteSpace(cliBind)) config.BindAddress = cliBind.Trim();
+if (cliPort.HasValue && cliPort.Value > 0 && cliPort.Value <= 65535) config.Port = cliPort.Value;
+if (config.Port <= 0 || config.Port > 65535) config.Port = 8039;
+
 if (string.IsNullOrWhiteSpace(config.ApiToken) || config.ApiToken.StartsWith("CHANGE-ME", StringComparison.OrdinalIgnoreCase))
 {
     Console.Error.WriteLine("[ComputerRoom.Agent] WARNING: ApiToken is empty or still set to the example placeholder. Set a strong secret in agent.config.json before exposing to a network.");
 }
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls(config.ListenUrl);
 builder.WebHost.ConfigureKestrel(k =>
 {
     k.Limits.MaxRequestBodySize = config.MaxUploadBytes;
+
+    string bind = (config.BindAddress ?? "0.0.0.0").Trim();
+    if (bind == "*" || bind == "0.0.0.0")
+    {
+        k.ListenAnyIP(config.Port);
+    }
+    else if (bind.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+    {
+        k.ListenLocalhost(config.Port);
+    }
+    else if (IPAddress.TryParse(bind.Trim('[', ']'), out var ip))
+    {
+        k.Listen(ip, config.Port);
+    }
+    else
+    {
+        throw new InvalidOperationException($"Invalid BindAddress '{bind}'. Specify an IP address (e.g. 0.0.0.0, 127.0.0.1, 192.168.1.50, ::) or 'localhost'.");
+    }
 });
+
+Console.WriteLine($"[ComputerRoom.Agent] Binding to {config.BindAddress}:{config.Port}");
 
 var app = builder.Build();
 

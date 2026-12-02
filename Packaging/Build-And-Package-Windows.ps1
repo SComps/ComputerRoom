@@ -120,9 +120,23 @@ $buildViewerOnly = ($Variant -eq "ViewerOnly"    -or $Variant -eq "Both" -or $Va
 $buildFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Variant -eq "All")
 $buildFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 
-# 2. Verify USER_GUIDE.md & Optional Bundled Mainframe Systems in BuildDir
+# 2. Verify USER_GUIDE.md, quietly bundle ComputerRoom.Agent sidecar (no shortcuts/icons), & Optional Bundled Mainframe Systems
 Write-Host "[2/4] Verifying USER_GUIDE.md (Variant: $Variant)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
+
+$sidecarProj = Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\ComputerRoom.Agent.csproj"
+if (Test-Path $sidecarProj) {
+    $agentDst = Join-Path $BuildDir "agent"
+    if (Test-Path $agentDst) { Remove-Item $agentDst -Recurse -Force }
+    New-Item -ItemType Directory -Path $agentDst -Force | Out-Null
+    Write-Host "      Bundling ComputerRoom.Agent (win-x64) quietly into $agentDst..." -ForegroundColor DarkGray
+    & dotnet publish $sidecarProj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $agentDst --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish ComputerRoom.Agent (win-x64) failed with exit code $LASTEXITCODE"
+    }
+    Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\agent.config.example.json") (Join-Path $agentDst "agent.config.example.json") -Force
+    Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\deploy\install-windows-service.ps1") (Join-Path $agentDst "install-windows-service.ps1") -Force
+}
 
 if ($buildFullTk5 -and (Test-Path $Tk5Src)) {
     if (-not (Test-Path (Join-Path $Tk5Src "conf\tk5.cnf")) -and (Test-Path (Join-Path $Tk5Src "mvs-tk5\conf\tk5.cnf"))) {

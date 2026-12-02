@@ -185,6 +185,23 @@ namespace ComputerRoom.Core
         public string RemoteTapePathPrefix = ""; // Optional: remote Hercules host prefix for mounted SMB/NFS TapeDirectory (e.g. /opt/hercules/tapes)
         public string RemoteCardReaderPathPrefix = ""; // Optional: remote Hercules host prefix for mounted CardReaderDirectory
         public string RemoteCardPunchPathPrefix = ""; // Optional: remote Hercules host prefix for mounted CardPunchDirectory
+        public string SidecarHost = ""; // Optional: sidecar agent host/IP (blank = same host as HerculesBaseUrl)
+        public int SidecarPort = 8039; // Default ComputerRoom.Agent TCP port
+        public string SidecarApiToken = ""; // Optional: Bearer token matching agent.config.json
+
+        public string GetSidecarBaseUrl()
+        {
+            string host = !string.IsNullOrWhiteSpace(SidecarHost) ? SidecarHost.Trim() : GetHerculesHost();
+            if (string.IsNullOrWhiteSpace(host))
+                return "";
+            int port = SidecarPort > 0 && SidecarPort <= 65535 ? SidecarPort : 8039;
+            if (host.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                host.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return host.TrimEnd('/');
+            }
+            return $"http://{host}:{port}";
+        }
 
         /// <summary>
         /// Returns true if the configured Hercules HTTP endpoint resolves to a host other than this local machine.

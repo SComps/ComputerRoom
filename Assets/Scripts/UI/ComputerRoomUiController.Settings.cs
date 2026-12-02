@@ -336,6 +336,14 @@ namespace ComputerRoom.UI
                 if (_editConfig.IsRemoteProfile || (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsRemoteHerculesHost))
                 {
                     GUILayout.Space(4);
+                    GUILayout.Label("Remote Sidecar Agent (ComputerRoom.Agent — optional remote file access):", _subHeaderStyle);
+                    _editConfig.SidecarHost = LabeledField("Sidecar Host (blank=Herc):", _editConfig.SidecarHost);
+                    string portStr = LabeledField("Sidecar Port (default 8039):", _editConfig.SidecarPort.ToString());
+                    if (int.TryParse(portStr, out int parsedSidecarPort) && parsedSidecarPort > 0 && parsedSidecarPort <= 65535)
+                        _editConfig.SidecarPort = parsedSidecarPort;
+                    _editConfig.SidecarApiToken = LabeledField("Sidecar API Token:", _editConfig.SidecarApiToken);
+
+                    GUILayout.Space(4);
                     GUILayout.Label("Optional Remote Share Path Prefixes (only needed if local folders are SMB/NFS shares of remote Hercules):", _subHeaderStyle);
                     _editConfig.RemoteTapePathPrefix = LabeledField("Remote Tape Prefix:", _editConfig.RemoteTapePathPrefix);
                     _editConfig.RemoteCardReaderPathPrefix = LabeledField("Remote Reader Prefix:", _editConfig.RemoteCardReaderPathPrefix);

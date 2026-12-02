@@ -112,12 +112,26 @@ if (-not (Test-Path (Join-Path $BuildDir "ComputerRoom.x86_64"))) {
     throw "ComputerRoom.x86_64 not found in '$BuildDir'. Build for Linux x64 first or run without -SkipUnityBuild."
 }
 
-# 2. Verify USER_GUIDE.md, App Icon, Linux helper scripts (Unix LF), & optional mvs-tk5
+# 2. Verify USER_GUIDE.md, App Icon, Linux helper scripts (Unix LF), quietly bundle ComputerRoom.Agent sidecar, & optional mvs-tk5
 Write-Host "[2/3] Staging USER_GUIDE.md, icon, and Linux helper scripts (LF)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
 $iconSrc = Join-Path $ProjectRoot "Assets\Art\Icons\ComputerRoomIcon.png"
 if (Test-Path $iconSrc) {
     Copy-Item -Path $iconSrc -Destination (Join-Path $BuildDir "ComputerRoomIcon.png") -Force
+}
+
+$sidecarProj = Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\ComputerRoom.Agent.csproj"
+if (Test-Path $sidecarProj) {
+    $agentDst = Join-Path $BuildDir "agent"
+    if (Test-Path $agentDst) { Remove-Item $agentDst -Recurse -Force }
+    New-Item -ItemType Directory -Path $agentDst -Force | Out-Null
+    Write-Host "      Bundling ComputerRoom.Agent (linux-x64) quietly into $agentDst..." -ForegroundColor DarkGray
+    & dotnet publish $sidecarProj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $agentDst --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish ComputerRoom.Agent (linux-x64) failed with exit code $LASTEXITCODE"
+    }
+    Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\agent.config.example.json") (Join-Path $agentDst "agent.config.example.json") -Force
+    Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\deploy\computerroom-agent.service") (Join-Path $agentDst "computerroom-agent.service") -Force
 }
 
 function Write-UnixLfFile([string]$Path, [string]$Content) {

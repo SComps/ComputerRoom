@@ -819,6 +819,8 @@ namespace ComputerRoom.UI
             }
         }
 
+        private bool _sidecarWarningDismissed;
+
         private void DrawTopHud()
         {
             GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out string menuBtn, out bool hasPad);
@@ -839,6 +841,24 @@ namespace ComputerRoom.UI
             GUILayout.Label($"IBM COMPUTER CENTER  |  {_connectionBanner}{ratesSuffix}");
             GUILayout.Label(controlsText);
             GUILayout.EndArea();
+
+            var sidecarMgr = RoomDeviceManager.Instance;
+            if (!_sidecarWarningDismissed && sidecarMgr != null && sidecarMgr.IsRemoteHerculesHost &&
+                sidecarMgr.SidecarProbeCompleted && !sidecarMgr.IsSidecarAvailable &&
+                !string.IsNullOrEmpty(sidecarMgr.SidecarStatusMessage))
+            {
+                var warnRect = new Rect(14, 70, Mathf.Min(920, UiWidth - 28), 32);
+                GUILayout.BeginArea(warnRect, _hudBadgeStyle);
+                GUILayout.BeginHorizontal();
+                GUI.contentColor = new Color(1.0f, 0.84f, 0.36f);
+                GUILayout.Label($"[!] {sidecarMgr.SidecarStatusMessage}");
+                GUI.contentColor = Color.white;
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Dismiss", GUILayout.Width(68), GUILayout.Height(20)))
+                    _sidecarWarningDismissed = true;
+                GUILayout.EndHorizontal();
+                GUILayout.EndArea();
+            }
 
             if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
             {
@@ -1654,6 +1674,8 @@ namespace ComputerRoom.UI
                 GUILayout.BeginVertical(GUI.skin.box);
                 GUI.contentColor = new Color(1.0f, 0.84f, 0.38f);
                 GUILayout.Label($"Remote Hercules Host ({mgr.HerculesHostOs}) — Local tape files cannot be read directly by the remote host.");
+                if (mgr.SidecarProbeCompleted && !mgr.IsSidecarAvailable && !string.IsNullOrEmpty(mgr.SidecarStatusMessage))
+                    GUILayout.Label($"Warning: {mgr.SidecarStatusMessage}");
                 GUI.contentColor = Color.white;
                 GUILayout.Label("To load an existing local tape, manually copy it to the remote host's tape directory (or configure a Remote Tape Prefix in Settings), or load a remote host path directly:");
                 GUILayout.BeginHorizontal();
@@ -2099,6 +2121,8 @@ namespace ComputerRoom.UI
                     GUILayout.BeginVertical(GUI.skin.box);
                     GUI.contentColor = new Color(1.0f, 0.84f, 0.38f);
                     GUILayout.Label($"Remote Hercules Host ({mgr.HerculesHostOs}) — Local punch directory is not shared with the remote host.");
+                    if (mgr.SidecarProbeCompleted && !mgr.IsSidecarAvailable && !string.IsNullOrEmpty(mgr.SidecarStatusMessage))
+                        GUILayout.Label($"Warning: {mgr.SidecarStatusMessage}");
                     GUI.contentColor = Color.white;
                     GUILayout.Label("You can create/redirect a brand-new punch output file on the remote host via '+ Create New Punch...' (devinit), or map a Remote Punch Prefix in Settings to inspect existing remote punch files.");
                     GUILayout.EndVertical();

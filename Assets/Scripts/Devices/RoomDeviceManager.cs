@@ -766,6 +766,8 @@ namespace ComputerRoom.Devices
             {
                 _shCmdOptCheckedUrl = snapshot.SourceUrl ?? "";
                 _ = CheckOrEnableShCmdOptOnceAsync(Config != null && Config.AllowEnableShCmdOpt);
+                if (IsRemoteHerculesHost)
+                    _ = ProbeSidecarAgentOnceAsync();
             }
 
             var consoles = snapshot.GetByCategory(HerculesDeviceCategory.Console);
@@ -1456,6 +1458,62 @@ namespace ComputerRoom.Devices
         public string HerculesHostOs { get; private set; } = "Unknown";
         public bool IsHerculesHostUnix => HerculesHostOs == "Linux" || HerculesHostOs == "macOS";
         public bool ShCmdOptEnabled { get; private set; }
+        public bool IsSidecarAvailable { get; private set; }
+        public bool SidecarProbeCompleted { get; private set; }
+        public string SidecarStatusMessage { get; private set; } = "";
+
+        private static readonly System.Net.Http.HttpClient _sidecarProbeClient = new System.Net.Http.HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(2.5)
+        };
+
+        public async Task ProbeSidecarAgentOnceAsync()
+        {
+            SidecarProbeCompleted = false;
+            IsSidecarAvailable = false;
+            SidecarStatusMessage = "";
+
+            string baseUrl = Config?.GetSidecarBaseUrl() ?? "";
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                SidecarProbeCompleted = true;
+                SidecarStatusMessage = "Remote sidecar agent is not configured — remote file access is unavailable.";
+                return;
+            }
+
+            try
+            {
+                using var req = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Get,
+                    $"{baseUrl}/api/v1/health");
+                if (!string.IsNullOrWhiteSpace(Config?.SidecarApiToken))
+                    req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {Config.SidecarApiToken.Trim()}");
+
+                using var resp = await _sidecarProbeClient.SendAsync(req);
+                if (resp.IsSuccessStatusCode)
+                {
+                    IsSidecarAvailable = true;
+                    SidecarStatusMessage = $"Remote sidecar agent online ({baseUrl}).";
+                    Debug.Log($"[RoomDeviceManager] {SidecarStatusMessage}");
+                }
+                else
+                {
+                    IsSidecarAvailable = false;
+                    SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) returned HTTP {(int)resp.StatusCode} — remote file access is unavailable.";
+                    Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+                }
+            }
+            catch
+            {
+                IsSidecarAvailable = false;
+                SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) is not running — remote file access is unavailable.";
+                Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
+            }
+            finally
+            {
+                SidecarProbeCompleted = true;
+            }
+        }
 
         private void DetectHerculesHostEnvironment(HerculesSystemSnapshot snapshot)
         {
