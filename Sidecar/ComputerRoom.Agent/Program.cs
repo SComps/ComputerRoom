@@ -123,13 +123,14 @@ app.Use(async (ctx, next) =>
     string sigHdr = ctx.Request.Headers["X-CR-Signature"].ToString();
     string pathAndQuery = (ctx.Request.Path.Value ?? "") + (ctx.Request.QueryString.Value ?? "");
 
-    if (!security.TryValidateSignedRequest(ipKey, ctx.Request.Method, pathAndQuery, sessionId, tsHdr, nonceHdr, sigHdr, out string authErr))
+    if (!security.TryValidateSignedRequest(ipKey, ctx.Request.Method, pathAndQuery, sessionId, tsHdr, nonceHdr, sigHdr, out var activeSession, out string authErr))
     {
         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
         await ctx.Response.WriteAsJsonAsync(new { error = authErr });
         return;
     }
 
+    ctx.Items["CRSession"] = activeSession;
     await next();
 });
 
@@ -141,7 +142,10 @@ app.MapPost("/api/v1/handshake/init", (HttpContext ctx, HandshakeInitRequest req
         return Results.BadRequest(new { error = "Invalid ClientNonce." });
 
     string ipKey = AgentSecurityManager.NormalizeIp(ctx.Connection.RemoteIpAddress);
-    return Results.Ok(security.CreateChallenge(ipKey, req.ClientNonce.Trim()));
+    if (!security.TryCreateChallenge(ipKey, req.ClientNonce.Trim(), req.ClientPublicKeyBase64, out var resp, out string err))
+        return Results.BadRequest(new { error = err });
+
+    return Results.Ok(resp);
 });
 
 app.MapPost("/api/v1/handshake/verify", (HttpContext ctx, HandshakeVerifyRequest req) =>
@@ -212,19 +216,32 @@ app.MapGet("/api/v1/files/{root}", (string root, string? subpath) =>
     });
 });
 
-app.MapGet("/api/v1/files/{root}/download", (string root, string path) =>
+app.MapGet("/api/v1/files/{root}/download", async (HttpContext ctx, string root, string path, CancellationToken ct) =>
 {
     if (!config.TryResolveSafePath(root, path, requireAuthorizedFileExtension: true, out string fullPath, out _, out string err))
-        return Results.Json(new { error = err }, statusCode: StatusCodes.Status403Forbidden);
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsJsonAsync(new { error = err }, ct);
+        return;
+    }
 
     if (!File.Exists(fullPath))
-        return Results.NotFound(new { error = "File not found." });
+    {
+        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        await ctx.Response.WriteAsJsonAsync(new { error = "File not found." }, ct);
+        return;
+    }
 
-    var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-    return Results.File(fs, "application/octet-stream", Path.GetFileName(fullPath), enableRangeProcessing: true);
+    var sess = (ActiveSessionInfo)ctx.Items["CRSession"]!;
+    ctx.Response.StatusCode = StatusCodes.Status200OK;
+    ctx.Response.ContentType = "application/octet-stream";
+    ctx.Response.Headers["X-CR-Encrypted"] = "CRENC1";
+
+    using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 81920, useAsync: true);
+    await AgentCrypto.EncryptStreamAsync(fs, ctx.Response.Body, sess.EncKey, sess.MacKey, ct);
 });
 
-app.MapPut("/api/v1/files/{root}/upload", async (HttpRequest req, string root, string path, bool? overwrite, CancellationToken ct) =>
+app.MapPut("/api/v1/files/{root}/upload", async (HttpContext ctx, string root, string path, bool? overwrite, CancellationToken ct) =>
 {
     if (!AgentConfig.IsWritableRoot(root))
         return Results.Json(new { error = $"Uploads are not permitted for root '{root}'." }, statusCode: StatusCodes.Status403Forbidden);
@@ -236,12 +253,16 @@ app.MapPut("/api/v1/files/{root}/upload", async (HttpRequest req, string root, s
     if (!allowOverwrite && File.Exists(fullPath))
         return Results.Conflict(new { error = $"File already exists: {path}. Refusing to overwrite." });
 
+    if (!string.Equals(ctx.Request.Headers["X-CR-Encrypted"].ToString(), "CRENC1", StringComparison.Ordinal))
+        return Results.BadRequest(new { error = "Encrypted CRENC1 payload required." });
+
     string? parentDir = Path.GetDirectoryName(fullPath);
     if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir))
         Directory.CreateDirectory(parentDir);
 
+    var sess = (ActiveSessionInfo)ctx.Items["CRSession"]!;
     string tempPath = fullPath + ".uploading." + Guid.NewGuid().ToString("N");
-    long totalBytes = 0;
+    long totalBytes;
     string shaHex;
 
     try
@@ -249,21 +270,17 @@ app.MapPut("/api/v1/files/{root}/upload", async (HttpRequest req, string root, s
         using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
         using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
         {
-            byte[] buffer = new byte[81920];
-            int read;
-            while ((read = await req.Body.ReadAsync(buffer, ct)) > 0)
-            {
-                totalBytes += read;
-                if (totalBytes > config.MaxUploadBytes)
-                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-
-                await fs.WriteAsync(buffer.AsMemory(0, read), ct);
-                hasher.AppendData(buffer, 0, read);
-            }
+            totalBytes = await AgentCrypto.DecryptStreamAsync(
+                ctx.Request.Body, fs, sess.EncKey, sess.MacKey, config.MaxUploadBytes, hasher, ct);
             shaHex = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
         }
 
         File.Move(tempPath, fullPath, overwrite: allowOverwrite);
+    }
+    catch (CryptographicException cex)
+    {
+        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        return Results.BadRequest(new { error = $"Decryption/MAC failed: {cex.Message}" });
     }
     catch
     {

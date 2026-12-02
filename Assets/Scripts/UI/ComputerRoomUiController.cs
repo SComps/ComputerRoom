@@ -1631,6 +1631,14 @@ namespace ComputerRoom.UI
         private bool _tapeCreateInProgress;
         private string _tapeRemotePathInput = "tapes/TAPE01.aws";
 
+        // Sidecar encrypted remote file browser & transfer state (optional)
+        private bool _tapeUseSidecarView;
+        private string _sidecarTapeSubdir = "";
+        private List<string> _sidecarTapeSubdirs = new List<string>();
+        private List<SidecarFileEntry> _sidecarTapeFiles = new List<SidecarFileEntry>();
+        private int _selectedSidecarTapeIndex = -1;
+        private bool _sidecarBusy;
+
         // Card Reader / Punch "Create New" & remote sockdev redirect prompt state
         private bool _showCreateDeckPanel;
         private string _newDeckFileName = "NEWJOB.jcl";
@@ -1646,18 +1654,60 @@ namespace ComputerRoom.UI
         {
             var mgr = RoomDeviceManager.Instance;
             bool isRemote = mgr != null && mgr.IsRemoteHerculesHost;
+            bool sidecarReady = mgr != null && mgr.IsSidecarAvailable;
             bool hasTapePrefix = mgr?.Config != null && !string.IsNullOrWhiteSpace(mgr.Config.RemoteTapePathPrefix);
+
+            if (sidecarReady)
+            {
+                GUILayout.BeginHorizontal(GUI.skin.box);
+                GUI.contentColor = new Color(0.45f, 1.0f, 0.58f);
+                GUILayout.Label("Encrypted Sidecar Active (ECDH + AES-256)", GUILayout.Width(285));
+                GUI.contentColor = Color.white;
+                GUI.backgroundColor = _tapeUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("Remote Host (Sidecar)", GUILayout.Width(160)))
+                {
+                    _tapeUseSidecarView = true;
+                    _ = RefreshSidecarTapeListAsync();
+                }
+                GUI.backgroundColor = !_tapeUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("Local Machine", GUILayout.Width(120)))
+                    _tapeUseSidecarView = false;
+                GUI.backgroundColor = Color.white;
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4);
+            }
+            else
+            {
+                _tapeUseSidecarView = false;
+            }
+
+            if (_tapeUseSidecarView && sidecarReady)
+            {
+                DrawSidecarTapeDriveBody(tape);
+                return;
+            }
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Tape Directory", GUILayout.Width(160)))
                 RefreshTapeList();
-            if (GUILayout.Button("Load Selected", GUILayout.Width(125)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
+            if (GUILayout.Button("Load Selected", GUILayout.Width(115)) && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
                 _ = MountSelectedTapeAsync(tape, _tapeFiles[_selectedTapeIndex]);
-            if (GUILayout.Button("Unload", GUILayout.Width(90)))
+            if (GUILayout.Button("Unload", GUILayout.Width(80)))
                 _ = DismountTapeAsync(tape);
 
+            if (sidecarReady && _selectedTapeIndex >= 0 && _selectedTapeIndex < _tapeFiles.Count)
+            {
+                GUI.enabled = !_sidecarBusy;
+                GUI.backgroundColor = new Color(0.26f, 0.54f, 0.86f);
+                if (GUILayout.Button(_sidecarBusy ? "Uploading..." : "Upload to Host", GUILayout.Width(125)))
+                    _ = UploadLocalTapeToSidecarAsync(_tapeFiles[_selectedTapeIndex]);
+                GUI.backgroundColor = Color.white;
+                GUI.enabled = true;
+            }
+
             GUI.backgroundColor = _showCreateTapePanel ? new Color(0.24f, 0.56f, 0.86f) : new Color(0.22f, 0.68f, 0.36f);
-            if (GUILayout.Button(_showCreateTapePanel ? "Hide Create Tape" : "+ Create New Tape...", GUILayout.Width(165)))
+            if (GUILayout.Button(_showCreateTapePanel ? "Hide Create Tape" : "+ Create New Tape...", GUILayout.Width(160)))
             {
                 _showCreateTapePanel = !_showCreateTapePanel;
                 if (_showCreateTapePanel)
@@ -1668,7 +1718,7 @@ namespace ComputerRoom.UI
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
-            if (isRemote && !hasTapePrefix)
+            if (isRemote && !hasTapePrefix && !sidecarReady)
             {
                 GUILayout.Space(4);
                 GUILayout.BeginVertical(GUI.skin.box);
@@ -1772,6 +1822,162 @@ namespace ComputerRoom.UI
             _tapeCurrentSubdir = parent ?? "";
             _tapeScroll = Vector2.zero;
             RefreshTapeList();
+        }
+
+        private void DrawSidecarTapeDriveBody(TapeDriveUnit tape)
+        {
+            GUI.enabled = !_sidecarBusy;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh Remote", GUILayout.Width(130)))
+                _ = RefreshSidecarTapeListAsync();
+            if (GUILayout.Button("Load Selected", GUILayout.Width(115)) &&
+                _selectedSidecarTapeIndex >= 0 && _selectedSidecarTapeIndex < _sidecarTapeFiles.Count)
+            {
+                _ = LoadRemoteTapePathAsync(tape, _sidecarTapeFiles[_selectedSidecarTapeIndex].HostPath);
+            }
+            if (GUILayout.Button("Unload", GUILayout.Width(80)))
+                _ = DismountTapeAsync(tape);
+            if (GUILayout.Button("Backup Tape to Local", GUILayout.Width(160)) &&
+                _selectedSidecarTapeIndex >= 0 && _selectedSidecarTapeIndex < _sidecarTapeFiles.Count)
+            {
+                _ = DownloadSidecarTapeBackupAsync(_sidecarTapeFiles[_selectedSidecarTapeIndex]);
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUI.enabled = true;
+
+            bool inSubdir = !string.IsNullOrEmpty(_sidecarTapeSubdir);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = inSubdir && !_sidecarBusy;
+            if (GUILayout.Button("Root", GUILayout.Width(54)))
+            {
+                _sidecarTapeSubdir = "";
+                _ = RefreshSidecarTapeListAsync();
+            }
+            if (GUILayout.Button("Up", GUILayout.Width(44)))
+            {
+                int idx = _sidecarTapeSubdir.LastIndexOf('/');
+                _sidecarTapeSubdir = idx > 0 ? _sidecarTapeSubdir.Substring(0, idx) : "";
+                _ = RefreshSidecarTapeListAsync();
+            }
+            GUI.enabled = true;
+            GUILayout.Label($"Remote Dir: tapes/{_sidecarTapeSubdir}");
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
+            _tapeScroll = GUILayout.BeginScrollView(_tapeScroll, GUILayout.ExpandHeight(true));
+            if (inSubdir)
+            {
+                GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                if (GUILayout.Button("   [DIR]  ..   (Parent Folder)", GUI.skin.label))
+                {
+                    int idx = _sidecarTapeSubdir.LastIndexOf('/');
+                    _sidecarTapeSubdir = idx > 0 ? _sidecarTapeSubdir.Substring(0, idx) : "";
+                    _ = RefreshSidecarTapeListAsync();
+                }
+                GUI.contentColor = Color.white;
+            }
+            for (int d = 0; d < _sidecarTapeSubdirs.Count; d++)
+            {
+                string dn = _sidecarTapeSubdirs[d];
+                GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                if (GUILayout.Button($"   [DIR]  {dn}/", GUI.skin.label))
+                {
+                    _sidecarTapeSubdir = string.IsNullOrEmpty(_sidecarTapeSubdir) ? dn : $"{_sidecarTapeSubdir}/{dn}";
+                    _ = RefreshSidecarTapeListAsync();
+                    GUI.contentColor = Color.white;
+                    break;
+                }
+                GUI.contentColor = Color.white;
+            }
+            if (_sidecarTapeSubdirs.Count == 0 && _sidecarTapeFiles.Count == 0)
+            {
+                GUILayout.Label("No authorized .aws or .het tape files in this remote directory.");
+            }
+            else
+            {
+                for (int i = 0; i < _sidecarTapeFiles.Count; i++)
+                {
+                    var f = _sidecarTapeFiles[i];
+                    string label = $"{(i == _selectedSidecarTapeIndex ? "▶ " : "   ")}{f.Name}  ({f.SizeBytes:N0} bytes)";
+                    if (GUILayout.Button(label, GUI.skin.label))
+                        _selectedSidecarTapeIndex = i;
+                }
+            }
+            GUILayout.EndScrollView();
+        }
+
+        private async System.Threading.Tasks.Task RefreshSidecarTapeListAsync()
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable) return;
+            _sidecarBusy = true;
+            try
+            {
+                var listing = await mgr.Sidecar.ListDirectoryAsync("tapes", _sidecarTapeSubdir);
+                if (listing.Success)
+                {
+                    _sidecarTapeSubdirs = listing.Subdirectories;
+                    _sidecarTapeFiles = listing.Files;
+                    _selectedSidecarTapeIndex = _sidecarTapeFiles.Count > 0 ? 0 : -1;
+                }
+                else
+                {
+                    _actionFeedback = $"Sidecar list failed: {listing.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
+        }
+
+        private async System.Threading.Tasks.Task DownloadSidecarTapeBackupAsync(SidecarFileEntry entry)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || entry == null) return;
+            _sidecarBusy = true;
+            try
+            {
+                string localDir = mgr.TapeService != null && !string.IsNullOrWhiteSpace(mgr.TapeService.RootDirectory)
+                    ? mgr.TapeService.ResolveSubdirectory(_tapeCurrentSubdir)
+                    : (mgr.Config?.TapeDirectory ?? Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "Tapes"));
+                string destPath = Path.Combine(localDir, entry.Name);
+                _actionFeedback = $"Backing up {entry.Name} (encrypted)...";
+                var res = await mgr.Sidecar.DownloadFileAsync("tapes", entry.RelativePath, destPath, overwrite: false);
+                if (res.Success)
+                {
+                    RefreshTapeList();
+                    _actionFeedback = $"Backed up {entry.Name} ({res.BytesTransferred:N0} bytes) to {localDir}.";
+                }
+                else
+                {
+                    _actionFeedback = $"Backup failed: {res.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
+        }
+
+        private async System.Threading.Tasks.Task UploadLocalTapeToSidecarAsync(TapeFileInfo file)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || file == null) return;
+            _sidecarBusy = true;
+            try
+            {
+                string remoteRel = string.IsNullOrEmpty(_sidecarTapeSubdir)
+                    ? file.FileName
+                    : $"{_sidecarTapeSubdir}/{file.FileName}";
+                _actionFeedback = $"Uploading {file.FileName} to remote host (encrypted)...";
+                var res = await mgr.Sidecar.UploadFileAsync("tapes", remoteRel, file.FullPath, overwrite: false);
+                if (res.Success)
+                {
+                    _actionFeedback = $"Uploaded {file.FileName} ({res.BytesTransferred:N0} bytes) to remote host.";
+                    await RefreshSidecarTapeListAsync();
+                }
+                else
+                {
+                    _actionFeedback = $"Upload failed: {res.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
         }
 
         private void DrawCreateTapePanel(string targetCuu, TapeLibrary3494Unit library3494)

@@ -1458,152 +1458,27 @@ namespace ComputerRoom.Devices
         public string HerculesHostOs { get; private set; } = "Unknown";
         public bool IsHerculesHostUnix => HerculesHostOs == "Linux" || HerculesHostOs == "macOS";
         public bool ShCmdOptEnabled { get; private set; }
-        public bool IsSidecarAvailable { get; private set; }
+        public SidecarClient Sidecar { get; private set; } = new SidecarClient();
+        public bool IsSidecarAvailable => Sidecar != null && Sidecar.IsAuthenticated;
         public bool SidecarProbeCompleted { get; private set; }
         public string SidecarStatusMessage { get; private set; } = "";
-        public string SidecarSessionId { get; private set; } = "";
-        public byte[] SidecarSessionKey { get; private set; }
-
-        private static readonly System.Net.Http.HttpClient _sidecarProbeClient = new System.Net.Http.HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(2.5)
-        };
 
         public async Task ProbeSidecarAgentOnceAsync()
         {
             SidecarProbeCompleted = false;
-            IsSidecarAvailable = false;
             SidecarStatusMessage = "";
-            SidecarSessionId = "";
-            SidecarSessionKey = null;
+            if (Sidecar == null) Sidecar = new SidecarClient();
 
             string baseUrl = Config?.GetSidecarBaseUrl() ?? "";
-            if (string.IsNullOrWhiteSpace(baseUrl))
-            {
-                SidecarProbeCompleted = true;
-                SidecarStatusMessage = "Remote sidecar agent is not configured — remote file access is unavailable.";
-                return;
-            }
+            string token = Config?.SidecarApiToken ?? "";
+            bool ok = await Sidecar.ConnectAndHandshakeAsync(baseUrl, token, Application.version);
+            SidecarStatusMessage = Sidecar.StatusMessage;
+            SidecarProbeCompleted = true;
 
-            try
-            {
-                // 1. Liveness + IP allowlist check
-                using (var healthResp = await _sidecarProbeClient.GetAsync($"{baseUrl}/api/v1/health"))
-                {
-                    if (healthResp.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                    {
-                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) blocked this client IP — add your IP to AllowedClientIps.";
-                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
-                        return;
-                    }
-                    if (!healthResp.IsSuccessStatusCode)
-                    {
-                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) returned HTTP {(int)healthResp.StatusCode} — remote file access is unavailable.";
-                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
-                        return;
-                    }
-                }
-
-                string token = Config?.SidecarApiToken?.Trim() ?? "";
-                if (string.IsNullOrWhiteSpace(token))
-                {
-                    SidecarStatusMessage = $"Remote sidecar agent detected at {baseUrl}, but Sidecar API Token is not configured in Settings.";
-                    Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
-                    return;
-                }
-
-                // 2. Challenge-response handshake (ApiToken is never sent over the wire)
-                byte[] nonceBytes = new byte[16];
-                using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
-                    rng.GetBytes(nonceBytes);
-                string clientNonce = BitConverter.ToString(nonceBytes).Replace("-", "").ToLowerInvariant();
-
-                using var initReq = new System.Net.Http.HttpRequestMessage(
-                    System.Net.Http.HttpMethod.Post, $"{baseUrl}/api/v1/handshake/init");
-                initReq.Headers.TryAddWithoutValidation("X-CR-Client", $"ComputerRoom/{Application.version}");
-                initReq.Content = new System.Net.Http.StringContent(
-                    $"{{\"clientNonce\":\"{clientNonce}\",\"clientVersion\":\"{Application.version}\"}}",
-                    System.Text.Encoding.UTF8, "application/json");
-
-                string challengeId, serverNonce;
-                using (var initResp = await _sidecarProbeClient.SendAsync(initReq))
-                {
-                    if (!initResp.IsSuccessStatusCode)
-                    {
-                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) handshake init failed (HTTP {(int)initResp.StatusCode}).";
-                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
-                        return;
-                    }
-                    string initBody = await initResp.Content.ReadAsStringAsync();
-                    challengeId = ExtractJsonStringField(initBody, "challengeId");
-                    serverNonce = ExtractJsonStringField(initBody, "serverNonce");
-                }
-
-                if (string.IsNullOrEmpty(challengeId) || string.IsNullOrEmpty(serverNonce))
-                {
-                    SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) returned an invalid handshake challenge.";
-                    return;
-                }
-
-                long tsUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                string payload = $"CR-AGENT-V1|{clientNonce}|{serverNonce}|{tsUnix}";
-                string proofHex;
-                using (var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(token)))
-                {
-                    byte[] hash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(payload));
-                    proofHex = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
-                }
-
-                using var verifyReq = new System.Net.Http.HttpRequestMessage(
-                    System.Net.Http.HttpMethod.Post, $"{baseUrl}/api/v1/handshake/verify");
-                verifyReq.Headers.TryAddWithoutValidation("X-CR-Client", $"ComputerRoom/{Application.version}");
-                verifyReq.Content = new System.Net.Http.StringContent(
-                    $"{{\"challengeId\":\"{challengeId}\",\"clientNonce\":\"{clientNonce}\",\"timestampUnixSeconds\":{tsUnix},\"proofHex\":\"{proofHex}\"}}",
-                    System.Text.Encoding.UTF8, "application/json");
-
-                using (var verifyResp = await _sidecarProbeClient.SendAsync(verifyReq))
-                {
-                    if (!verifyResp.IsSuccessStatusCode)
-                    {
-                        SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) handshake rejected (HTTP {(int)verifyResp.StatusCode}) — check Sidecar API Token.";
-                        Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
-                        return;
-                    }
-                    string verifyBody = await verifyResp.Content.ReadAsStringAsync();
-                    string sid = ExtractJsonStringField(verifyBody, "sessionId");
-                    string skeyHex = ExtractJsonStringField(verifyBody, "sessionKeyHex");
-                    if (!string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(skeyHex) && (skeyHex.Length % 2 == 0))
-                    {
-                        byte[] skey = new byte[skeyHex.Length / 2];
-                        for (int i = 0; i < skey.Length; i++)
-                            skey[i] = Convert.ToByte(skeyHex.Substring(i * 2, 2), 16);
-                        SidecarSessionId = sid;
-                        SidecarSessionKey = skey;
-                        IsSidecarAvailable = true;
-                        SidecarStatusMessage = $"Remote sidecar agent authenticated ({baseUrl}).";
-                        Debug.Log($"[RoomDeviceManager] {SidecarStatusMessage}");
-                    }
-                }
-            }
-            catch
-            {
-                IsSidecarAvailable = false;
-                SidecarStatusMessage = $"Remote sidecar agent ({baseUrl}) is not running — remote file access is unavailable.";
+            if (ok)
+                Debug.Log($"[RoomDeviceManager] {SidecarStatusMessage}");
+            else
                 Debug.LogWarning($"[RoomDeviceManager] {SidecarStatusMessage}");
-            }
-            finally
-            {
-                SidecarProbeCompleted = true;
-            }
-        }
-
-        private static string ExtractJsonStringField(string json, string fieldName)
-        {
-            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(fieldName)) return "";
-            var m = System.Text.RegularExpressions.Regex.Match(
-                json, $"\"{fieldName}\"\\s*:\\s*\"([^\"]+)\"",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            return m.Success ? m.Groups[1].Value : "";
         }
 
         private void DetectHerculesHostEnvironment(HerculesSystemSnapshot snapshot)

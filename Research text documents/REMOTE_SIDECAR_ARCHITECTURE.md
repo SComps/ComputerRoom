@@ -21,11 +21,13 @@
 
 ## Security Model
 - **Strict IP Allowlist (`AllowedClientIps`)**: Defaults to `["127.0.0.1", "::1"]` and supports exact IPv4/IPv6 addresses and CIDR subnets (e.g. `"192.168.1.42"`, `"192.168.1.0/24"`). Unauthorized IPs are rejected (`403`) before handshake.
-- **Challenge-Response Handshake + Per-Request HMAC**:
-  1. `POST /api/v1/handshake/init` (requires `X-CR-Client: ComputerRoom/...`) returns a single-use 15-second `challengeId` + `serverNonce`.
-  2. `POST /api/v1/handshake/verify` verifies `HMAC-SHA256(ApiToken, "CR-AGENT-V1|clientNonce|serverNonce|timestamp")` — **`ApiToken` is never sent over the wire**.
-  3. Issues an IP-bound ephemeral session (`sessionId` + `sessionKey`). Every file endpoint requires `X-CR-Session`, `X-CR-Timestamp`, `X-CR-Nonce`, and `X-CR-Signature` with a `±30s` replay window and nonce cache.
-  4. **Brute-Force Lockout**: 5 failed handshake attempts from an IP triggers a 5-minute `429` lockout.
+- **Ephemeral ECDH P-256 + HKDF-SHA256 Handshake + Chunked AES-256-CBC/HMAC-SHA256 (`CRENC1`)**:
+  1. `POST /api/v1/handshake/init` (requires `X-CR-Client: ComputerRoom/...`) exchanges ephemeral ECDH P-256 public keys (`0x04 || X || Y`) and nonces (15-second TTL).
+  2. Both sides derive independent 256-bit `macKey` and `encKey` via HKDF-SHA256 over `ecdhSharedSecret || ApiToken || clientNonce || serverNonce` — **neither `ApiToken` nor the derived keys ever traverse the network**.
+  3. `POST /api/v1/handshake/verify` mutually authenticates the full transcript (client proof + server proof, preventing MITM) and creates an IP-bound ephemeral session.
+  4. Every request carries `X-CR-Session`, `X-CR-Timestamp`, `X-CR-Nonce`, and `X-CR-Signature` (`±30s` replay window + nonce cache).
+  5. File uploads and downloads stream in authenticated 64 KiB `CRENC1` chunks (`AES-256-CBC` + Encrypt-then-MAC `HMAC-SHA256` per chunk + authenticated EOF tag) with forward secrecy.
+  6. **Brute-Force Lockout**: 5 failed handshake attempts from an IP triggers a 5-minute `429` lockout.
 - **Fail-Closed Auth & Safe Defaults**: Defaults to `127.0.0.1:8039` and returns `503` if `ApiToken` is unset, `< 16` chars, or left as placeholder.
 - **Authorized Roots Only (No DASD)**: Only `tapes`, `cards`, `punch`, and `printouts` are accepted; `dasd` and any arbitrary root names are dropped on config load and rejected with `403 Forbidden`. `printouts` is strictly read/tail-only.
 - **Path-Jail & Symlink Defense**: Rejects absolute paths, `..` traversal, null bytes, and symbolic links / reparse points (`AllowSymlinks: false` by default, so tricks like `evil.aws -> /etc/passwd` are always blocked with `403 Forbidden`).
