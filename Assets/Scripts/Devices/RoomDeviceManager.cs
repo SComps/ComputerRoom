@@ -1675,11 +1675,11 @@ namespace ComputerRoom.Devices
             if (!isOpen)
                 return;
 
-            string shortCuu = cuu.TrimStart('0');
-            if (shortCuu.Length < 3) shortCuu = shortCuu.PadLeft(3, '0');
-            await Client.SendCommandAsync($"/v {shortCuu},console");
             if (!isZos)
             {
+                string shortCuu = cuu.TrimStart('0');
+                if (shortCuu.Length < 3) shortCuu = shortCuu.PadLeft(3, '0');
+                await Client.SendCommandAsync($"/v {shortCuu},console");
                 await Task.Delay(350);
                 await Client.SendCommandAsync($"/v {shortCuu},mstcons");
             }

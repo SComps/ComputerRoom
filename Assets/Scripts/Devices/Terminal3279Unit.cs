@@ -435,12 +435,13 @@ namespace ComputerRoom.Devices
                                 return $"ERROR: Hercules did not attach device {targetCuu} — disconnected to prevent using another device.";
                             }
 
-                            // 3. Vary the console online automatically (both MVS 3.8j and z/OS support `v <cuu>,console`;
-                            //    only MVS 3.8j uses `v <cuu>,mstcons`).
-                            string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
-                            await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
+                            // 3. Vary the console online automatically on MVS 3.8j.
+                            //    On z/OS 1.10+ / 3.1, `V cuu,CONSOLE` was removed (returns IEE313I UNIT REF. INVALID);
+                            //    z/OS automatically activates MCS consoles defined in CONSOLxx upon 3270 connect/Enter.
                             if (!isZos)
                             {
+                                string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
+                                await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
                                 await Task.Delay(350);
                                 await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
                             }
