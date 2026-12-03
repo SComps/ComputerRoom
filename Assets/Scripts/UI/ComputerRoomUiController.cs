@@ -819,7 +819,43 @@ namespace ComputerRoom.UI
             }
         }
 
-        private bool _sidecarWarningDismissed;
+        private string _lastSidecarToastMsg = "";
+        private float _sidecarToastUntil = -1f;
+        private GUIStyle _hudWarningToastStyle;
+        private Texture2D _hudWarningToastTex;
+        private AudioSource _hudChimeSource;
+        private static AudioClip _hudChimeClip;
+
+        private void PlayHudNotificationChime()
+        {
+            if (RoomAudioMix.Muted || RoomAudioMix.MasterVolume <= 0.001f)
+                return;
+            if (_hudChimeSource == null)
+            {
+                _hudChimeSource = gameObject.AddComponent<AudioSource>();
+                _hudChimeSource.spatialBlend = 0f;
+                _hudChimeSource.playOnAwake = false;
+                _hudChimeSource.loop = false;
+            }
+            if (_hudChimeClip == null)
+            {
+                const int sr = 44100;
+                int len = (int)(sr * 0.42f);
+                float[] data = new float[len];
+                for (int i = 0; i < len; i++)
+                {
+                    float t = i / (float)sr;
+                    // Pleasant two-tone console chime (660 Hz then 880 Hz with soft exponential decay)
+                    float s1 = t < 0.24f ? Mathf.Sin(2f * Mathf.PI * 660f * t) * Mathf.Exp(-t * 11f) * Mathf.Clamp01(t * 90f) : 0f;
+                    float t2 = t - 0.11f;
+                    float s2 = t2 >= 0f ? Mathf.Sin(2f * Mathf.PI * 880f * t2) * Mathf.Exp(-t2 * 9f) * Mathf.Clamp01(t2 * 90f) : 0f;
+                    data[i] = (s1 * 0.35f + s2 * 0.42f);
+                }
+                _hudChimeClip = AudioClip.Create("HudNoticeChime", len, 1, sr, false);
+                _hudChimeClip.SetData(data, 0);
+            }
+            _hudChimeSource.PlayOneShot(_hudChimeClip, 0.55f * RoomAudioMix.MasterVolume);
+        }
 
         private void DrawTopHud()
         {
@@ -843,21 +879,43 @@ namespace ComputerRoom.UI
             GUILayout.EndArea();
 
             var sidecarMgr = RoomDeviceManager.Instance;
-            if (!_sidecarWarningDismissed && sidecarMgr != null && sidecarMgr.IsRemoteHerculesHost &&
+            if (sidecarMgr != null && sidecarMgr.IsRemoteHerculesHost &&
                 sidecarMgr.SidecarProbeCompleted && !sidecarMgr.IsSidecarAvailable &&
                 !string.IsNullOrEmpty(sidecarMgr.SidecarStatusMessage))
             {
-                var warnRect = new Rect(14, 70, Mathf.Min(920, UiWidth - 28), 32);
-                GUILayout.BeginArea(warnRect, _hudBadgeStyle);
-                GUILayout.BeginHorizontal();
-                GUI.contentColor = new Color(1.0f, 0.84f, 0.36f);
-                GUILayout.Label($"[!] {sidecarMgr.SidecarStatusMessage}");
-                GUI.contentColor = Color.white;
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Dismiss", GUILayout.Width(68), GUILayout.Height(20)))
-                    _sidecarWarningDismissed = true;
-                GUILayout.EndHorizontal();
-                GUILayout.EndArea();
+                if (!string.Equals(_lastSidecarToastMsg, sidecarMgr.SidecarStatusMessage, StringComparison.Ordinal))
+                {
+                    _lastSidecarToastMsg = sidecarMgr.SidecarStatusMessage;
+                    _sidecarToastUntil = Time.unscaledTime + 10.0f;
+                    PlayHudNotificationChime();
+                }
+
+                float remaining = _sidecarToastUntil - Time.unscaledTime;
+                if (remaining > 0f)
+                {
+                    if (_hudWarningToastStyle == null)
+                    {
+                        _hudWarningToastTex = MakeBorderedTex(
+                            new Color(0.28f, 0.08f, 0.03f, 0.96f),
+                            new Color(1.0f, 0.72f, 0.16f, 1.0f));
+                        _hudWarningToastStyle = new GUIStyle(GUI.skin.box)
+                        {
+                            normal = { background = _hudWarningToastTex, textColor = new Color(1.0f, 0.96f, 0.78f) },
+                            fontStyle = FontStyle.Bold,
+                            fontSize = 13,
+                            alignment = TextAnchor.MiddleLeft,
+                            border = new RectOffset(2, 2, 2, 2),
+                            padding = new RectOffset(12, 12, 6, 6)
+                        };
+                    }
+
+                    var prevColor = GUI.color;
+                    float alpha = remaining < 1.0f ? Mathf.Clamp01(remaining) : 1.0f;
+                    GUI.color = new Color(1f, 1f, 1f, alpha);
+                    var warnRect = new Rect(14, 70, Mathf.Min(920, UiWidth - 28), 34);
+                    GUI.Box(warnRect, $"⚠  {sidecarMgr.SidecarStatusMessage}", _hudWarningToastStyle);
+                    GUI.color = prevColor;
+                }
             }
 
             if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
