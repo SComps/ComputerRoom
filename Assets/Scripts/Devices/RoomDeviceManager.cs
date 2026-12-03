@@ -801,18 +801,50 @@ namespace ComputerRoom.Devices
             if (MvsConsoleTerminal != null)
             {
                 HerculesDeviceInfo mvsCon = null;
-                foreach (var c in consoles)
+
+                // 0. Explicit user override in Settings (e.g. 0700, 0701, 0060, 0010)
+                string explicitConsoleCuu = (Config?.MasterConsoleCuu ?? "").Trim().ToUpperInvariant();
+                if (!string.IsNullOrEmpty(explicitConsoleCuu))
                 {
-                    if (c.CuuAddress == "0010" ||
-                        string.Equals(c.TerminalGroup, "CONSOLE", StringComparison.OrdinalIgnoreCase) ||
-                        c.DeviceType.StartsWith("3270"))
+                    explicitConsoleCuu = explicitConsoleCuu.PadLeft(4, '0');
+                    foreach (var c in consoles)
                     {
-                        mvsCon = c;
-                        break;
+                        if (string.Equals(c.CuuAddress, explicitConsoleCuu, StringComparison.OrdinalIgnoreCase))
+                        {
+                            mvsCon = c;
+                            claimedConsoleCuus.Add(c.CuuAddress);
+                            break;
+                        }
+                    }
+                    if (mvsCon == null)
+                    {
+                        foreach (var t in allTermsForConsoleCheck)
+                        {
+                            if (string.Equals(t.CuuAddress, explicitConsoleCuu, StringComparison.OrdinalIgnoreCase))
+                            {
+                                mvsCon = t;
+                                claimedConsoleCuus.Add(t.CuuAddress);
+                                break;
+                            }
+                        }
                     }
                 }
 
-                // Fallback: if 0010 was classified under Terminal3270 (e.g. Hercules omitted GROUP=CONSOLE while open)
+                if (mvsCon == null)
+                {
+                    foreach (var c in consoles)
+                    {
+                        if (c.CuuAddress == "0010" ||
+                            string.Equals(c.TerminalGroup, "CONSOLE", StringComparison.OrdinalIgnoreCase) ||
+                            c.DeviceType.StartsWith("3270"))
+                        {
+                            mvsCon = c;
+                            break;
+                        }
+                    }
+                }
+
+                // Fallback: if 0010 or canonical z/OS MCS console (0700/0701/0060/0061/0900) was classified under Terminal3270
                 if (mvsCon == null)
                 {
                     foreach (var t in allTermsForConsoleCheck)
@@ -828,8 +860,7 @@ namespace ComputerRoom.Devices
                 }
 
                 // When no 0009/0010/GROUP=CONSOLE exists (e.g. z/OS ADCD or custom Hercules setups),
-                // bind the first available 3270 terminal (preferring an unconnected ungrouped console
-                // like 0061 over host-occupied 0060, or falling back to the first free 3270 regardless of LU).
+                // prefer canonical z/OS MCS console CUUs (0700, 0701, 0060, 0061, 0900) before arbitrary ungrouped 3270s.
                 if (mvsCon == null)
                 {
                     bool has0009 = false;
@@ -857,23 +888,53 @@ namespace ComputerRoom.Devices
                     if (!has0009 && candidate3270s.Count > 0)
                     {
                         var pool = ungrouped3270s.Count > 0 ? ungrouped3270s : candidate3270s;
-                        if (ungrouped3270s.Count > 0)
+                        string[] canonicalZosConsoles = { "0700", "0701", "0060", "0061", "0900" };
+
+                        // First pass: unconnected canonical z/OS console CUU
+                        foreach (var wantCuu in canonicalZosConsoles)
                         {
-                            foreach (var u in ungrouped3270s)
-                                claimedConsoleCuus.Add(u.CuuAddress);
+                            foreach (var u in candidate3270s)
+                            {
+                                if (string.Equals(u.CuuAddress, wantCuu, StringComparison.OrdinalIgnoreCase) && !u.IsOpen)
+                                {
+                                    mvsCon = u;
+                                    break;
+                                }
+                            }
+                            if (mvsCon != null) break;
                         }
 
-                        // Prefer the first unconnected 3270 (skipping e.g. 0060 held by host tmux)
-                        foreach (var u in pool)
+                        // Second pass: any canonical z/OS console CUU (even if currently open)
+                        if (mvsCon == null)
                         {
-                            if (!u.IsOpen)
+                            foreach (var wantCuu in canonicalZosConsoles)
                             {
-                                mvsCon = u;
-                                break;
+                                foreach (var u in candidate3270s)
+                                {
+                                    if (string.Equals(u.CuuAddress, wantCuu, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        mvsCon = u;
+                                        break;
+                                    }
+                                }
+                                if (mvsCon != null) break;
                             }
                         }
+
+                        // Third pass: first unconnected ungrouped 3270, then pool[0]
                         if (mvsCon == null)
-                            mvsCon = pool[0];
+                        {
+                            foreach (var u in pool)
+                            {
+                                if (!u.IsOpen)
+                                {
+                                    mvsCon = u;
+                                    break;
+                                }
+                            }
+                            if (mvsCon == null)
+                                mvsCon = pool[0];
+                        }
 
                         claimedConsoleCuus.Add(mvsCon.CuuAddress);
                     }

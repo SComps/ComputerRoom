@@ -188,6 +188,7 @@ namespace ComputerRoom.Core
         public string SidecarHost = ""; // Optional: sidecar agent host/IP (blank = same host as HerculesBaseUrl)
         public int SidecarPort = 8039; // Default ComputerRoom.Agent TCP port
         public string SidecarApiToken = ""; // Optional: Bearer token matching agent.config.json
+        public string MasterConsoleCuu = ""; // Optional: explicit Master Console CUU override (e.g. 0700, 0060, 0010; blank = Auto)
 
         public string GetSidecarBaseUrl()
         {

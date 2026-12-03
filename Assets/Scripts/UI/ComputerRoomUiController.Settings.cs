@@ -333,6 +333,7 @@ namespace ComputerRoom.UI
                 GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
                 _editConfig.AllowEnableShCmdOpt = GUILayout.Toggle(_editConfig.AllowEnableShCmdOpt, " Allow enabling Hercules SHCMDOPT on connect (for remote dasdinit64 / hetinit)");
+                _editConfig.MasterConsoleCuu = LabeledField("Master Console CUU (blank=Auto):", _editConfig.MasterConsoleCuu);
                 if (_editConfig.IsRemoteProfile || (RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsRemoteHerculesHost))
                 {
                     GUILayout.Space(4);
