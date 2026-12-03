@@ -1310,14 +1310,54 @@ namespace ComputerRoom.UI
             string targetPath = file.FullPath;
             if (mgr.IsRemoteHerculesHost)
             {
-                string mapped = RoomConfig.TranslateLocalToRemotePath(
-                    mgr.Config?.TapeDirectory, mgr.Config?.RemoteTapePathPrefix, file.FullPath, mgr.IsHerculesHostUnix);
-                if (string.IsNullOrEmpty(mapped))
+                if (mgr.IsSidecarAvailable)
                 {
-                    _actionFeedback = $"'{file.FileName}' is local to your machine. Copy it to the remote Hercules host's tape directory and use 'Load Remote Path' (or map a Remote Tape Prefix in Settings).";
-                    return;
+                    _sidecarBusy = true;
+                    try
+                    {
+                        string remoteRel = string.IsNullOrEmpty(_sidecarTapeSubdir) ? file.FileName : $"{_sidecarTapeSubdir}/{file.FileName}";
+                        _actionFeedback = $"Transferring {file.FileName} to remote host via encrypted sidecar...";
+                        var upRes = await mgr.Sidecar.UploadFileAsync("tapes", remoteRel, file.FullPath, overwrite: false);
+                        if (upRes.Success)
+                        {
+                            targetPath = upRes.HostPath;
+                            await RefreshSidecarTapeListAsync();
+                        }
+                        else if (upRes.ErrorMessage != null && upRes.ErrorMessage.IndexOf("409", StringComparison.Ordinal) >= 0)
+                        {
+                            var listing = await mgr.Sidecar.ListDirectoryAsync("tapes", _sidecarTapeSubdir);
+                            string found = null;
+                            if (listing.Success)
+                            {
+                                foreach (var f in listing.Files)
+                                    if (string.Equals(f.Name, file.FileName, StringComparison.OrdinalIgnoreCase)) { found = f.HostPath; break; }
+                            }
+                            if (string.IsNullOrEmpty(found))
+                            {
+                                _actionFeedback = $"Sidecar transfer failed: {upRes.ErrorMessage}";
+                                return;
+                            }
+                            targetPath = found;
+                        }
+                        else
+                        {
+                            _actionFeedback = $"Sidecar transfer failed: {upRes.ErrorMessage}";
+                            return;
+                        }
+                    }
+                    finally { _sidecarBusy = false; }
                 }
-                targetPath = mapped;
+                else
+                {
+                    string mapped = RoomConfig.TranslateLocalToRemotePath(
+                        mgr.Config?.TapeDirectory, mgr.Config?.RemoteTapePathPrefix, file.FullPath, mgr.IsHerculesHostUnix);
+                    if (string.IsNullOrEmpty(mapped))
+                    {
+                        _actionFeedback = $"'{file.FileName}' is local to your machine. Copy it to the remote Hercules host's tape directory and use 'Load Remote Path' (or connect the sidecar / map a Remote Tape Prefix).";
+                        return;
+                    }
+                    targetPath = mapped;
+                }
             }
 
             var res = await mgr.TapeService.MountTapeAsync(mgr.Client, tape.CuuAddress, targetPath);
@@ -1364,7 +1404,17 @@ namespace ComputerRoom.UI
                 return;
             }
 
-            // Remote Hercules + file-based reader: translate if RemoteCardReaderPathPrefix is mapped
+            // Remote Hercules + file-based reader: prefer encrypted sidecar upload if available
+            if (mgr.IsSidecarAvailable)
+            {
+                _pendingRemoteDeck = null;
+                _pendingRemoteReader = null;
+                _pendingRemoteSockDevFallback = null;
+                _ = UploadAndSubmitCardDeckViaSidecarAsync(target, deck);
+                return;
+            }
+
+            // Otherwise translate if RemoteCardReaderPathPrefix is mapped
             string mapped = RoomConfig.TranslateLocalToRemotePath(
                 mgr.Config?.CardReaderDirectory, mgr.Config?.RemoteCardReaderPathPrefix, deck.FullPath, mgr.IsHerculesHostUnix);
             if (!string.IsNullOrEmpty(mapped))
@@ -1393,6 +1443,28 @@ namespace ComputerRoom.UI
             _pendingRemoteDeck = deck;
             _pendingRemoteReader = target;
             _pendingRemoteSockDevFallback = sockFallback;
+        }
+
+        private async System.Threading.Tasks.Task UploadAndSubmitCardDeckViaSidecarAsync(HerculesDeviceInfo reader, CardDeckFileInfo deck)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || deck == null) return;
+            _sidecarBusy = true;
+            try
+            {
+                string remoteRel = string.IsNullOrEmpty(_readerCurrentSubdir)
+                    ? deck.FileName
+                    : $"{_readerCurrentSubdir.Replace('\\', '/')}/{deck.FileName}";
+                _actionFeedback = $"Uploading {deck.FileName} to remote host via encrypted sidecar...";
+                var upRes = await mgr.Sidecar.UploadFileAsync("cards", remoteRel, deck.FullPath, overwrite: true);
+                if (!upRes.Success)
+                {
+                    _actionFeedback = $"Sidecar card upload failed: {upRes.ErrorMessage}";
+                    return;
+                }
+                await SubmitRemoteFileCardDeckAsync(reader, deck.FileName, upRes.HostPath);
+            }
+            finally { _sidecarBusy = false; }
         }
 
         private async System.Threading.Tasks.Task SubmitRemoteFileCardDeckAsync(HerculesDeviceInfo reader, string displayName, string remotePath)

@@ -1528,6 +1528,77 @@ namespace ComputerRoom.UI
                 GUILayout.EndHorizontal();
             }
 
+            bool sidecarPrinterReady = RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.IsSidecarAvailable;
+            if (sidecarPrinterReady)
+            {
+                GUILayout.BeginHorizontal(GUI.skin.box);
+                GUI.contentColor = new Color(0.45f, 1.0f, 0.58f);
+                GUILayout.Label("Encrypted Sidecar Active (X25519 + AES-256)", GUILayout.Width(295));
+                GUI.contentColor = Color.white;
+                GUI.backgroundColor = _printerUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("Remote Printouts (Sidecar)", GUILayout.Width(180)))
+                {
+                    _printerUseSidecarView = true;
+                    _ = RefreshSidecarPrintoutListAsync();
+                }
+                GUI.backgroundColor = !_printerUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("Local Printouts", GUILayout.Width(120)))
+                    _printerUseSidecarView = false;
+                GUI.backgroundColor = Color.white;
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4);
+            }
+            else
+            {
+                _printerUseSidecarView = false;
+            }
+
+            if (_printerUseSidecarView && sidecarPrinterReady)
+            {
+                GUI.enabled = !_sidecarBusy;
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Refresh Remote Printouts", GUILayout.Width(175)))
+                    _ = RefreshSidecarPrintoutListAsync();
+                if (GUILayout.Button("Download & View Selected", GUILayout.Width(185)) &&
+                    _selectedSidecarPrintoutIdx >= 0 && _selectedSidecarPrintoutIdx < _sidecarPrintoutFiles.Count)
+                {
+                    _ = DownloadAndViewSidecarPrintoutAsync(_sidecarPrintoutFiles[_selectedSidecarPrintoutIdx]);
+                }
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("Remote Dir: printouts/");
+                GUILayout.EndHorizontal();
+                GUI.enabled = true;
+
+                GUILayout.Space(4);
+                GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
+                _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(270));
+                if (_sidecarPrintoutFiles.Count == 0)
+                {
+                    GUILayout.Label("(no remote printout files — click Refresh Remote Printouts)");
+                }
+                else
+                {
+                    for (int i = 0; i < _sidecarPrintoutFiles.Count; i++)
+                    {
+                        var sf = _sidecarPrintoutFiles[i];
+                        string label = $"{(i == _selectedSidecarPrintoutIdx ? "▶ " : "  ")}{sf.Name} ({sf.SizeBytes:N0} B)";
+                        if (GUILayout.Button(label, GUI.skin.label))
+                        {
+                            _selectedSidecarPrintoutIdx = i;
+                            _ = DownloadAndViewSidecarPrintoutAsync(sf);
+                        }
+                    }
+                }
+                GUILayout.EndScrollView();
+
+                _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true));
+                GUILayout.TextArea(_printoutText, _printerMonoStyle, GUILayout.ExpandHeight(true));
+                GUILayout.EndScrollView();
+                GUILayout.EndHorizontal();
+                return;
+            }
+
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Refresh Local Printouts", GUILayout.Width(165)))
                 RefreshPrintoutList(printer);
@@ -1695,6 +1766,14 @@ namespace ComputerRoom.UI
         private List<string> _sidecarTapeSubdirs = new List<string>();
         private List<SidecarFileEntry> _sidecarTapeFiles = new List<SidecarFileEntry>();
         private int _selectedSidecarTapeIndex = -1;
+        private bool _punchUseSidecarView;
+        private string _sidecarPunchSubdir = "";
+        private List<string> _sidecarPunchSubdirs = new List<string>();
+        private List<SidecarFileEntry> _sidecarPunchFiles = new List<SidecarFileEntry>();
+        private int _selectedSidecarPunchIndex = -1;
+        private bool _printerUseSidecarView;
+        private List<SidecarFileEntry> _sidecarPrintoutFiles = new List<SidecarFileEntry>();
+        private int _selectedSidecarPrintoutIdx = -1;
         private bool _sidecarBusy;
 
         // Card Reader / Punch "Create New" & remote sockdev redirect prompt state
@@ -2033,6 +2112,107 @@ namespace ComputerRoom.UI
                 else
                 {
                     _actionFeedback = $"Upload failed: {res.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
+        }
+
+        private async System.Threading.Tasks.Task RefreshSidecarPunchListAsync()
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable) return;
+            _sidecarBusy = true;
+            try
+            {
+                var listing = await mgr.Sidecar.ListDirectoryAsync("punch", _sidecarPunchSubdir);
+                if (listing.Success)
+                {
+                    _sidecarPunchSubdirs = listing.Subdirectories;
+                    _sidecarPunchFiles = listing.Files;
+                    _selectedSidecarPunchIndex = _sidecarPunchFiles.Count > 0 ? 0 : -1;
+                }
+                else
+                {
+                    _actionFeedback = $"Sidecar punch list failed: {listing.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
+        }
+
+        private async System.Threading.Tasks.Task DownloadSidecarPunchFileAsync(SidecarFileEntry entry)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || entry == null) return;
+            _sidecarBusy = true;
+            try
+            {
+                string localDir = mgr.CardService != null && !string.IsNullOrWhiteSpace(mgr.CardService.PunchRootDirectory)
+                    ? mgr.CardService.ResolvePunchSubdirectory(_punchCurrentSubdir)
+                    : (mgr.Config?.CardPunchDirectory ?? Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "CardPunch"));
+                string destPath = Path.Combine(localDir, entry.Name);
+                _actionFeedback = $"Downloading remote punch {entry.Name} (encrypted)...";
+                var res = await mgr.Sidecar.DownloadFileAsync("punch", entry.RelativePath, destPath, overwrite: true);
+                if (res.Success)
+                {
+                    RefreshCardLists();
+                    _cardPreviewText = mgr.CardService != null
+                        ? mgr.CardService.PreviewDeck(destPath, _cardForceEbcdic)
+                        : File.ReadAllText(destPath);
+                    _actionFeedback = $"Downloaded {entry.Name} ({res.BytesTransferred:N0} bytes) from remote punch.";
+                }
+                else
+                {
+                    _actionFeedback = $"Remote punch download failed: {res.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
+        }
+
+        private async System.Threading.Tasks.Task RefreshSidecarPrintoutListAsync()
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable) return;
+            _sidecarBusy = true;
+            try
+            {
+                var listing = await mgr.Sidecar.ListDirectoryAsync("printouts", "");
+                if (listing.Success)
+                {
+                    _sidecarPrintoutFiles = listing.Files;
+                    _selectedSidecarPrintoutIdx = _sidecarPrintoutFiles.Count > 0 ? 0 : -1;
+                }
+                else
+                {
+                    _actionFeedback = $"Sidecar printout list failed: {listing.ErrorMessage}";
+                }
+            }
+            finally { _sidecarBusy = false; }
+        }
+
+        private async System.Threading.Tasks.Task DownloadAndViewSidecarPrintoutAsync(SidecarFileEntry entry)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || entry == null) return;
+            _sidecarBusy = true;
+            try
+            {
+                string localDir = !string.IsNullOrWhiteSpace(mgr.Config?.PrinterOutputDirectory)
+                    ? mgr.Config.PrinterOutputDirectory
+                    : Path.Combine(RoomConfigService.ProfileDirectory, "ExternalData", "Printers");
+                string destPath = Path.Combine(localDir, entry.Name);
+                _actionFeedback = $"Downloading remote printout {entry.Name} (encrypted)...";
+                var res = await mgr.Sidecar.DownloadFileAsync("printouts", entry.RelativePath, destPath, overwrite: true);
+                if (res.Success)
+                {
+                    _printoutText = mgr.PrinterService != null
+                        ? mgr.PrinterService.ReadTail(destPath, 160)
+                        : File.ReadAllText(destPath);
+                    _scrollPrinterToBottom = true;
+                    _actionFeedback = $"Downloaded remote printout {entry.Name} ({res.BytesTransferred:N0} bytes).";
+                }
+                else
+                {
+                    _actionFeedback = $"Remote printout download failed: {res.ErrorMessage}";
                 }
             }
             finally { _sidecarBusy = false; }
@@ -2397,10 +2577,108 @@ namespace ComputerRoom.UI
             {
                 var mgr = RoomDeviceManager.Instance;
                 bool isRemote = mgr != null && mgr.IsRemoteHerculesHost;
+                bool sidecarPunchReady = mgr != null && mgr.IsSidecarAvailable;
                 bool hasPunchPrefix = mgr?.Config != null && !string.IsNullOrWhiteSpace(mgr.Config.RemoteCardPunchPathPrefix);
                 string punchCuu = (card.BoundPunches != null && card.BoundPunches.Count > 0)
                     ? card.BoundPunches[0].CuuAddress
                     : card.PunchCuu;
+
+                if (sidecarPunchReady)
+                {
+                    GUILayout.BeginHorizontal(GUI.skin.box);
+                    GUI.contentColor = new Color(0.45f, 1.0f, 0.58f);
+                    GUILayout.Label("Encrypted Sidecar Active (X25519 + AES-256)", GUILayout.Width(295));
+                    GUI.contentColor = Color.white;
+                    GUI.backgroundColor = _punchUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                    if (GUILayout.Button("Remote Punch (Sidecar)", GUILayout.Width(165)))
+                    {
+                        _punchUseSidecarView = true;
+                        _ = RefreshSidecarPunchListAsync();
+                    }
+                    GUI.backgroundColor = !_punchUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                    if (GUILayout.Button("Local Punch", GUILayout.Width(105)))
+                        _punchUseSidecarView = false;
+                    GUI.backgroundColor = Color.white;
+                    GUILayout.FlexibleSpace();
+                    GUILayout.EndHorizontal();
+                    GUILayout.Space(4);
+                }
+                else
+                {
+                    _punchUseSidecarView = false;
+                }
+
+                if (_punchUseSidecarView && sidecarPunchReady)
+                {
+                    GUI.enabled = !_sidecarBusy;
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("Refresh Remote Punch", GUILayout.Width(155)))
+                        _ = RefreshSidecarPunchListAsync();
+                    if (GUILayout.Button("Download & Preview", GUILayout.Width(155)) &&
+                        _selectedSidecarPunchIndex >= 0 && _selectedSidecarPunchIndex < _sidecarPunchFiles.Count)
+                    {
+                        _ = DownloadSidecarPunchFileAsync(_sidecarPunchFiles[_selectedSidecarPunchIndex]);
+                    }
+                    _cardForceEbcdic = GUILayout.Toggle(_cardForceEbcdic, " Decode as EBCDIC CP037", GUILayout.Width(185));
+                    GUILayout.FlexibleSpace();
+                    GUILayout.EndHorizontal();
+                    GUI.enabled = true;
+
+                    bool inPunchSub = !string.IsNullOrEmpty(_sidecarPunchSubdir);
+                    if (inPunchSub)
+                    {
+                        GUILayout.BeginHorizontal();
+                        if (GUILayout.Button("Root", GUILayout.Width(54))) { _sidecarPunchSubdir = ""; _ = RefreshSidecarPunchListAsync(); }
+                        if (GUILayout.Button("Up", GUILayout.Width(44)))
+                        {
+                            int idx = _sidecarPunchSubdir.LastIndexOf('/');
+                            _sidecarPunchSubdir = idx > 0 ? _sidecarPunchSubdir.Substring(0, idx) : "";
+                            _ = RefreshSidecarPunchListAsync();
+                        }
+                        GUILayout.Label($"Remote Dir: punch/{_sidecarPunchSubdir}");
+                        GUILayout.EndHorizontal();
+                    }
+
+                    GUILayout.Space(4);
+                    GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
+                    _cardListScroll = GUILayout.BeginScrollView(_cardListScroll, GUILayout.Width(250));
+                    for (int d = 0; d < _sidecarPunchSubdirs.Count; d++)
+                    {
+                        string dn = _sidecarPunchSubdirs[d];
+                        GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                        if (GUILayout.Button($"  [DIR] {dn}/", GUI.skin.label))
+                        {
+                            _sidecarPunchSubdir = string.IsNullOrEmpty(_sidecarPunchSubdir) ? dn : $"{_sidecarPunchSubdir}/{dn}";
+                            _ = RefreshSidecarPunchListAsync();
+                            GUI.contentColor = Color.white;
+                            break;
+                        }
+                        GUI.contentColor = Color.white;
+                    }
+                    if (_sidecarPunchFiles.Count == 0 && _sidecarPunchSubdirs.Count == 0)
+                    {
+                        GUILayout.Label("(no remote punch files)");
+                    }
+                    else
+                    {
+                        for (int i = 0; i < _sidecarPunchFiles.Count; i++)
+                        {
+                            var sf = _sidecarPunchFiles[i];
+                            string label = $"{(i == _selectedSidecarPunchIndex ? "▶ " : "  ")}{sf.Name} ({sf.SizeBytes:N0} B)";
+                            if (GUILayout.Button(label, GUI.skin.label))
+                            {
+                                _selectedSidecarPunchIndex = i;
+                                _ = DownloadSidecarPunchFileAsync(sf);
+                            }
+                        }
+                    }
+                    GUILayout.EndScrollView();
+                    _cardPreviewScroll = GUILayout.BeginScrollView(_cardPreviewScroll, GUILayout.ExpandWidth(true));
+                    GUILayout.TextArea(_cardPreviewText, _monoStyle, GUILayout.ExpandHeight(true));
+                    GUILayout.EndScrollView();
+                    GUILayout.EndHorizontal();
+                    return;
+                }
 
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Refresh Punched Decks", GUILayout.Width(160)))
@@ -2412,7 +2690,7 @@ namespace ComputerRoom.UI
                 GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
 
-                if (isRemote && !hasPunchPrefix)
+                if (isRemote && !hasPunchPrefix && !sidecarPunchReady)
                 {
                     GUILayout.Space(4);
                     GUILayout.BeginVertical(GUI.skin.box);
