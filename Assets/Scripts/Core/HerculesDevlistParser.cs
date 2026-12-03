@@ -169,13 +169,15 @@ namespace ComputerRoom.Core
             if (string.IsNullOrWhiteSpace(text))
                 return false;
 
-            var lineMatch = Regex.Match(text, @"Uptime\s+(.+)", RegexOptions.IgnoreCase);
+            // Use [ \t]+ (never \s+) so "HHC01603I uptime\n<TIMESTAMP> HHC02206I Uptime 02:04:11"
+            // never crosses the newline and captures the LOGOPT TIMESTAMP instead of the actual uptime.
+            var lineMatch = Regex.Match(text, @"HHC02206I[ \t]+Uptime[ \t]+([^\r\n]+)", RegexOptions.IgnoreCase);
+            if (!lineMatch.Success)
+                lineMatch = Regex.Match(text, @"\bUptime[ \t]+([^\r\n]+)", RegexOptions.IgnoreCase);
             if (!lineMatch.Success)
                 return false;
 
             string body = lineMatch.Groups[1].Value.Trim();
-            int nl = body.IndexOfAny(new[] { '\r', '\n' });
-            if (nl >= 0) body = body.Substring(0, nl).Trim();
 
             double totalSeconds = 0;
             bool matchedAny = false;
