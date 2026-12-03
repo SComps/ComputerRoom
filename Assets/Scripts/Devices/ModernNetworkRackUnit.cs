@@ -22,6 +22,8 @@ namespace ComputerRoom.Devices
         private float[] _ledPhase;
         private float[] _ledSpeed;
         private float _trafficBoostTimer;
+        private float _activityLevel01;
+        private float _targetActivity01;
         private long _lastPacketSum = -1;
         private float _ledTickAccum;
 
@@ -97,8 +99,25 @@ namespace ComputerRoom.Devices
                 pktSum += BoundNetworkDevices[i].TxPackets + BoundNetworkDevices[i].RxPackets + BoundNetworkDevices[i].IoCount;
 
             if ((_lastPacketSum >= 0 && pktSum > _lastPacketSum) || ioActivity)
+            {
                 _trafficBoostTimer = 2.2f;
+                long delta = _lastPacketSum >= 0 ? System.Math.Max(0, pktSum - _lastPacketSum) : 1;
+                float norm = Mathf.Clamp01(Mathf.Log10(1f + delta * 1.5f) / 2.2f);
+                _targetActivity01 = Mathf.Max(_targetActivity01, Mathf.Max(0.28f, norm));
+            }
             _lastPacketSum = pktSum;
+        }
+
+        /// <summary>
+        /// Continuously feeds real-time FICON (SIO/s + DASD/Tape I/O delta) or Ethernet (QETH tx/rx delta)
+        /// load intensity (0..1) so port LEDs blink proportionally faster & denser with real traffic.
+        /// </summary>
+        public void ReportActivityIntensity(float load01, bool burstHit)
+        {
+            float clamped = Mathf.Clamp01(load01);
+            _targetActivity01 = clamped;
+            if (burstHit || clamped > 0.15f)
+                _trafficBoostTimer = Mathf.Max(_trafficBoostTimer, 2.0f);
         }
 
         private void Update()
@@ -108,16 +127,23 @@ namespace ComputerRoom.Devices
             if (_mpb == null)
                 _mpb = new MaterialPropertyBlock();
 
+            float dt = Time.deltaTime;
             if (_trafficBoostTimer > 0f)
-                _trafficBoostTimer = Mathf.Max(0f, _trafficBoostTimer - Time.deltaTime);
+                _trafficBoostTimer = Mathf.Max(0f, _trafficBoostTimer - dt);
+            else
+                _targetActivity01 = Mathf.MoveTowards(_targetActivity01, 0f, dt * 0.45f);
+
+            _activityLevel01 = Mathf.Lerp(_activityLevel01, _targetActivity01, dt * 4.5f);
 
             // Throttle dense 35+ switch port LED updates to 20 Hz (cuts GPU PropertyBlock uploads 3-7x)
-            _ledTickAccum += Time.deltaTime;
+            _ledTickAccum += dt;
             if (_ledTickAccum < 0.05f)
                 return;
             _ledTickAccum = 0f;
 
-            float rateMult = _trafficBoostTimer > 0f ? 2.4f : 1.0f;
+            // Idle: calm slow heartbeat; Active: proportionally faster blink & higher active-port density
+            float rateMult = Mathf.Lerp(0.45f, 3.8f, _activityLevel01);
+            float activeThreshold = Mathf.Lerp(0.72f, -0.55f, _activityLevel01);
             float t = Time.time;
 
             for (int i = 0; i < _portLedRenderers.Count; i++)
@@ -125,11 +151,11 @@ namespace ComputerRoom.Devices
                 var r = _portLedRenderers[i];
                 if (r == null) continue;
 
-                // Realistic asynchronous link + packet-burst blink pattern
+                // Realistic asynchronous link + packet-burst blink pattern scaled by real traffic
                 float wave = Mathf.Sin(t * _ledSpeed[i] * rateMult + _ledPhase[i]);
-                float burst = Mathf.Sin(t * (_ledSpeed[i] * 0.37f) + _ledPhase[i] * 1.7f);
-                bool activeBlink = wave > (burst > 0.25f ? -0.35f : 0.35f);
-                bool amberHit = _trafficBoostTimer > 0f && (i % 5 == 0) && wave > 0.55f;
+                float burst = Mathf.Sin(t * (_ledSpeed[i] * 0.37f * rateMult) + _ledPhase[i] * 1.7f);
+                bool activeBlink = wave > (burst > 0.2f ? activeThreshold - 0.18f : activeThreshold + 0.18f);
+                bool amberHit = _activityLevel01 > 0.25f && (i % 4 == 0) && wave > Mathf.Lerp(0.75f, 0.15f, _activityLevel01);
 
                 Color c;
                 float intensity;

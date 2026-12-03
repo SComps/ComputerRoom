@@ -496,6 +496,9 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private readonly Dictionary<string, bool> _lastIntrqByCuu = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, long> _lastNetPacketsByCuu = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
         private async Task PollLiveTelemetryAsync()
         {
             if (_isPollingTelemetry || Client == null || Client.IsSimulated)
@@ -527,14 +530,67 @@ namespace ComputerRoom.Devices
                     LatestCpuPercent = telemetry.CpuPercent;
                 }
 
+                int ficonIoDelta = 0;
+                long netPacketDelta = 0;
+                bool ficonBurst = false;
+                bool netBurst = false;
+
                 foreach (var d in telemetry.Devices)
                 {
                     byCuu[d.CuuAddress] = d;
+                    int ioDelta = 0;
                     if (d.IoCount >= 0)
                     {
                         if (_lastSilentIoByCuu.TryGetValue(d.CuuAddress, out int prevIo) && d.IoCount > prevIo)
+                        {
+                            ioDelta = d.IoCount - prevIo;
                             d.IsBusy = true;
+                        }
                         _lastSilentIoByCuu[d.CuuAddress] = d.IoCount;
+                    }
+
+                    if (d.NetPackets >= 0)
+                    {
+                        if (_lastNetPacketsByCuu.TryGetValue(d.CuuAddress, out long prevPkts) && d.NetPackets > prevPkts)
+                        {
+                            netPacketDelta += (d.NetPackets - prevPkts);
+                            netBurst = true;
+                        }
+                        _lastNetPacketsByCuu[d.CuuAddress] = d.NetPackets;
+                    }
+
+                    if (d.DeviceClass == "DASD" || d.DeviceClass == "TAPE")
+                    {
+                        ficonIoDelta += ioDelta;
+                        if (d.IsBusy) ficonBurst = true;
+                    }
+                    else if (d.DeviceClass == "CTC" || d.DeviceClass == "OSA" || d.DeviceClass == "QETH" || d.DeviceClass == "NET" ||
+                             d.DeviceType.StartsWith("QETH") || d.DeviceType.StartsWith("OSA") || d.DeviceType.StartsWith("LCS") || d.DeviceType.StartsWith("CTCI"))
+                    {
+                        netPacketDelta += ioDelta;
+                        if (d.IsBusy || ioDelta > 0) netBurst = true;
+                    }
+
+                    // Intervention Required (intrq) rising-edge / active-pending alarm -> sound alarm & spin yellow beacon!
+                    bool intrqTrackedClass = d.DeviceClass == "TAPE" || d.DeviceClass == "RDR" || d.DeviceClass == "PCH" || d.DeviceClass == "PRT";
+                    if (intrqTrackedClass)
+                    {
+                        bool hadPrev = _lastIntrqByCuu.TryGetValue(d.CuuAddress, out bool prevIntrq);
+                        _lastIntrqByCuu[d.CuuAddress] = d.InterventionRequired;
+                        bool risingEdge = hadPrev && !prevIntrq && d.InterventionRequired;
+                        bool activePendingIntrq = d.InterventionRequired && (d.IsPending || d.IsBusy);
+                        if ((risingEdge || activePendingIntrq) && AlertSystem != null)
+                        {
+                            bool isTape = d.DeviceClass == "TAPE";
+                            bool isPrt = d.DeviceClass == "PRT";
+                            AlertSystem.TriggerAlert(
+                                OperatorAlertSeverity.Attention,
+                                wtor: false,
+                                tape: isTape,
+                                printer: isPrt,
+                                critical: false,
+                                message: $"INTERVENTION REQUIRED: {d.DeviceType} ({d.CuuAddress})");
+                        }
                     }
 
                     if (d.IsBusy)
@@ -549,6 +605,18 @@ namespace ComputerRoom.Devices
                         else if (d.DeviceClass == "PCH")
                             anyPunchBusy = true;
                     }
+                }
+
+                // Drive FICON Director & Ethernet Switch rack LEDs proportionally to live I/O & network traffic
+                if (FiconDirectorRack != null)
+                {
+                    float ficonLoad = Mathf.Clamp01(Mathf.Log10(1f + (telemetry.HasRates ? telemetry.SiosRate * 0.5f : 0f) + ficonIoDelta * 1.5f) / 1.9f);
+                    FiconDirectorRack.ReportActivityIntensity(ficonLoad, ficonBurst || ficonIoDelta > 0);
+                }
+                if (EthernetSwitchRack != null)
+                {
+                    float netLoad = Mathf.Clamp01(Mathf.Log10(1f + netPacketDelta * 2.0f) / 2.0f);
+                    EthernetSwitchRack.ReportActivityIntensity(netLoad, netBurst || netPacketDelta > 0);
                 }
 
                 // Detect any new MVS/Hercules console output as real system activity (catches fast sub-millisecond MVS bursts)
@@ -596,8 +664,8 @@ namespace ComputerRoom.Devices
 
                 foreach (var td in TapeDrives)
                 {
-                    if (td != null && byCuu.TryGetValue(td.CuuAddress, out var st) && st.IsBusy)
-                        td.TriggerActivity(2.2f);
+                    if (td != null && byCuu.TryGetValue(td.CuuAddress, out var st))
+                        td.ApplyTelemetryState(st);
                 }
 
                 foreach (var dasd in DasdUnits)

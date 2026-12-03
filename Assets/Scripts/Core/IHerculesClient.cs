@@ -520,22 +520,57 @@ namespace ComputerRoom.Core
             {
                 string flags = m.Groups[4].Value.Trim();
                 string assignment = UnescapeJsonString(m.Groups[5].Value);
+                string devClass = m.Groups[2].Value.Trim().ToUpperInvariant();
                 int ioCount = -1;
                 var ioM = System.Text.RegularExpressions.Regex.Match(assignment, @"IO\[(\d+)\]");
                 if (ioM.Success && int.TryParse(ioM.Groups[1].Value, out int parsedIo))
                     ioCount = parsedIo;
 
+                bool intrq = System.Text.RegularExpressions.Regex.IsMatch(
+                    assignment, @"\bintrq\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                bool readOnly = System.Text.RegularExpressions.Regex.IsMatch(
+                    assignment, @"\b(ro|readonly)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+                long tapeBlockPos = -1;
+                if (devClass == "TAPE")
+                {
+                    var blkM = System.Text.RegularExpressions.Regex.Match(
+                        assignment, @"\b(?:block|blk|pos)[=:\s\[]+(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (blkM.Success && long.TryParse(blkM.Groups[1].Value, out long parsedBlk))
+                        tapeBlockPos = parsedBlk;
+                    else if (System.Text.RegularExpressions.Regex.IsMatch(assignment, @"\bbot\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                        tapeBlockPos = 0;
+                }
+
+                long netPackets = -1;
+                var txM = System.Text.RegularExpressions.Regex.Match(assignment, @"\btx\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var rxM = System.Text.RegularExpressions.Regex.Match(assignment, @"\brx\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (txM.Success || rxM.Success)
+                {
+                    long tx = txM.Success && long.TryParse(txM.Groups[1].Value, out long tv) ? tv : 0;
+                    long rx = rxM.Success && long.TryParse(rxM.Groups[1].Value, out long rv) ? rv : 0;
+                    netPackets = tx + rx;
+                }
+
+                bool isPending = flags.IndexOf("pending", StringComparison.OrdinalIgnoreCase) >= 0;
+
                 devices.Add(new HerculesSilentDeviceState
                 {
                     CuuAddress = m.Groups[1].Value.Trim().ToUpperInvariant().PadLeft(4, '0'),
-                    DeviceClass = m.Groups[2].Value.Trim().ToUpperInvariant(),
+                    DeviceClass = devClass,
                     DeviceType = m.Groups[3].Value.Trim().ToUpperInvariant(),
                     StatusFlags = flags,
+                    AssignmentText = assignment,
                     IsOpen = flags.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0,
                     IsBusy = flags.IndexOf("busy", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             flags.IndexOf("pending", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             isPending ||
                              flags.IndexOf("active", StringComparison.OrdinalIgnoreCase) >= 0,
-                    IoCount = ioCount
+                    IsPending = isPending,
+                    InterventionRequired = intrq,
+                    IsReadOnly = readOnly,
+                    IoCount = ioCount,
+                    TapeBlockPos = tapeBlockPos,
+                    NetPackets = netPackets
                 });
             }
         }

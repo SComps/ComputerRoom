@@ -47,7 +47,13 @@ namespace ComputerRoom.Devices
         private float _loadBulbGlow;
         private float _readyBulbGlow;
         private float _onlineBulbGlow;
+        private Renderer _lampFileProtect;
         private float _busyBulbGlow;
+        private float _fileProtectGlow;
+        public bool IsFileProtected { get; private set; }
+        private long _lastTapeBlockPos = -1;
+        private float _spinDirection = 1f;       // +1 = forward, -1 = rewind/backspace
+        private float _rewindSpeedBoost = 1f;    // >1 during high-speed rewind to BOT
 
         private static Texture2D _texSupplyLoaded;
         private static Texture2D _texTakeupLoaded;
@@ -212,6 +218,7 @@ namespace ComputerRoom.Devices
 
             _lampPower  = MakeCyl("Lamp_Power",  mechRoot, new Vector3( 0.275f, 1.055f, 0.396f), new Vector3(0.022f, 0.005f, 0.022f), ledMat).GetComponent<Renderer>();
             _lampLoad   = MakeBox("Lamp_Load",   mechRoot, new Vector3( 0.168f, 1.054f, 0.396f), new Vector3(0.025f, 0.031f, 0.005f), ledMat).GetComponent<Renderer>();
+            _lampFileProtect = MakeBox("Lamp_FileProtect", mechRoot, new Vector3( 0.114f, 1.054f, 0.396f), new Vector3(0.025f, 0.031f, 0.005f), ledMat).GetComponent<Renderer>();
             _lampReady  = MakeCyl("Lamp_Ready",  mechRoot, new Vector3(-0.211f, 1.055f, 0.396f), new Vector3(0.013f, 0.005f, 0.013f), ledMat).GetComponent<Renderer>();
             _lampOnline = MakeCyl("Lamp_Online", mechRoot, new Vector3(-0.248f, 1.055f, 0.396f), new Vector3(0.013f, 0.005f, 0.013f), ledMat).GetComponent<Renderer>();
             _lampBusy   = MakeCyl("Lamp_Busy",   mechRoot, new Vector3(-0.287f, 1.055f, 0.396f), new Vector3(0.013f, 0.005f, 0.013f), ledMat).GetComponent<Renderer>();
@@ -238,6 +245,7 @@ namespace ComputerRoom.Devices
             _capstanPivot = mechRoot.Find("CapstanPivot");
             _lampPower  = mechRoot.Find("Lamp_Power")?.GetComponent<Renderer>();
             _lampLoad   = mechRoot.Find("Lamp_Load")?.GetComponent<Renderer>();
+            _lampFileProtect = mechRoot.Find("Lamp_FileProtect")?.GetComponent<Renderer>();
             _lampReady  = mechRoot.Find("Lamp_Ready")?.GetComponent<Renderer>();
             _lampOnline = mechRoot.Find("Lamp_Online")?.GetComponent<Renderer>();
             _lampBusy   = mechRoot.Find("Lamp_Busy")?.GetComponent<Renderer>();
@@ -669,6 +677,40 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public void ApplyTelemetryState(ComputerRoom.Core.HerculesSilentDeviceState st)
+        {
+            if (st == null) return;
+            IsFileProtected = HasTapeMounted && st.IsReadOnly;
+
+            if (st.TapeBlockPos >= 0)
+            {
+                if (_lastTapeBlockPos >= 0)
+                {
+                    if (st.TapeBlockPos > _lastTapeBlockPos)
+                    {
+                        _spinDirection = 1f;
+                        _rewindSpeedBoost = 1f;
+                        TriggerActivity(2.2f);
+                    }
+                    else if (st.TapeBlockPos < _lastTapeBlockPos)
+                    {
+                        _spinDirection = -1f;
+                        _rewindSpeedBoost = st.TapeBlockPos == 0 ? 1.85f : 1.25f;
+                        TriggerActivity(2.4f);
+                    }
+                }
+                _lastTapeBlockPos = st.TapeBlockPos;
+            }
+            else if (st.IsBusy)
+            {
+                _spinDirection = 1f;
+                _rewindSpeedBoost = 1f;
+            }
+
+            if (st.IsBusy)
+                TriggerActivity(2.2f);
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -705,7 +747,9 @@ namespace ComputerRoom.Devices
                     float burstWave = Mathf.Sin(_servoPhase);
                     float fastJitter = Mathf.Sin(_servoPhase * 2.7f) * 0.35f;
                     float servoPulse = Mathf.Clamp01((burstWave + 0.35f) * 1.15f);
-                    float dirSign = (Mathf.Sin(_servoPhase * 0.31f) > -0.78f) ? 1f : -0.45f; // Occasional short backspace/retry twitch
+                    float dirSign = _spinDirection < 0f
+                        ? -_rewindSpeedBoost
+                        : ((Mathf.Sin(_servoPhase * 0.31f) > -0.78f) ? 1f : -0.45f);
 
                     float targetLeftDepth = 0.54f - burstWave * 0.24f - fastJitter * 0.08f;
                     float targetRightDepth = 0.56f + burstWave * 0.24f + fastJitter * 0.07f;
@@ -741,7 +785,8 @@ namespace ComputerRoom.Devices
                 UpdateVacuumLoopGeometry();
             }
 
-            if (wasBusy != busy || busy || _busyBulbGlow > 0.001f || _loadBulbGlow > 0.001f)
+            float fpTarget = IsFileProtected ? 1f : 0f;
+            if (wasBusy != busy || busy || _busyBulbGlow > 0.001f || _loadBulbGlow > 0.001f || Mathf.Abs(_fileProtectGlow - fpTarget) > 0.001f)
                 UpdateLed();
 
             if (_whisperSource != null)
@@ -818,6 +863,7 @@ namespace ComputerRoom.Devices
             bool isReady = HasTapeMounted && !_isAirLoading;
 
             _loadBulbGlow   = StepIncandescent(_loadBulbGlow,   _isAirLoading ? (busyPulse ? 1f : 0.55f) : 0f, dt);
+            _fileProtectGlow = StepIncandescent(_fileProtectGlow, IsFileProtected ? 1f : 0f, dt);
             _readyBulbGlow  = StepIncandescent(_readyBulbGlow,  isReady ? 1f : 0f, dt);
             _onlineBulbGlow = StepIncandescent(_onlineBulbGlow, isOnline ? 1f : 0f, dt);
             _busyBulbGlow   = StepIncandescent(_busyBulbGlow,   busyNow ? (busyPulse ? 1f : 0.40f) : 0f, dt);
@@ -826,6 +872,8 @@ namespace ComputerRoom.Devices
             ApplyIncandescentBulb(_lampPower,  new Color(0.20f, 0.05f, 0.04f), new Color(1.00f, 0.30f, 0.16f), 1.0f, 1.55f);
             // LOAD: warm incandescent olive-green pushbutton lens during air-loading
             ApplyIncandescentBulb(_lampLoad,   new Color(0.11f, 0.28f, 0.12f), new Color(0.55f, 0.92f, 0.32f), _loadBulbGlow, 1.95f);
+            // FILE PROTECT: warm amber-gold incandescent lens when mounted read-only (no write-ring)
+            ApplyIncandescentBulb(_lampFileProtect, new Color(0.20f, 0.14f, 0.05f), new Color(1.00f, 0.78f, 0.24f), _fileProtectGlow, 1.95f);
             // READY: warm vintage yellow-green tungsten jewel
             ApplyIncandescentBulb(_lampReady,  new Color(0.08f, 0.14f, 0.07f), new Color(0.52f, 0.90f, 0.30f), _readyBulbGlow, 1.85f);
             // ONLINE: warm golden-amber tungsten jewel

@@ -87,9 +87,15 @@ namespace ComputerRoom.Core
         public string DeviceClass = "";
         public string DeviceType = "";
         public string StatusFlags = "";
+        public string AssignmentText = "";
         public bool IsOpen;
         public bool IsBusy;
+        public bool IsPending;
+        public bool InterventionRequired;
+        public bool IsReadOnly;
         public int IoCount = -1;
+        public long TapeBlockPos = -1;
+        public long NetPackets = -1;
     }
 
     [Serializable]

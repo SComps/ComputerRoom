@@ -218,18 +218,49 @@ namespace ComputerRoom.Devices
 
                 if (_mpb == null) _mpb = new MaterialPropertyBlock();
 
-                float combinedLoad = Mathf.Max(_cpuLoad01, _ioLoad01);
-                float waveSpeed = Mathf.Lerp(1.4f, 8.5f, combinedLoad);
+                // Drive the 10 vertical green light-bar segments as a live CPU load meter in 10% increments
+                // (bottom segment = 1-10%, ..., top segment = 91-100%, with 1 calm idle segment lit when running).
+                int segCount = _zGreenBarRenderers.Count;
+                float effectiveCpuPct = _hasLiveRates
+                    ? (_cpuPercent > 0 ? _cpuPercent : _cpuLoad01 * 100f)
+                    : (_cpuLoad01 * 100f);
+                int litSegments = IsRunning
+                    ? Mathf.Clamp(Mathf.CeilToInt(effectiveCpuPct / (100f / segCount)), 1, segCount)
+                    : 0;
+
                 float t = Time.time;
-                for (int i = 0; i < _zGreenBarRenderers.Count; i++)
+                float pulseSpeed = Mathf.Lerp(2.2f, 7.5f, _cpuLoad01);
+                Color litGreen = new Color(0.14f, 0.96f, 0.30f);
+                Color dimGlass = new Color(0.03f, 0.12f, 0.05f);
+                Color haltedAmber = new Color(0.45f, 0.35f, 0.12f);
+
+                for (int i = 0; i < segCount; i++)
                 {
                     var r = _zGreenBarRenderers[i];
                     if (r == null) continue;
-                    float wave = 0.5f + 0.5f * Mathf.Sin(t * waveSpeed - i * 0.55f);
-                    float minInt = Mathf.Lerp(0.90f, 1.85f, combinedLoad);
-                    float maxInt = Mathf.Lerp(1.45f, 3.80f, combinedLoad);
-                    float intensity = IsRunning ? Mathf.Lerp(minInt, maxInt, wave) : 0.2f;
-                    Color c = IsRunning ? new Color(0.14f, 0.96f, 0.30f) : new Color(0.45f, 0.35f, 0.12f);
+
+                    Color c;
+                    float intensity;
+                    if (!IsRunning)
+                    {
+                        c = haltedAmber;
+                        intensity = 0.22f;
+                    }
+                    else if (i < litSegments)
+                    {
+                        bool isTopActive = (i == litSegments - 1);
+                        float shimmer = isTopActive
+                            ? (0.78f + 0.22f * Mathf.Sin(t * pulseSpeed))
+                            : (0.92f + 0.08f * Mathf.Sin(t * 2.4f - i * 0.45f));
+                        c = litGreen;
+                        intensity = (isTopActive ? 2.85f : 2.15f) * shimmer;
+                    }
+                    else
+                    {
+                        c = dimGlass;
+                        intensity = 0.06f;
+                    }
+
                     r.GetPropertyBlock(_mpb);
                     _mpb.SetColor(BaseColorId, c);
                     _mpb.SetColor(EmissionColorId, c * intensity);
