@@ -956,6 +956,13 @@ namespace ComputerRoom.Devices
                     if (!has0009 && candidate3270s.Count > 0)
                     {
                         var pool = ungrouped3270s.Count > 0 ? ungrouped3270s : candidate3270s;
+                        if (ungrouped3270s.Count > 0)
+                        {
+                            // Claim all ungrouped z/OS MCS console 3270s (e.g. host-occupied 0060 + 0061)
+                            // so occupied consoles are never shown as user desks and the 6 standby user terminals appear.
+                            foreach (var u in ungrouped3270s)
+                                claimedConsoleCuus.Add(u.CuuAddress);
+                        }
                         string[] canonicalZosConsoles = { "0700", "0701", "0060", "0061", "0900" };
 
                         // First pass: unconnected canonical z/OS console CUU

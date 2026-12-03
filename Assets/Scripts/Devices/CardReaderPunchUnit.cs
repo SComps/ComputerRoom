@@ -97,19 +97,41 @@ namespace ComputerRoom.Devices
             if (ledMat == null)
                 return;
 
-            Vector3 basePos = readyTf.localPosition;
-            Vector3 baseScale = readyTf.localScale;
-            float stepX = baseScale.x + 0.012f;
+            bool is3505 = lampParent == VisualRoot;
+            Vector3 bulbScale = new Vector3(0.020f, 0.011f, 0.008f);
+            readyTf.localScale = bulbScale;
+
+            Vector3 readyPos, feedPos, powerPos;
+            if (is3505)
+            {
+                // OperatorPanel3505 faces +Z (rot Y=180): +X is texture-left (px 0..180, open bezel),
+                // while px 190..450 (local x = +0.21..+0.05) holds the green "3505 CARD READER" LED display.
+                // Place all 3 compact incandescent bulbs in the open top-left margin (px 50..140 -> x = +0.295..+0.241).
+                readyPos = new Vector3(0.295f, 1.098f, 0.376f);
+                feedPos  = new Vector3(0.268f, 1.098f, 0.376f);
+                powerPos = new Vector3(0.241f, 1.098f, 0.376f);
+            }
+            else
+            {
+                // OperatorPanel3525 faces +Z (rot Y=180): "3525 CARD PUNCH" occupies px 56..300 (+0.115..-0.025).
+                // Place the 3 compact bulbs in the open top-right end of the status bar (px 345..450 -> x = -0.055..-0.109).
+                readyPos = new Vector3(-0.055f, 0.045f, 0.021f);
+                feedPos  = new Vector3(-0.082f, 0.045f, 0.021f);
+                powerPos = new Vector3(-0.109f, 0.045f, 0.021f);
+            }
+            readyTf.localPosition = readyPos;
 
             var existingFeed = lampParent.Find("CardFeedBulb");
             _feedLamp = existingFeed != null
                 ? existingFeed.GetComponent<Renderer>()
-                : CreateBulb("CardFeedBulb", lampParent, basePos + new Vector3(stepX, 0f, 0f), baseScale, ledMat);
+                : CreateBulb("CardFeedBulb", lampParent, feedPos, bulbScale, ledMat);
+            if (_feedLamp != null) { _feedLamp.transform.localPosition = feedPos; _feedLamp.transform.localScale = bulbScale; }
 
             var existingPower = lampParent.Find("CardPowerBulb");
             _powerLamp = existingPower != null
                 ? existingPower.GetComponent<Renderer>()
-                : CreateBulb("CardPowerBulb", lampParent, basePos + new Vector3(stepX * 2f, 0f, 0f), baseScale, ledMat);
+                : CreateBulb("CardPowerBulb", lampParent, powerPos, bulbScale, ledMat);
+            if (_powerLamp != null) { _powerLamp.transform.localPosition = powerPos; _powerLamp.transform.localScale = bulbScale; }
         }
 
         private static Renderer CreateBulb(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
