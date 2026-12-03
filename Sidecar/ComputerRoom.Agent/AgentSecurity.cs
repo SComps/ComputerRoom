@@ -197,14 +197,15 @@ public sealed class AgentSecurityManager
         byte[] sharedSecret;
         try
         {
-            using var serverEcdh = AgentCrypto.CreateEphemeralP256();
-            serverPubBytes = AgentCrypto.ExportUncompressedPublicKey(serverEcdh);
-            sharedSecret = AgentCrypto.DeriveSharedSecret(serverEcdh, clientPubBytes);
+            var (serverPriv, serverPub) = AgentCrypto.CreateEphemeralX25519();
+            serverPubBytes = serverPub;
+            sharedSecret = AgentCrypto.DeriveX25519SharedSecret(serverPriv, clientPubBytes);
+            CryptographicOperations.ZeroMemory(serverPriv);
         }
         catch (Exception ex)
         {
             RecordFailure(clientIp);
-            error = $"ECDH key agreement failed: {ex.Message}";
+            error = $"X25519 key agreement failed: {ex.Message}";
             return false;
         }
 

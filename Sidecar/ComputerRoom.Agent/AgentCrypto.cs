@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -6,8 +7,8 @@ namespace ComputerRoom.Agent;
 
 /// <summary>
 /// Cross-platform cryptographic primitives shared between ComputerRoom.Agent (.NET 10)
-/// and the Unity client (netstandard2.1):
-///   - Ephemeral ECDH P-256 key agreement (raw 65-byte uncompressed SEC1 point 0x04 || X || Y)
+/// and the Unity client (Mono / IL2CPP / netstandard2.1):
+///   - Ephemeral X25519 (RFC 7748 Curve25519) ECDH key agreement in pure C# (zero OS/Mono dependencies)
 ///   - HKDF-SHA256 (RFC 5869) deriving separate macKey (32B) and encKey (32B)
 ///   - Chunked AES-256-CBC + Encrypt-then-MAC (HMAC-SHA256) streaming cipher
 /// </summary>
@@ -15,40 +16,121 @@ public static class AgentCrypto
 {
     public const int ChunkPlaintextSize = 64 * 1024; // 64 KiB per chunk
     private static readonly byte[] StreamMagic = Encoding.ASCII.GetBytes("CRENC1"); // 6 bytes
+    private static readonly BigInteger P25519 = (BigInteger.One << 255) - 19;
+    private static readonly BigInteger A24 = new BigInteger(121665);
+    private static readonly byte[] X25519BasePoint = CreateBasePoint();
 
-    public static ECDiffieHellman CreateEphemeralP256() =>
-        ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-
-    public static byte[] ExportUncompressedPublicKey(ECDiffieHellman ecdh)
+    private static byte[] CreateBasePoint()
     {
-        var p = ecdh.ExportParameters(includePrivateParameters: false);
-        byte[] x = Pad32(p.Q.X!);
-        byte[] y = Pad32(p.Q.Y!);
-        byte[] raw = new byte[65];
-        raw[0] = 0x04;
-        Buffer.BlockCopy(x, 0, raw, 1, 32);
-        Buffer.BlockCopy(y, 0, raw, 33, 32);
-        return raw;
+        byte[] bp = new byte[32];
+        bp[0] = 9;
+        return bp;
     }
 
-    public static byte[] DeriveSharedSecret(ECDiffieHellman localEcdh, byte[] peerUncompressed65)
+    public static (byte[] privateKey32, byte[] publicKey32) CreateEphemeralX25519()
     {
-        if (peerUncompressed65 == null || peerUncompressed65.Length != 65 || peerUncompressed65[0] != 0x04)
-            throw new CryptographicException("Invalid uncompressed P-256 public key.");
+        byte[] priv = RandomNumberGenerator.GetBytes(32);
+        byte[] pub = X25519ScalarMult(priv, X25519BasePoint);
+        return (priv, pub);
+    }
 
-        byte[] x = new byte[32];
-        byte[] y = new byte[32];
-        Buffer.BlockCopy(peerUncompressed65, 1, x, 0, 32);
-        Buffer.BlockCopy(peerUncompressed65, 33, y, 0, 32);
+    public static byte[] DeriveX25519SharedSecret(byte[] localPrivateKey32, byte[] peerPublicKey32)
+    {
+        if (localPrivateKey32 == null || localPrivateKey32.Length != 32)
+            throw new CryptographicException("Invalid X25519 private key length.");
+        if (peerPublicKey32 == null || peerPublicKey32.Length != 32)
+            throw new CryptographicException("Invalid X25519 public key length (expected 32 bytes).");
 
-        var peerParams = new ECParameters
+        byte[] shared = X25519ScalarMult(localPrivateKey32, peerPublicKey32);
+        bool allZero = true;
+        for (int i = 0; i < shared.Length; i++)
+            if (shared[i] != 0) { allZero = false; break; }
+        if (allZero)
+            throw new CryptographicException("Rejected low-order X25519 public key.");
+        return shared;
+    }
+
+    /// <summary>
+    /// RFC 7748 Section 5 X25519 Montgomery ladder over GF(2^255 - 19).
+    /// </summary>
+    public static byte[] X25519ScalarMult(byte[] scalar32, byte[] uCoord32)
+    {
+        byte[] kBytes = new byte[32];
+        Buffer.BlockCopy(scalar32, 0, kBytes, 0, 32);
+        kBytes[0] &= 248;
+        kBytes[31] &= 127;
+        kBytes[31] |= 64;
+
+        byte[] uBytes = new byte[32];
+        Buffer.BlockCopy(uCoord32, 0, uBytes, 0, 32);
+        uBytes[31] &= 127;
+
+        BigInteger x1 = FromUnsignedLittleEndian(uBytes) % P25519;
+        BigInteger x2 = BigInteger.One;
+        BigInteger z2 = BigInteger.Zero;
+        BigInteger x3 = x1;
+        BigInteger z3 = BigInteger.One;
+        int swap = 0;
+
+        for (int t = 254; t >= 0; t--)
         {
-            Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint { X = x, Y = y }
-        };
+            int kt = (kBytes[t >> 3] >> (t & 7)) & 1;
+            swap ^= kt;
+            if (swap != 0)
+            {
+                (x2, x3) = (x3, x2);
+                (z2, z3) = (z3, z2);
+            }
+            swap = kt;
 
-        using var peer = ECDiffieHellman.Create(peerParams);
-        return localEcdh.DeriveKeyMaterial(peer.PublicKey);
+            BigInteger a = Mod(x2 + z2);
+            BigInteger aa = Mod(a * a);
+            BigInteger b = Mod(x2 - z2);
+            BigInteger bb = Mod(b * b);
+            BigInteger e = Mod(aa - bb);
+            BigInteger c = Mod(x3 + z3);
+            BigInteger d = Mod(x3 - z3);
+            BigInteger da = Mod(d * a);
+            BigInteger cb = Mod(c * b);
+            BigInteger x3n = Mod(da + cb);
+            x3 = Mod(x3n * x3n);
+            BigInteger z3n = Mod(da - cb);
+            z3 = Mod(x1 * Mod(z3n * z3n));
+            x2 = Mod(aa * bb);
+            z2 = Mod(e * Mod(aa + Mod(A24 * e)));
+        }
+
+        if (swap != 0)
+        {
+            (x2, x3) = (x3, x2);
+            (z2, z3) = (z3, z2);
+        }
+
+        BigInteger invZ2 = BigInteger.ModPow(z2, P25519 - 2, P25519);
+        BigInteger result = Mod(x2 * invZ2);
+        return ToUnsignedLittleEndian32(result);
+    }
+
+    private static BigInteger Mod(BigInteger v)
+    {
+        BigInteger r = v % P25519;
+        return r.Sign < 0 ? r + P25519 : r;
+    }
+
+    private static BigInteger FromUnsignedLittleEndian(byte[] bytes32)
+    {
+        byte[] padded = new byte[33];
+        Buffer.BlockCopy(bytes32, 0, padded, 0, 32);
+        return new BigInteger(padded);
+    }
+
+    private static byte[] ToUnsignedLittleEndian32(BigInteger v)
+    {
+        byte[] raw = v.ToByteArray();
+        byte[] dst = new byte[32];
+        int copyLen = Math.Min(raw.Length, 32);
+        Buffer.BlockCopy(raw, 0, dst, 0, copyLen);
+        return dst;
     }
 
     /// <summary>

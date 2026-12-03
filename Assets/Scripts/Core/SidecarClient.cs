@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -104,9 +105,10 @@ namespace ComputerRoom.Core
                     return false;
                 }
 
-                // 2. Ephemeral ECDH P-256 keypair + client nonce
-                using var clientEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-                byte[] clientPub = ExportUncompressedPublicKey(clientEcdh);
+                // 2. Ephemeral X25519 (RFC 7748) keypair + client nonce (pure C#, zero Mono/OS dependencies)
+                byte[] clientPriv = new byte[32];
+                using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(clientPriv);
+                byte[] clientPub = X25519ScalarMult(clientPriv, X25519BasePoint);
                 string clientPubB64 = Convert.ToBase64String(clientPub);
                 string clientNonce = RandomHex(16);
 
@@ -131,13 +133,14 @@ namespace ComputerRoom.Core
 
                 if (string.IsNullOrEmpty(challengeId) || string.IsNullOrEmpty(serverNonce) || string.IsNullOrEmpty(serverPubB64))
                 {
-                    StatusMessage = $"Remote sidecar agent ({_baseUrl}) returned an invalid ECDH challenge.";
+                    StatusMessage = $"Remote sidecar agent ({_baseUrl}) returned an invalid X25519 challenge.";
                     return false;
                 }
 
                 // 3. Derive shared secret + (macKey, encKey) locally — never transmitted!
                 byte[] serverPub = Convert.FromBase64String(serverPubB64);
-                byte[] sharedSecret = DeriveSharedSecret(clientEcdh, serverPub);
+                byte[] sharedSecret = DeriveX25519SharedSecret(clientPriv, serverPub);
+                Array.Clear(clientPriv, 0, clientPriv.Length);
                 DeriveSessionKeys(sharedSecret, token, clientNonce, serverNonce, out byte[] macKey, out byte[] encKey);
                 Array.Clear(sharedSecret, 0, sharedSecret.Length);
 
@@ -176,12 +179,22 @@ namespace ComputerRoom.Core
                 _sessionId = sessionId;
                 _macKey = macKey;
                 _encKey = encKey;
-                StatusMessage = $"Remote sidecar agent encrypted session active ({_baseUrl}, ECDH+AES-256).";
+                StatusMessage = $"Remote sidecar agent encrypted session active ({_baseUrl}, X25519+AES-256).";
                 return true;
             }
-            catch
+            catch (HttpRequestException)
             {
                 StatusMessage = $"Remote sidecar agent ({_baseUrl}) is not running — remote file access is unavailable.";
+                return false;
+            }
+            catch (TaskCanceledException)
+            {
+                StatusMessage = $"Remote sidecar agent ({_baseUrl}) timed out — remote file access is unavailable.";
+                return false;
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Remote sidecar handshake error ({_baseUrl}): {ex.Message}";
                 return false;
             }
         }
@@ -371,34 +384,108 @@ namespace ComputerRoom.Core
             return req;
         }
 
-        // --- Crypto helpers matching AgentCrypto.cs byte-for-byte ---
+        // --- Pure-C# RFC 7748 X25519 + HKDF-SHA256 + CRENC1 helpers matching AgentCrypto.cs byte-for-byte ---
 
-        private static byte[] ExportUncompressedPublicKey(ECDiffieHellman ecdh)
+        private static readonly BigInteger P25519 = (BigInteger.One << 255) - 19;
+        private static readonly BigInteger A24 = new BigInteger(121665);
+        private static readonly byte[] X25519BasePoint = CreateBasePoint();
+
+        private static byte[] CreateBasePoint()
         {
-            var p = ecdh.ExportParameters(false);
-            byte[] x = Pad32(p.Q.X);
-            byte[] y = Pad32(p.Q.Y);
-            byte[] raw = new byte[65];
-            raw[0] = 0x04;
-            Buffer.BlockCopy(x, 0, raw, 1, 32);
-            Buffer.BlockCopy(y, 0, raw, 33, 32);
-            return raw;
+            byte[] bp = new byte[32];
+            bp[0] = 9;
+            return bp;
         }
 
-        private static byte[] DeriveSharedSecret(ECDiffieHellman localEcdh, byte[] peerUncompressed65)
+        private static byte[] DeriveX25519SharedSecret(byte[] localPriv32, byte[] peerPub32)
         {
-            if (peerUncompressed65 == null || peerUncompressed65.Length != 65 || peerUncompressed65[0] != 0x04)
-                throw new CryptographicException("Invalid P-256 public key.");
-            byte[] x = new byte[32];
-            byte[] y = new byte[32];
-            Buffer.BlockCopy(peerUncompressed65, 1, x, 0, 32);
-            Buffer.BlockCopy(peerUncompressed65, 33, y, 0, 32);
-            using var peer = ECDiffieHellman.Create(new ECParameters
+            if (peerPub32 == null || peerPub32.Length != 32)
+                throw new CryptographicException("Invalid X25519 public key length.");
+            byte[] shared = X25519ScalarMult(localPriv32, peerPub32);
+            bool allZero = true;
+            for (int i = 0; i < shared.Length; i++)
+                if (shared[i] != 0) { allZero = false; break; }
+            if (allZero) throw new CryptographicException("Rejected low-order X25519 public key.");
+            return shared;
+        }
+
+        private static byte[] X25519ScalarMult(byte[] scalar32, byte[] uCoord32)
+        {
+            byte[] kBytes = new byte[32];
+            Buffer.BlockCopy(scalar32, 0, kBytes, 0, 32);
+            kBytes[0] &= 248;
+            kBytes[31] &= 127;
+            kBytes[31] |= 64;
+
+            byte[] uBytes = new byte[32];
+            Buffer.BlockCopy(uCoord32, 0, uBytes, 0, 32);
+            uBytes[31] &= 127;
+
+            BigInteger x1 = FromUnsignedLittleEndian(uBytes) % P25519;
+            BigInteger x2 = BigInteger.One;
+            BigInteger z2 = BigInteger.Zero;
+            BigInteger x3 = x1;
+            BigInteger z3 = BigInteger.One;
+            int swap = 0;
+
+            for (int t = 254; t >= 0; t--)
             {
-                Curve = ECCurve.NamedCurves.nistP256,
-                Q = new ECPoint { X = x, Y = y }
-            });
-            return localEcdh.DeriveKeyMaterial(peer.PublicKey);
+                int kt = (kBytes[t >> 3] >> (t & 7)) & 1;
+                swap ^= kt;
+                if (swap != 0)
+                {
+                    BigInteger tx = x2; x2 = x3; x3 = tx;
+                    BigInteger tz = z2; z2 = z3; z3 = tz;
+                }
+                swap = kt;
+
+                BigInteger a = ModP(x2 + z2);
+                BigInteger aa = ModP(a * a);
+                BigInteger b = ModP(x2 - z2);
+                BigInteger bb = ModP(b * b);
+                BigInteger e = ModP(aa - bb);
+                BigInteger c = ModP(x3 + z3);
+                BigInteger d = ModP(x3 - z3);
+                BigInteger da = ModP(d * a);
+                BigInteger cb = ModP(c * b);
+                BigInteger x3n = ModP(da + cb);
+                x3 = ModP(x3n * x3n);
+                BigInteger z3n = ModP(da - cb);
+                z3 = ModP(x1 * ModP(z3n * z3n));
+                x2 = ModP(aa * bb);
+                z2 = ModP(e * ModP(aa + ModP(A24 * e)));
+            }
+
+            if (swap != 0)
+            {
+                BigInteger tx = x2; x2 = x3; x3 = tx;
+                BigInteger tz = z2; z2 = z3; z3 = tz;
+            }
+
+            BigInteger invZ2 = BigInteger.ModPow(z2, P25519 - 2, P25519);
+            return ToUnsignedLittleEndian32(ModP(x2 * invZ2));
+        }
+
+        private static BigInteger ModP(BigInteger v)
+        {
+            BigInteger r = v % P25519;
+            return r.Sign < 0 ? r + P25519 : r;
+        }
+
+        private static BigInteger FromUnsignedLittleEndian(byte[] bytes32)
+        {
+            byte[] padded = new byte[33];
+            Buffer.BlockCopy(bytes32, 0, padded, 0, 32);
+            return new BigInteger(padded);
+        }
+
+        private static byte[] ToUnsignedLittleEndian32(BigInteger v)
+        {
+            byte[] raw = v.ToByteArray();
+            byte[] dst = new byte[32];
+            int copyLen = Math.Min(raw.Length, 32);
+            Buffer.BlockCopy(raw, 0, dst, 0, copyLen);
+            return dst;
         }
 
         private static void DeriveSessionKeys(byte[] ecdhShared, string apiToken, string clientNonce, string serverNonce, out byte[] macKey, out byte[] encKey)
