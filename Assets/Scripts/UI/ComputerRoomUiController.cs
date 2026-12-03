@@ -2204,6 +2204,39 @@ namespace ComputerRoom.UI
                     }
 
                     RefreshTapeList();
+                    if (mgr.IsRemoteHerculesHost && mgr.IsSidecarAvailable)
+                    {
+                        string remoteRel = string.IsNullOrEmpty(_sidecarTapeSubdir) ? fname : $"{_sidecarTapeSubdir}/{fname}";
+                        _actionFeedback = $"Uploading {fname} to remote host via encrypted sidecar...";
+                        var upRes = await mgr.Sidecar.UploadFileAsync("tapes", remoteRel, fullPath, overwrite: false);
+                        if (!upRes.Success)
+                        {
+                            _actionFeedback = $"Created local tape {fname}, but encrypted sidecar upload failed: {upRes.ErrorMessage}";
+                            return;
+                        }
+                        await RefreshSidecarTapeListAsync();
+
+                        if (_tapeAutoMountAfterCreate && !string.IsNullOrWhiteSpace(targetCuu) && mgr.Client != null)
+                        {
+                            string remoteHostPath = upRes.HostPath;
+                            if (library3494 != null)
+                                _actionFeedback = await library3494.MountCartridgeAsync(targetCuu, remoteHostPath);
+                            else
+                            {
+                                var mRes = await mgr.TapeService.MountTapeAsync(mgr.Client, targetCuu, remoteHostPath);
+                                _actionFeedback = mRes.Success
+                                    ? $"Created, uploaded (encrypted) & loaded {fname} on {targetCuu}."
+                                    : $"Uploaded {fname}, but load failed: {mRes.ErrorMessage}";
+                                _ = SyncHerculesNowAsync();
+                            }
+                        }
+                        else
+                        {
+                            _actionFeedback = $"Created & uploaded {fname} ({upRes.BytesTransferred:N0} bytes) to remote host via encrypted sidecar.";
+                        }
+                        return;
+                    }
+
                     if (_tapeAutoMountAfterCreate && !string.IsNullOrWhiteSpace(targetCuu) && mgr.Client != null)
                     {
                         string loadPath = fullPath;
@@ -2793,6 +2826,34 @@ namespace ComputerRoom.UI
 
         private void DrawTapeLibrary3494Body(TapeLibrary3494Unit lib)
         {
+            var mgr = RoomDeviceManager.Instance;
+            bool sidecarReady = mgr != null && mgr.IsSidecarAvailable;
+
+            if (sidecarReady)
+            {
+                GUILayout.BeginHorizontal(GUI.skin.box);
+                GUI.contentColor = new Color(0.45f, 1.0f, 0.58f);
+                GUILayout.Label("Encrypted Sidecar Active (X25519 + AES-256)", GUILayout.Width(295));
+                GUI.contentColor = Color.white;
+                GUI.backgroundColor = _tapeUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("Remote Host (Sidecar)", GUILayout.Width(160)))
+                {
+                    _tapeUseSidecarView = true;
+                    _ = RefreshSidecarTapeListAsync();
+                }
+                GUI.backgroundColor = !_tapeUseSidecarView ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+                if (GUILayout.Button("Local Machine", GUILayout.Width(115)))
+                    _tapeUseSidecarView = false;
+                GUI.backgroundColor = Color.white;
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4);
+            }
+            else
+            {
+                _tapeUseSidecarView = false;
+            }
+
             GUILayout.BeginHorizontal();
             bool newAuto = GUILayout.Toggle(lib.AutoMountEnabled, " Auto-Mount on IEF233A / IEC501A (devinit subsystem)", GUILayout.Width(370));
             if (newAuto != lib.AutoMountEnabled)
@@ -2808,12 +2869,15 @@ namespace ComputerRoom.UI
             {
                 _showCreateTapePanel = !_showCreateTapePanel;
                 if (_showCreateTapePanel)
-                    _tapeUseRemoteHetinit = RoomDeviceManager.Instance?.Config?.IsRemoteProfile ?? false;
+                    _tapeUseRemoteHetinit = (mgr != null && mgr.IsRemoteHerculesHost && !sidecarReady && string.IsNullOrWhiteSpace(mgr.Config?.RemoteTapePathPrefix));
             }
             GUI.backgroundColor = Color.white;
             if (GUILayout.Button("Refresh Vault", GUILayout.Width(115)))
             {
-                _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
+                if (_tapeUseSidecarView && sidecarReady)
+                    _ = RefreshSidecarTapeListAsync();
+                else
+                    _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
                 _ = SyncHerculesNowAsync();
             }
             GUILayout.EndHorizontal();
@@ -2845,9 +2909,9 @@ namespace ComputerRoom.UI
                     bool sel = i == _selected3494DriveIdx;
                     if (GUILayout.Button(sel ? $"▶ {d.CuuAddress} ({d.DeviceType})" : $"  {d.CuuAddress} ({d.DeviceType})", GUILayout.Width(160)))
                         _selected3494DriveIdx = i;
-                    GUILayout.Label(d.HasMediaMounted ? $"Mounted: {System.IO.Path.GetFileName(d.AttachedResource)} (IO {d.IoCount:N0})" : "Empty / Ready");
+                    GUILayout.Label(d.HasMediaMounted ? $"Loaded: {System.IO.Path.GetFileName(d.AttachedResource)} (IO {d.IoCount:N0})" : "Empty / Ready");
                     GUILayout.FlexibleSpace();
-                    if (d.HasMediaMounted && GUILayout.Button("Dismount", GUILayout.Width(90)))
+                    if (d.HasMediaMounted && GUILayout.Button("Unload", GUILayout.Width(90)))
                         _ = MountOrDismount3494Async(lib, d.CuuAddress, null);
                     GUILayout.EndHorizontal();
                 }
@@ -2855,25 +2919,83 @@ namespace ComputerRoom.UI
 
             GUILayout.Space(8);
             string targetCuu = lib.InternalDrives.Count > 0 ? lib.InternalDrives[Mathf.Clamp(_selected3494DriveIdx, 0, lib.InternalDrives.Count - 1)].CuuAddress : "0580";
-            GUILayout.Label($"Cartridge Vault (.aws / .het) — Click Load to mount into drive {targetCuu}", _subHeaderStyle);
-            if (_tapeFiles == null || _tapeFiles.Count == 0)
-                _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
 
-            if (_tapeFiles.Count == 0)
+            if (_tapeUseSidecarView && sidecarReady)
             {
-                GUILayout.Label($"No .aws/.het cartridges found in {RoomDeviceManager.Instance?.Config?.TapeDirectory}");
+                GUILayout.Label($"Remote Host Cartridge Vault (Sidecar: tapes/{_sidecarTapeSubdir}) — Drive {targetCuu}", _subHeaderStyle);
+                bool inSub = !string.IsNullOrEmpty(_sidecarTapeSubdir);
+                if (inSub)
+                {
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("Root", GUILayout.Width(54))) { _sidecarTapeSubdir = ""; _ = RefreshSidecarTapeListAsync(); }
+                    if (GUILayout.Button("Up", GUILayout.Width(44)))
+                    {
+                        int idx = _sidecarTapeSubdir.LastIndexOf('/');
+                        _sidecarTapeSubdir = idx > 0 ? _sidecarTapeSubdir.Substring(0, idx) : "";
+                        _ = RefreshSidecarTapeListAsync();
+                    }
+                    GUILayout.EndHorizontal();
+                }
+                for (int d = 0; d < _sidecarTapeSubdirs.Count; d++)
+                {
+                    string dn = _sidecarTapeSubdirs[d];
+                    GUI.contentColor = new Color(0.95f, 0.84f, 0.45f);
+                    if (GUILayout.Button($"  [DIR] {dn}/", GUI.skin.label))
+                    {
+                        _sidecarTapeSubdir = string.IsNullOrEmpty(_sidecarTapeSubdir) ? dn : $"{_sidecarTapeSubdir}/{dn}";
+                        _ = RefreshSidecarTapeListAsync();
+                        GUI.contentColor = Color.white;
+                        break;
+                    }
+                    GUI.contentColor = Color.white;
+                }
+                if (_sidecarTapeFiles.Count == 0)
+                {
+                    GUILayout.Label("No .aws/.het cartridges in this remote directory (click Refresh Vault or upload from Local Machine).");
+                }
+                else
+                {
+                    GUI.enabled = !_sidecarBusy;
+                    foreach (var sf in _sidecarTapeFiles)
+                    {
+                        GUILayout.BeginHorizontal(GUI.skin.box);
+                        GUILayout.Label($"{sf.Name}   ({sf.SizeBytes / 1024.0:F0} KB)");
+                        GUILayout.FlexibleSpace();
+                        if (GUILayout.Button("Backup", GUILayout.Width(76)))
+                            _ = DownloadSidecarTapeBackupAsync(sf);
+                        if (lib.InternalDrives.Count > 0 && GUILayout.Button($"Load -> {targetCuu}", GUILayout.Width(115)))
+                            _ = MountOrDismount3494Async(lib, targetCuu, sf.HostPath);
+                        GUILayout.EndHorizontal();
+                    }
+                    GUI.enabled = true;
+                }
             }
             else
             {
-                foreach (var tf in _tapeFiles)
+                GUILayout.Label($"Cartridge Vault (.aws / .het) — Click Load to attach to drive {targetCuu}", _subHeaderStyle);
+                if (_tapeFiles == null || _tapeFiles.Count == 0)
+                    _tapeFiles = RoomDeviceManager.Instance?.TapeService?.ListTapes() ?? new List<TapeFileInfo>();
+
+                if (_tapeFiles.Count == 0)
                 {
-                    GUILayout.BeginHorizontal(GUI.skin.box);
-                    string volTag = string.IsNullOrEmpty(tf.VolumeLabel) ? "(unlabeled)" : $"VOL1={tf.VolumeLabel}";
-                    GUILayout.Label($"{tf.FileName}   [{volTag}]   ({tf.SizeBytes / 1024.0:F0} KB)");
-                    GUILayout.FlexibleSpace();
-                    if (lib.InternalDrives.Count > 0 && GUILayout.Button($"Load -> {targetCuu}", GUILayout.Width(115)))
-                        _ = MountOrDismount3494Async(lib, targetCuu, tf.FullPath);
-                    GUILayout.EndHorizontal();
+                    GUILayout.Label($"No .aws/.het cartridges found in {RoomDeviceManager.Instance?.Config?.TapeDirectory}");
+                }
+                else
+                {
+                    GUI.enabled = !_sidecarBusy;
+                    foreach (var tf in _tapeFiles)
+                    {
+                        GUILayout.BeginHorizontal(GUI.skin.box);
+                        string volTag = string.IsNullOrEmpty(tf.VolumeLabel) ? "(unlabeled)" : $"VOL1={tf.VolumeLabel}";
+                        GUILayout.Label($"{tf.FileName}   [{volTag}]   ({tf.SizeBytes / 1024.0:F0} KB)");
+                        GUILayout.FlexibleSpace();
+                        if (sidecarReady && GUILayout.Button("Upload", GUILayout.Width(76)))
+                            _ = UploadLocalTapeToSidecarAsync(tf);
+                        if (lib.InternalDrives.Count > 0 && GUILayout.Button($"Load -> {targetCuu}", GUILayout.Width(115)))
+                            _ = LoadLocalCartridgeTo3494Async(lib, targetCuu, tf);
+                        GUILayout.EndHorizontal();
+                    }
+                    GUI.enabled = true;
                 }
             }
 
@@ -2885,6 +3007,61 @@ namespace ComputerRoom.UI
             GUILayout.EndVertical();
 
             GUILayout.EndScrollView();
+        }
+
+        private async System.Threading.Tasks.Task LoadLocalCartridgeTo3494Async(TapeLibrary3494Unit lib, string cuu, TapeFileInfo tf)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr != null && mgr.IsRemoteHerculesHost)
+            {
+                if (mgr.IsSidecarAvailable)
+                {
+                    _sidecarBusy = true;
+                    try
+                    {
+                        string remoteRel = string.IsNullOrEmpty(_sidecarTapeSubdir) ? tf.FileName : $"{_sidecarTapeSubdir}/{tf.FileName}";
+                        _actionFeedback = $"Transferring {tf.FileName} to remote host via encrypted sidecar...";
+                        var upRes = await mgr.Sidecar.UploadFileAsync("tapes", remoteRel, tf.FullPath, overwrite: false);
+                        if (upRes.Success)
+                        {
+                            await RefreshSidecarTapeListAsync();
+                            _actionFeedback = await lib.MountCartridgeAsync(cuu, upRes.HostPath);
+                            return;
+                        }
+                        // If file already exists on remote host (409), locate its HostPath from remote listing instead of overwriting
+                        if (upRes.ErrorMessage != null && upRes.ErrorMessage.IndexOf("409", StringComparison.Ordinal) >= 0)
+                        {
+                            var listing = await mgr.Sidecar.ListDirectoryAsync("tapes", _sidecarTapeSubdir);
+                            if (listing.Success)
+                            {
+                                foreach (var f in listing.Files)
+                                {
+                                    if (string.Equals(f.Name, tf.FileName, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        _actionFeedback = await lib.MountCartridgeAsync(cuu, f.HostPath);
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                        _actionFeedback = $"Sidecar transfer failed: {upRes.ErrorMessage}";
+                        return;
+                    }
+                    finally { _sidecarBusy = false; }
+                }
+
+                string mapped = RoomConfig.TranslateLocalToRemotePath(
+                    mgr.Config?.TapeDirectory, mgr.Config?.RemoteTapePathPrefix, tf.FullPath, mgr.IsHerculesHostUnix);
+                if (string.IsNullOrEmpty(mapped))
+                {
+                    _actionFeedback = $"'{tf.FileName}' is local to your machine. Copy it to the remote host's tape directory (or connect the sidecar agent / configure Remote Tape Prefix).";
+                    return;
+                }
+                _actionFeedback = await lib.MountCartridgeAsync(cuu, mapped);
+                return;
+            }
+
+            _actionFeedback = await lib.MountCartridgeAsync(cuu, tf.FullPath);
         }
 
         private async System.Threading.Tasks.Task MountOrDismount3494Async(TapeLibrary3494Unit lib, string cuu, string filePath)
