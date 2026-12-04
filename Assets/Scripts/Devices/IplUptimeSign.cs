@@ -20,7 +20,7 @@ namespace ComputerRoom.Devices
         private Material _faceMat;
         private Color32[] _pixels;
         private TimeSpan _baseUptime = TimeSpan.Zero;
-        private float _syncRealtime;
+        private DateTime _syncUtc = DateTime.UtcNow;
         private int _lastRenderedSecond = -1;
 
         public static IplUptimeSign CreateOnWall(Transform parent, Vector3 position, float yawDegrees)
@@ -85,7 +85,7 @@ namespace ComputerRoom.Devices
                 r.receiveShadows = false;
             }
 
-            _syncRealtime = Time.realtimeSinceStartup;
+            _syncUtc = DateTime.UtcNow;
             RenderDisplay(TimeSpan.Zero);
         }
 
@@ -105,7 +105,7 @@ namespace ComputerRoom.Devices
         public void SetSyncedUptime(TimeSpan uptime)
         {
             _baseUptime = uptime < TimeSpan.Zero ? TimeSpan.Zero : uptime;
-            _syncRealtime = Time.realtimeSinceStartup;
+            _syncUtc = DateTime.UtcNow;
             _lastRenderedSecond = -1;
             RenderDisplay(_baseUptime);
         }
@@ -126,8 +126,9 @@ namespace ComputerRoom.Devices
         private void Update()
         {
             if (_displayTex == null) return;
-            double elapsed = Math.Max(0.0, Time.realtimeSinceStartup - _syncRealtime);
-            var current = _baseUptime + TimeSpan.FromSeconds(elapsed);
+            var elapsed = DateTime.UtcNow - _syncUtc;
+            if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            var current = _baseUptime + elapsed;
             int wholeSec = (int)current.TotalSeconds;
             if (wholeSec != _lastRenderedSecond)
             {
