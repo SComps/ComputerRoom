@@ -48,9 +48,10 @@ namespace ComputerRoom.Player
                 var mouseC = Mouse.current;
                 var padC = Gamepad.current;
                 bool putDownPressed =
-                    (kbC != null && kbC.eKey.wasPressedThisFrame) ||
-                    (mouseC != null && Cursor.lockState == CursorLockMode.Locked && mouseC.leftButton.wasPressedThisFrame) ||
-                    (padC != null && padC.buttonSouth.wasPressedThisFrame);
+                    (kbC != null && (kbC.eKey.wasPressedThisFrame || kbC.tKey.wasPressedThisFrame)) ||
+                    (mouseC != null && Cursor.lockState == CursorLockMode.Locked &&
+                        (mouseC.leftButton.wasPressedThisFrame || mouseC.rightButton.wasPressedThisFrame)) ||
+                    (padC != null && (padC.buttonSouth.wasPressedThisFrame || padC.buttonNorth.wasPressedThisFrame));
                 if (putDownPressed)
                     ComputerRoomUiState.RequestPutDownCat();
                 return;

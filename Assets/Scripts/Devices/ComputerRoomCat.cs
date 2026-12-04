@@ -89,9 +89,11 @@ namespace ComputerRoom.Devices
 
         public string DeviceId => "PATCH-CAT";
         public string DisplayName => "Patch (Computer Room Cat)";
-        public string StatusSummary => _state == CatState.Napping
-            ? "Napping on warm hardware • Press [E] or click to pick up Patch"
-            : "Patrolling the computer room • Press [E] or click to pick up Patch";
+        public string StatusSummary => _purrTimer > 0f
+            ? "Purring contentedly... • [E / L-Click] Pet  •  [R-Click / T] Pick Up"
+            : (_state == CatState.Napping
+                ? "Napping on warm hardware • [E / L-Click] Pet  •  [R-Click / T] Pick Up"
+                : "Patrolling the computer room • [E / L-Click] Pet  •  [R-Click / T] Pick Up");
 
         public void SetHighlighted(bool highlighted) => _isHighlighted = highlighted;
 
@@ -102,6 +104,32 @@ namespace ComputerRoom.Devices
 
         public void OnInteract()
         {
+            if (_state == CatState.JumpingUp || _state == CatState.JumpingDown || _state == CatState.BeingCarried)
+                return;
+
+            // Gently pet Patch! If he's napping, he stays curled up and purrs; otherwise he pauses to enjoy the pets.
+            _purrTimer = 4.5f;
+            if (_state == CatState.Napping)
+            {
+                if (Random.value < 0.35f)
+                    PlayRandomMeow(0.65f);
+                return;
+            }
+
+            bool firstPet = _state != CatState.BeingPetted;
+            _state = CatState.BeingPetted;
+            _petTimer = 4.5f;
+            _startledSprintTimer = 0f;
+            if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+            ResetLimbs();
+            if (firstPet && Random.value < 0.55f)
+                PlayRandomMeow(0.75f);
+        }
+
+        private void HandleSecondaryInteractRequested(IInteractableDevice device)
+        {
+            if (!ReferenceEquals(device, this))
+                return;
             if (_state == CatState.JumpingUp || _state == CatState.JumpingDown || _state == CatState.BeingCarried)
                 return;
 
@@ -1122,11 +1150,13 @@ namespace ComputerRoom.Devices
             _petCollider.center = new Vector3(0f, 0.22f, 0.02f);
             _petCollider.size = new Vector3(0.32f, 0.42f, 0.62f);
             ComputerRoomUiState.PutDownCatRequested += HandlePutDownRequested;
+            ComputerRoomUiState.Focus3DRequested += HandleSecondaryInteractRequested;
         }
 
         private void OnDestroy()
         {
             ComputerRoomUiState.PutDownCatRequested -= HandlePutDownRequested;
+            ComputerRoomUiState.Focus3DRequested -= HandleSecondaryInteractRequested;
             if (_state == CatState.BeingCarried)
                 ComputerRoomUiState.IsCarryingCat = false;
         }

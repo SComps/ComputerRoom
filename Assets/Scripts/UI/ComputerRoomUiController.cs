@@ -1005,9 +1005,11 @@ namespace ComputerRoom.UI
                 string badge = hasPad ? $"[E / {interactBtn}]" : "[E]";
                 string focusHint = (t is Terminal3279Unit || t is OperatorConsoleUnit)
                     ? (hasPad ? "   •   [T / Y / R-Click] Focus 3D Screen" : "   •   [T / R-Click] Focus 3D Screen")
-                    : "";
+                    : (t is ComputerRoomCat
+                        ? (hasPad ? "   •   [T / Y / R-Click] Pick Up" : "   •   [T / R-Click] Pick Up")
+                        : "");
                 var text = $"{badge}  {t.DisplayName}{focusHint}\n{t.StatusSummary}";
-                float minW = (t is Terminal3279Unit || t is OperatorConsoleUnit) ? 620f : 520f;
+                float minW = (t is Terminal3279Unit || t is OperatorConsoleUnit || t is ComputerRoomCat) ? 620f : 520f;
                 float measuredW = _promptStyle != null ? _promptStyle.CalcSize(new GUIContent(text)).x + 36f : minW;
                 float promptW = Mathf.Clamp(Mathf.Max(minW, measuredW), minW, Mathf.Max(minW, UiWidth - 40f));
                 var rect = new Rect(cx - promptW * 0.5f, UiHeight - 96, promptW, 56);
