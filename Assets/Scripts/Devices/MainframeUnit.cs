@@ -230,8 +230,26 @@ namespace ComputerRoom.Devices
 
                 float t = Time.time;
                 float pulseSpeed = Mathf.Lerp(2.2f, 7.5f, _cpuLoad01);
-                Color litGreen = new Color(0.14f, 0.96f, 0.30f);
-                Color dimGlass = new Color(0.03f, 0.12f, 0.05f);
+                Color litColor;
+                Color dimGlass;
+                if (effectiveCpuPct >= 75f)
+                {
+                    // Realistic crimson-red high-load LED tone (>= 75%)
+                    litColor = new Color(0.96f, 0.16f, 0.12f);
+                    dimGlass = new Color(0.14f, 0.03f, 0.02f);
+                }
+                else if (effectiveCpuPct >= 40f)
+                {
+                    // Realistic amber-yellow moderate-load LED tone (40%..74%)
+                    litColor = new Color(0.96f, 0.76f, 0.12f);
+                    dimGlass = new Color(0.13f, 0.10f, 0.02f);
+                }
+                else
+                {
+                    // Realistic IBM Z emerald-green normal-load LED tone (< 40%)
+                    litColor = new Color(0.14f, 0.92f, 0.30f);
+                    dimGlass = new Color(0.03f, 0.12f, 0.05f);
+                }
                 Color haltedAmber = new Color(0.45f, 0.35f, 0.12f);
 
                 for (int i = 0; i < segCount; i++)
@@ -252,7 +270,7 @@ namespace ComputerRoom.Devices
                         float shimmer = isTopActive
                             ? (0.78f + 0.22f * Mathf.Sin(t * pulseSpeed))
                             : (0.92f + 0.08f * Mathf.Sin(t * 2.4f - i * 0.45f));
-                        c = litGreen;
+                        c = litColor;
                         intensity = (isTopActive ? 2.85f : 2.15f) * shimmer;
                     }
                     else
