@@ -39,7 +39,7 @@ namespace ComputerRoom.Devices
             new Vector3( 3.6f, 0f, -4.4f), // SE aisle (in front of tape bank)
             new Vector3( 3.7f, 0f, -1.5f), // E aisle mid-south
             new Vector3( 3.7f, 0f,  1.8f), // E aisle mid-north
-            new Vector3( 3.6f, 0f,  4.9f), // NE corner (between mainframe & DASD)
+            new Vector3( 2.3f, 0f,  5.2f), // NE corner (clear of FICON & Ethernet switch racks)
             new Vector3( 0.0f, 0f,  5.0f), // N aisle (DASD storage wing)
             new Vector3(-3.4f, 0f,  4.9f), // NW corner
             new Vector3(-3.4f, 0f,  1.6f), // W aisle mid-north (in front of 3279s)
@@ -206,6 +206,46 @@ namespace ComputerRoom.Devices
                     UpdateBeingPetted();
                     break;
             }
+
+            // Safety net: if a dynamically spawned rack/cabinet or landing spot ever overlaps Patch on the floor,
+            // smoothly step Patch out to the nearest clear aisle point so he can never get trapped inside a prop.
+            if (_state != CatState.JumpingUp && _state != CatState.Napping && _state != CatState.JumpingDown)
+            {
+                _unstickCheckTimer += Time.deltaTime;
+                if (_unstickCheckTimer >= 0.4f)
+                {
+                    _unstickCheckTimer = 0f;
+                    if (Physics.CheckSphere(transform.position + Vector3.up * 0.28f, 0.18f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        transform.position = FindNearestClearFloorPoint(transform.position);
+                        AdvanceToNextLoopNode();
+                    }
+                }
+            }
+        }
+
+        private float _unstickCheckTimer;
+
+        private static Vector3 FindNearestClearFloorPoint(Vector3 desired)
+        {
+            Vector3 p = new Vector3(desired.x, 0f, desired.z);
+            if (!Physics.CheckSphere(p + Vector3.up * 0.28f, 0.26f, ~0, QueryTriggerInteraction.Ignore))
+                return p;
+
+            float[] radii = { 0.55f, 0.95f, 1.45f, 2.0f, 2.7f };
+            for (int r = 0; r < radii.Length; r++)
+            {
+                float rad = radii[r];
+                for (int a = 0; a < 12; a++)
+                {
+                    float ang = a * (Mathf.PI * 2f / 12f);
+                    Vector3 cand = new Vector3(p.x + Mathf.Cos(ang) * rad, 0f, p.z + Mathf.Sin(ang) * rad);
+                    if (!Physics.CheckSphere(cand + Vector3.up * 0.28f, 0.26f, ~0, QueryTriggerInteraction.Ignore))
+                        return cand;
+                }
+            }
+
+            return new Vector3(0f, 0f, 2.2f); // Open center aisle fallback
         }
 
         private void AdvanceToNextLoopNode()
@@ -213,7 +253,7 @@ namespace ComputerRoom.Devices
             _currentNodeIdx = (_currentNodeIdx + _loopDirection + AisleLoop.Length) % AisleLoop.Length;
             // Add subtle random lateral offset so Patch doesn't follow an identical rigid track
             Vector2 jitter = Random.insideUnitCircle * 0.45f;
-            _targetPos = AisleLoop[_currentNodeIdx] + new Vector3(jitter.x, 0f, jitter.y);
+            _targetPos = FindNearestClearFloorPoint(AisleLoop[_currentNodeIdx] + new Vector3(jitter.x, 0f, jitter.y));
         }
 
         private void UpdateStrolling()
@@ -534,7 +574,9 @@ namespace ComputerRoom.Devices
 
             if (t >= 1f)
             {
-                transform.position = _jumpEnd;
+                transform.position = nextState == CatState.Strolling
+                    ? FindNearestClearFloorPoint(_jumpEnd)
+                    : _jumpEnd;
                 _isStartledJump = false;
                 ResetLimbs();
                 if (nextState == CatState.Napping)
