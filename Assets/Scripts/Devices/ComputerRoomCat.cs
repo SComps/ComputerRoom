@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ComputerRoom.Core;
 using UnityEngine;
 
 namespace ComputerRoom.Devices
@@ -10,7 +11,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public class ComputerRoomCat : MonoBehaviour, ComputerRoom.Core.IInteractableDevice
     {
-        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser, BeingPetted }
+        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser, BeingPetted, BeingCarried }
 
         private struct NapSpot
         {
@@ -88,35 +89,152 @@ namespace ComputerRoom.Devices
 
         public string DeviceId => "PATCH-CAT";
         public string DisplayName => "Patch (Computer Room Cat)";
-        public string StatusSummary => _purrTimer > 0f
-            ? "Purring contentedly... • Press [E] or click to keep petting Patch"
-            : (_state == CatState.Napping
-                ? "Napping on warm hardware • Press [E] or click to gently pet Patch"
-                : "Patrolling the computer room • Press [E] or click to pet Patch");
+        public string StatusSummary => _state == CatState.Napping
+            ? "Napping on warm hardware • Press [E] or click to pick up Patch"
+            : "Patrolling the computer room • Press [E] or click to pick up Patch";
 
         public void SetHighlighted(bool highlighted) => _isHighlighted = highlighted;
 
+        private BoxCollider _petCollider;
+        private float _carryTimer;
+        private float _carryPhase;
+        private const float MaxCarrySeconds = 18f;
+
         public void OnInteract()
         {
-            // Gently pet Patch! If he's napping, he stays curled up and purrs; otherwise he pauses to enjoy the pets.
-            _purrTimer = 4.5f;
-            if (_state == CatState.Napping)
-            {
-                if (Random.value < 0.35f)
-                    PlayRandomMeow(0.65f);
-                return;
-            }
-            if (_state == CatState.JumpingUp || _state == CatState.JumpingDown)
+            if (_state == CatState.JumpingUp || _state == CatState.JumpingDown || _state == CatState.BeingCarried)
                 return;
 
-            bool firstPet = _state != CatState.BeingPetted;
-            _state = CatState.BeingPetted;
-            _petTimer = 4.5f;
+            StartCarrying();
+        }
+
+        private void StartCarrying()
+        {
+            _state = CatState.BeingCarried;
+            _carryTimer = MaxCarrySeconds;
+            _carryPhase = 0f;
+            _purrTimer = 2.0f;
             _startledSprintTimer = 0f;
             if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
             ResetLimbs();
-            if (firstPet && Random.value < 0.55f)
-                PlayRandomMeow(0.75f);
+            if (_petCollider != null) _petCollider.enabled = false;
+            ComputerRoomUiState.IsCarryingCat = true;
+            PlayRandomMeow(0.75f);
+        }
+
+        private void HandlePutDownRequested()
+        {
+            if (_state != CatState.BeingCarried)
+                return;
+            PutDownPatch(userTriggered: true);
+        }
+
+        private void PutDownPatch(bool userTriggered)
+        {
+            ComputerRoomUiState.IsCarryingCat = false;
+            if (_petCollider != null) _petCollider.enabled = true;
+            if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+            ResetLimbs();
+
+            var cam = Camera.main;
+            Vector3 desiredFloor = transform.position;
+            if (cam != null)
+            {
+                Vector3 fwdFlat = new Vector3(cam.transform.forward.x, 0f, cam.transform.forward.z);
+                if (fwdFlat.sqrMagnitude < 0.001f) fwdFlat = Vector3.forward;
+                fwdFlat.Normalize();
+                desiredFloor = new Vector3(cam.transform.position.x, 0f, cam.transform.position.z) + fwdFlat * 1.15f;
+
+                // When the user puts Patch down while aiming at a cabinet/desk/prop, place him ON TOP of it (never inside!)
+                if (userTriggered && Physics.Raycast(cam.transform.position, cam.transform.forward, out RaycastHit hit, 3.2f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    Bounds b = hit.collider.bounds;
+                    bool isFloor = b.max.y < 0.20f;
+                    bool isWallOrCeiling = b.size.y > 2.35f || b.max.y > 2.20f;
+                    bool hasTopRoom = b.size.x >= 0.35f && b.size.z >= 0.35f;
+
+                    if (!isFloor && !isWallOrCeiling && hasTopRoom && b.max.y >= 0.35f)
+                    {
+                        float marginX = Mathf.Min(0.18f, b.extents.x * 0.45f);
+                        float marginZ = Mathf.Min(0.18f, b.extents.z * 0.45f);
+                        float px = Mathf.Clamp(hit.point.x, b.min.x + marginX, b.max.x - marginX);
+                        float pz = Mathf.Clamp(hit.point.z, b.min.z + marginZ, b.max.z - marginZ);
+                        Vector3 topPos = new Vector3(px, b.max.y + 0.01f, pz);
+
+                        // Make sure space above the top surface is open so Patch never clips inside an upper shelf
+                        if (!Physics.CheckSphere(topPos + Vector3.up * 0.22f, 0.16f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            transform.position = topPos;
+                            transform.rotation = Quaternion.Euler(0f, cam.transform.eulerAngles.y + 180f, 0f);
+                            _activeNapSpot = new NapSpot
+                            {
+                                DeviceTag = "CUSTOM_PERCH",
+                                FloorTakeoff = FindNearestClearFloorPoint(new Vector3(cam.transform.position.x, 0f, cam.transform.position.z) + fwdFlat * 0.85f),
+                                CabinetTop = topPos,
+                                NapYaw = transform.eulerAngles.y
+                            };
+                            _state = CatState.Napping;
+                            _stateTimer = Random.Range(22f, 45f);
+                            _purrTimer = 4.0f;
+                            return;
+                        }
+                    }
+                    else if (isFloor)
+                    {
+                        desiredFloor = new Vector3(hit.point.x, 0f, hit.point.z);
+                    }
+                }
+            }
+
+            transform.position = FindNearestClearFloorPoint(desiredFloor);
+            if (cam != null)
+                transform.rotation = Quaternion.Euler(0f, cam.transform.eulerAngles.y, 0f);
+            _state = CatState.Strolling;
+            _purrTimer = 2.0f;
+            AdvanceToNextLoopNode();
+        }
+
+        private void UpdateBeingCarried()
+        {
+            // Keep Patch purring warmly while held
+            _purrTimer = 0.6f;
+            _carryTimer -= Time.deltaTime;
+            _carryPhase += Time.deltaTime * 3.2f;
+
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                Vector3 holdPos = cam.transform.position
+                    + cam.transform.forward * 0.68f
+                    - cam.transform.up * 0.25f
+                    + cam.transform.right * 0.08f;
+                transform.position = Vector3.Lerp(transform.position, holdPos, Time.deltaTime * 16f);
+
+                // Face gently sideways across the player's arms, level with the horizon
+                Vector3 sideDir = Vector3.Cross(Vector3.up, cam.transform.forward).normalized;
+                if (sideDir.sqrMagnitude > 0.001f)
+                {
+                    Quaternion holdRot = Quaternion.LookRotation(sideDir, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, holdRot, Time.deltaTime * 12f);
+                }
+            }
+
+            // Relaxed dangling paws, gentle breathing, curious head look, and curled swaying tail
+            if (_visualRoot != null)
+                _visualRoot.localPosition = new Vector3(0f, Mathf.Sin(_carryPhase * 1.1f) * 0.008f, 0f);
+            if (_legFL != null) _legFL.localRotation = Quaternion.Euler(28f + Mathf.Sin(_carryPhase) * 6f, 0f, 0f);
+            if (_legFR != null) _legFR.localRotation = Quaternion.Euler(24f - Mathf.Sin(_carryPhase) * 6f, 0f, 0f);
+            if (_legBL != null) _legBL.localRotation = Quaternion.Euler(34f, 0f, 0f);
+            if (_legBR != null) _legBR.localRotation = Quaternion.Euler(30f, 0f, 0f);
+            if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(-8f, Mathf.Sin(_carryPhase * 0.6f) * 18f, 0f);
+            if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-30f, 0f, Mathf.Sin(_carryPhase * 0.9f) * 18f);
+
+            // Don't let someone carry Patch around forever — after 18s he meows and hops down on his own!
+            if (_carryTimer <= 0f)
+            {
+                PlayRandomMeow(0.85f);
+                PutDownPatch(userTriggered: false);
+            }
         }
 
         // Playful beacon / bright-flash light-chasing state
@@ -205,11 +323,15 @@ namespace ComputerRoom.Devices
                 case CatState.BeingPetted:
                     UpdateBeingPetted();
                     break;
+
+                case CatState.BeingCarried:
+                    UpdateBeingCarried();
+                    break;
             }
 
             // Safety net: if a dynamically spawned rack/cabinet or landing spot ever overlaps Patch on the floor,
             // smoothly step Patch out to the nearest clear aisle point so he can never get trapped inside a prop.
-            if (_state != CatState.JumpingUp && _state != CatState.Napping && _state != CatState.JumpingDown)
+            if (_state != CatState.JumpingUp && _state != CatState.Napping && _state != CatState.JumpingDown && _state != CatState.BeingCarried)
             {
                 _unstickCheckTimer += Time.deltaTime;
                 if (_unstickCheckTimer >= 0.4f)
@@ -993,12 +1115,20 @@ namespace ComputerRoom.Devices
 
         private void SetupPetCollider()
         {
-            // Trigger collider allows InteractionController raycasts to target Patch for petting
+            // Trigger collider allows InteractionController raycasts to target Patch for pick-up
             // without interfering with Patch's own QueryTriggerInteraction.Ignore obstacle checks or player movement.
-            var col = gameObject.AddComponent<BoxCollider>();
-            col.isTrigger = true;
-            col.center = new Vector3(0f, 0.22f, 0.02f);
-            col.size = new Vector3(0.32f, 0.42f, 0.62f);
+            _petCollider = gameObject.AddComponent<BoxCollider>();
+            _petCollider.isTrigger = true;
+            _petCollider.center = new Vector3(0f, 0.22f, 0.02f);
+            _petCollider.size = new Vector3(0.32f, 0.42f, 0.62f);
+            ComputerRoomUiState.PutDownCatRequested += HandlePutDownRequested;
+        }
+
+        private void OnDestroy()
+        {
+            ComputerRoomUiState.PutDownCatRequested -= HandlePutDownRequested;
+            if (_state == CatState.BeingCarried)
+                ComputerRoomUiState.IsCarryingCat = false;
         }
 
         private void UpdateBeingPetted()

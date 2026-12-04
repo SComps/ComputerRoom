@@ -39,6 +39,23 @@ namespace ComputerRoom.Player
                 return;
             }
 
+            // While carrying Patch the Cat, block interacting with all other devices;
+            // pressing Interact puts Patch down cleanly instead.
+            if (ComputerRoomUiState.IsCarryingCat)
+            {
+                SetTarget(null);
+                var kbC = Keyboard.current;
+                var mouseC = Mouse.current;
+                var padC = Gamepad.current;
+                bool putDownPressed =
+                    (kbC != null && kbC.eKey.wasPressedThisFrame) ||
+                    (mouseC != null && Cursor.lockState == CursorLockMode.Locked && mouseC.leftButton.wasPressedThisFrame) ||
+                    (padC != null && padC.buttonSouth.wasPressedThisFrame);
+                if (putDownPressed)
+                    ComputerRoomUiState.RequestPutDownCat();
+                return;
+            }
+
             IInteractableDevice hitDevice = FindTargetedDevice();
             SetTarget(hitDevice);
 

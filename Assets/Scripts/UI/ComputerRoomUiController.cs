@@ -988,7 +988,17 @@ namespace ComputerRoom.UI
 
             GUI.color = Color.white;
 
-            if (hasTarget)
+            if (ComputerRoomUiState.IsCarryingCat)
+            {
+                GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
+                string badge = hasPad ? $"[E / {interactBtn}]" : "[E / Click]";
+                string text = $"{badge}  Put Patch Down\nAim at open floor or top of a cabinet / desk (purring...)";
+                float measuredW = _promptStyle != null ? _promptStyle.CalcSize(new GUIContent(text)).x + 36f : 560f;
+                float promptW = Mathf.Clamp(Mathf.Max(520f, measuredW), 520f, Mathf.Max(520f, UiWidth - 40f));
+                var rect = new Rect(cx - promptW * 0.5f, UiHeight - 96, promptW, 56);
+                GUI.Box(rect, text, _promptStyle);
+            }
+            else if (hasTarget)
             {
                 var t = Interaction.CurrentTarget;
                 GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
