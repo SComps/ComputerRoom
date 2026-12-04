@@ -471,10 +471,19 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private DateTime _lastUptimeSyncUtc = DateTime.MinValue;
+
         private void Update()
         {
             if (_isPollingTelemetry || Client == null || Client.IsSimulated || LatestSnapshot == null || !LatestSnapshot.Connected)
                 return;
+
+            if (UptimeSign != null && _lastUptimeSyncUtc != DateTime.MinValue &&
+                (DateTime.UtcNow - _lastUptimeSyncUtc).TotalHours >= 2.0)
+            {
+                _lastUptimeSyncUtc = DateTime.UtcNow;
+                _ = SyncHerculesUptimeOnceAsync();
+            }
 
             _telemetryTimer += Time.unscaledDeltaTime;
             if (_telemetryTimer < 1.5f)
@@ -1577,6 +1586,7 @@ namespace ComputerRoom.Devices
         {
             if (Client == null || Client.IsSimulated || UptimeSign == null)
                 return;
+            _lastUptimeSyncUtc = DateTime.UtcNow;
             try
             {
                 var res = await Client.SendCommandAsync("uptime");
