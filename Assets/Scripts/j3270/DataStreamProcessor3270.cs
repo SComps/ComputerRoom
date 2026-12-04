@@ -52,18 +52,24 @@ namespace j3270
             {
                 case DS3270Constants.CMD_EW:
                 case DS3270Constants.SNA_CMD_EW:
-                    _screen.SwitchSize(false);
-                    GraphicsPlane.Clear();
-                    GocaDecoder.IsGraphicsCursorActive = false;
-                    ProcessWrite(data, pos, end);
+                    lock (_screen.SyncRoot)
+                    {
+                        _screen.SwitchSize(false);
+                        GraphicsPlane.Clear();
+                        GocaDecoder.IsGraphicsCursorActive = false;
+                        ProcessWrite(data, pos, end);
+                    }
                     break;
 
                 case DS3270Constants.CMD_EWA:
                 case DS3270Constants.SNA_CMD_EWA:
-                    _screen.SwitchSize(true);
-                    GraphicsPlane.Clear();
-                    GocaDecoder.IsGraphicsCursorActive = false;
-                    ProcessWrite(data, pos, end);
+                    lock (_screen.SyncRoot)
+                    {
+                        _screen.SwitchSize(true);
+                        GraphicsPlane.Clear();
+                        GocaDecoder.IsGraphicsCursorActive = false;
+                        ProcessWrite(data, pos, end);
+                    }
                     break;
 
                 case DS3270Constants.CMD_W:
@@ -145,7 +151,7 @@ namespace j3270
                         case DS3270Constants.ORDER_SBA:
                             if (pos + 1 < end)
                             {
-                                _screen.BufferPos = DS3270Constants.DecodeBufferAddress(data[pos], data[pos + 1], _screen.Length);
+                                _screen.BufferPos = DecodeBufferAddressWithAutoPromote(data[pos], data[pos + 1]);
                                 pos += 2;
                             }
                             break;
@@ -242,7 +248,7 @@ namespace j3270
                         case DS3270Constants.ORDER_RA:
                             if (pos + 2 < end)
                             {
-                                int target = DS3270Constants.DecodeBufferAddress(data[pos], data[pos + 1], _screen.Length);
+                                int target = DecodeBufferAddressWithAutoPromote(data[pos], data[pos + 1]);
                                 pos += 2;
                                 byte repChar = data[pos++];
                                 byte repCs = curCs;
@@ -265,7 +271,7 @@ namespace j3270
                         case DS3270Constants.ORDER_EUA:
                             if (pos + 1 < end)
                             {
-                                int target = DS3270Constants.DecodeBufferAddress(data[pos], data[pos + 1], _screen.Length);
+                                int target = DecodeBufferAddressWithAutoPromote(data[pos], data[pos + 1]);
                                 pos += 2;
                                 int safety = _screen.Length;
                                 do
@@ -301,6 +307,18 @@ namespace j3270
             }
 
             FileTransfer?.OnScreenUpdated();
+        }
+
+        private int DecodeBufferAddressWithAutoPromote(byte b1, byte b2)
+        {
+            int raw = DS3270Constants.DecodeBufferAddress(b1, b2, 0);
+            if (!_screen.IsAlternateSize)
+            {
+                int altLen = _screen.AlternateRows * _screen.AlternateCols;
+                if (altLen > _screen.Length && raw >= _screen.Length && raw < altLen)
+                    _screen.PromoteToAlternatePreserveContent();
+            }
+            return _screen.Length > 0 ? (raw % _screen.Length) : raw;
         }
 
         private static byte MapHighlightValue(byte val)

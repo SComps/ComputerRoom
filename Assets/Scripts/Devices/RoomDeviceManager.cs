@@ -1771,7 +1771,10 @@ namespace ComputerRoom.Devices
             await Task.Delay(500);
             if (MvsConsoleTerminal != null && MvsConsoleTerminal.IsBuiltInConnected)
             {
-                MvsConsoleTerminal.BuiltInSession?.SendEnter();
+                if (isZos)
+                    MvsConsoleTerminal.BuiltInSession?.SendClear();
+                else
+                    MvsConsoleTerminal.BuiltInSession?.SendEnter();
             }
             if (!isZos)
             {

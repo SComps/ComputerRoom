@@ -1264,6 +1264,19 @@ namespace ComputerRoom.UI
                 : "0010";
             string shortCuu = (cuu.Length == 4 && cuu.StartsWith("0")) ? cuu.Substring(1) : cuu;
 
+            var mgr = RoomDeviceManager.Instance;
+            var activeOs = MainframeOsProfiles.Parse(mgr?.Config?.MainframeOs).Os;
+            bool isZos = activeOs == MainframeOsType.Zos || (mgr != null && mgr.IsModernZMode);
+
+            if (isZos && targetTerm != null)
+            {
+                await targetTerm.VaryZosMasterConsoleAsync(cuu);
+                await System.Threading.Tasks.Task.Delay(450);
+                if (targetTerm.IsBuiltInConnected)
+                    targetTerm.BuiltInSession?.SendClear();
+                return;
+            }
+
             await SendMainframeCmdAsync($"/v {shortCuu},console");
             await System.Threading.Tasks.Task.Delay(350);
             await SendMainframeCmdAsync($"/v {shortCuu},mstcons");

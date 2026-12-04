@@ -321,27 +321,37 @@ namespace ComputerRoom.Devices
 
                 if (_crtRenderer == null)
                     _crtRenderer = new Crt3279TextureRenderer();
+
+                var mgr = RoomDeviceManager.Instance;
+                var activeOsAtConnect = MainframeOsProfiles.Parse(mgr?.Config?.MainframeOs).Os;
+                bool isZosAtConnect = activeOsAtConnect == MainframeOsType.Zos || (mgr != null && mgr.IsModernZMode);
+
+                int initRows = 24, initCols = 80;
+                if (mgr?.Config != null &&
+                    mgr.Config.TryGetSavedTerminalModel(CuuAddress, out int savedR, out int savedC))
+                {
+                    initRows = savedR;
+                    initCols = savedC;
+                }
+                if (IsMvsConsole && isZosAtConnect)
+                {
+                    // z/Arch Master Console must be Model 4 (43x80) or Model 5 (27x132)
+                    bool isModel4Or5 = (initRows == 43 && initCols == 80) || (initRows == 27 && initCols == 132);
+                    if (!isModel4Or5)
+                    {
+                        initRows = 43;
+                        initCols = 80;
+                    }
+                }
+
                 if (BuiltInSession == null)
                 {
-                    int initRows = 24, initCols = 80;
-                    var mgr = RoomDeviceManager.Instance;
-                    if (mgr?.Config != null &&
-                        mgr.Config.TryGetSavedTerminalModel(CuuAddress, out int savedR, out int savedC))
-                    {
-                        initRows = savedR;
-                        initCols = savedC;
-                    }
-                    else if (IsMvsConsole)
-                    {
-                        var activeOs = MainframeOsProfiles.Parse(mgr?.Config?.MainframeOs).Os;
-                        bool isZos = activeOs == MainframeOsType.Zos || (mgr != null && mgr.IsModernZMode);
-                        if (isZos)
-                        {
-                            initRows = 43; // IBM 3279 Model 4 (43x80) default for z/OS MCS Master Console
-                            initCols = 80;
-                        }
-                    }
                     BuiltInSession = new J3270Session(initRows, initCols);
+                }
+                else if (!BuiltInSession.IsConnected)
+                {
+                    // Always re-apply saved/resolved terminal model before reconnecting (fixes 3D focus falling back to Model 2)
+                    BuiltInSession.SetTerminalModel(initRows, initCols);
                 }
 
                 // If already connected or just disconnected, wait so Hercules releases 0010 (LU=CONSOLE) cleanly
@@ -363,8 +373,9 @@ namespace ComputerRoom.Devices
                 int port = HasCustomTarget ? CustomPort : ResolvedHerculesPort;
                 string targetCuu = string.IsNullOrWhiteSpace(CuuAddress) ? "0010" : CuuAddress.ToUpperInvariant().PadLeft(4, '0');
 
-                // Strict pre-check: if 0010 is already open by another client, refuse to connect
+                // Strict pre-check: if target console is already open by another client, refuse to connect
                 // so this workstation can NEVER be assigned to a different Hercules device.
+                bool anotherZosConsoleAlreadyOpen = false;
                 if (IsMvsConsole && RoomDeviceManager.Instance?.Client != null && !RoomDeviceManager.Instance.Client.IsSimulated)
                 {
                     if (await IsHerculesDeviceOpenNowAsync(targetCuu))
@@ -372,6 +383,8 @@ namespace ComputerRoom.Devices
                         RestoreOriginalScreen();
                         return $"Device {targetCuu} is already in use by another client — refusing to connect to any other device.";
                     }
+                    if (isZosAtConnect)
+                        anotherZosConsoleAlreadyOpen = await IsAnyOther3270ConsoleOpenNowAsync(targetCuu);
                 }
 
                 // Use Hercules-configured LU (e.g. CONSOLE) unless 0010 has its own dedicated port with no GROUP=
@@ -435,23 +448,31 @@ namespace ComputerRoom.Devices
                                 return $"ERROR: Hercules did not attach device {targetCuu} — disconnected to prevent using another device.";
                             }
 
-                            // 3. Vary the console online automatically on MVS 3.8j.
-                            //    On z/OS 1.10+ / 3.1, `V cuu,CONSOLE` was removed (returns IEE313I UNIT REF. INVALID);
-                            //    z/OS automatically activates MCS consoles defined in CONSOLxx upon 3270 connect/Enter.
+                            // 3. Vary the console to Master Console:
+                            //    - S/370 (MVS 3.8j): unchanged /v cuu,console + /v cuu,mstcons + Enter + /d t.
+                            //    - z/Arch (z/OS): the first 3270 terminal connected on the port is automatically
+                            //      assigned as Master Console. If another console was ALREADY connected, this is
+                            //      the SECOND terminal — vary it to Master Console, then send CLEAR to wipe any
+                            //      Hercules banners.
                             if (!isZos)
                             {
                                 string shortCuu = targetCuu.Length == 4 && targetCuu.StartsWith("0") ? targetCuu.Substring(1) : targetCuu;
                                 await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},console");
                                 await Task.Delay(350);
                                 await RoomDeviceManager.Instance.Client.SendCommandAsync($"/v {shortCuu},mstcons");
-                            }
-                            _holdsMasterConsole = true;
-                            await Task.Delay(400);
-                            BuiltInSession?.SendEnter();
-                            if (!isZos)
-                            {
+                                _holdsMasterConsole = true;
+                                await Task.Delay(400);
+                                BuiltInSession?.SendEnter();
                                 await Task.Delay(400);
                                 await RoomDeviceManager.Instance.Client.SendCommandAsync("/d t");
+                            }
+                            else
+                            {
+                                if (anotherZosConsoleAlreadyOpen)
+                                    await VaryZosMasterConsoleAsync(targetCuu);
+                                _holdsMasterConsole = true;
+                                await Task.Delay(450);
+                                BuiltInSession?.SendClear();
                             }
                         }
                     }
@@ -559,6 +580,97 @@ namespace ComputerRoom.Devices
                     return true;
             }
             return false;
+        }
+
+        private static async Task<bool> IsAnyOther3270ConsoleOpenNowAsync(string targetCuu)
+        {
+            var client = RoomDeviceManager.Instance?.Client;
+            if (client == null || client.IsSimulated)
+                return false;
+
+            var telemetry = await client.GetSilentTelemetryAsync();
+            if (!telemetry.Success)
+                return false;
+
+            foreach (var d in telemetry.Devices)
+            {
+                if (!d.IsOpen || string.Equals(d.CuuAddress, targetCuu, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (string.IsNullOrEmpty(d.DeviceType))
+                    continue;
+                if (d.DeviceType.StartsWith("327", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Varies a z/Arch (z/OS) second 3270 terminal to Master Console.
+        /// Queries `D C,U=cuu` first to resolve its CONSOLxx console name (`CN(name)`),
+        /// issuing `V CN(name),ONLINE` + `V CN(name),AUTH=MASTER` + `V name,MSTCONS`,
+        /// or falls back to `V cuu,CONSOLE` + `V cuu,MSTCONS`.
+        /// </summary>
+        public async Task VaryZosMasterConsoleAsync(string targetCuu)
+        {
+            var client = RoomDeviceManager.Instance?.Client;
+            if (client == null || client.IsSimulated)
+                return;
+
+            string cuu4 = string.IsNullOrWhiteSpace(targetCuu) ? "0701" : targetCuu.Trim().ToUpperInvariant().PadLeft(4, '0');
+            string shortCuu = cuu4.Length == 4 && cuu4.StartsWith("0") ? cuu4.Substring(1) : cuu4;
+
+            string consName = null;
+            try
+            {
+                await client.SendCommandAsync($"/d c,u={cuu4}");
+                await Task.Delay(450);
+                string log = await client.GetSyslogAsync(40);
+                consName = ParseZosConsoleNameForCuu(log, cuu4);
+            }
+            catch { }
+
+            if (!string.IsNullOrEmpty(consName))
+            {
+                await client.SendCommandAsync($"/v cn({consName}),online");
+                await Task.Delay(350);
+                await client.SendCommandAsync($"/v cn({consName}),auth=master");
+                await Task.Delay(350);
+                await client.SendCommandAsync($"/v {consName},mstcons");
+            }
+            else
+            {
+                await client.SendCommandAsync($"/v {shortCuu},console");
+                await Task.Delay(350);
+                await client.SendCommandAsync($"/v {shortCuu},mstcons");
+            }
+        }
+
+        private static string ParseZosConsoleNameForCuu(string syslog, string cuu4)
+        {
+            if (string.IsNullOrEmpty(syslog) || string.IsNullOrEmpty(cuu4))
+                return null;
+
+            var lines = syslog.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = lines.Length - 1; i >= 1; i--)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith(cuu4, StringComparison.OrdinalIgnoreCase) &&
+                    (line.Length == cuu4.Length || char.IsWhiteSpace(line[cuu4.Length])))
+                {
+                    string prev = lines[i - 1].Trim();
+                    int sp = prev.IndexOf(' ');
+                    string token = sp > 0 ? prev.Substring(0, sp) : prev;
+                    if (!string.IsNullOrEmpty(token) &&
+                        token.Length >= 2 && token.Length <= 8 &&
+                        !token.Equals("CONSOLE", StringComparison.OrdinalIgnoreCase) &&
+                        !token.StartsWith("IEE", StringComparison.OrdinalIgnoreCase) &&
+                        !token.StartsWith("HHC", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return token;
+                    }
+                }
+            }
+            return null;
         }
 
         private static async Task<bool> VerifyHerculesDeviceOpenAsync(string targetCuu, int maxWaitMs)
@@ -682,6 +794,8 @@ namespace ComputerRoom.Devices
         }
 
         private Texture2D _appliedLiveTex;
+        private int _appliedTexW;
+        private int _appliedTexH;
         private bool _crtMaterialConfigured;
         private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
         private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
@@ -715,9 +829,12 @@ namespace ComputerRoom.Devices
 
             ConfigureAntiGlareCrtMaterialOnce();
 
-            if (ReferenceEquals(_appliedLiveTex, tex))
+            if (ReferenceEquals(_appliedLiveTex, tex) && tex != null &&
+                _appliedTexW == tex.width && _appliedTexH == tex.height)
                 return;
             _appliedLiveTex = tex;
+            _appliedTexW = tex != null ? tex.width : 0;
+            _appliedTexH = tex != null ? tex.height : 0;
 
             if (_screenMaterialInstance.HasProperty(BaseMapId))
                 _screenMaterialInstance.SetTexture(BaseMapId, tex);

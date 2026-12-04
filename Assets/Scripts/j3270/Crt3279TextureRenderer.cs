@@ -80,8 +80,13 @@ namespace j3270
 
             EnsureFontBaked();
 
-            int rows = session.Screen.Rows;
-            int cols = session.Screen.Cols;
+            // Capture cells and (rows, cols) atomically under the screen lock so a concurrent
+            // EW/EWA size switch can never render Model 3/4/5 cells into a 24x80 texture (or vice versa).
+            int cellCount = session.Screen.SnapshotCells(ref _cellSnapshot, out int rows, out int cols, out int cursorPos, out bool locked, out bool insertMode);
+            var cells = _cellSnapshot;
+            if (cells == null || rows < 24 || cols < 80 || cellCount != rows * cols)
+                return;
+
             EnsureDimensions(rows, cols);
             if (Texture == null)
                 return;
@@ -132,17 +137,12 @@ namespace j3270
                 }
             }
 
-            int cellCount = session.Screen.SnapshotCells(ref _cellSnapshot, out int cursorPos, out bool locked, out bool insertMode);
-            var cells = _cellSnapshot;
-            if (cells == null || cellCount < rows * cols)
-                return;
-
             byte activeFa = 0;
             Cell3270 activeFieldCell = default;
             bool hasActiveField = false;
 
             // Pre-scan last field attribute in buffer for wrap-around inheritance
-            for (int i = cells.Length - 1; i >= 0; i--)
+            for (int i = cellCount - 1; i >= 0; i--)
             {
                 if (cells[i].IsFieldStart)
                 {

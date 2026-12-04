@@ -90,6 +90,49 @@ namespace j3270
             }
         }
 
+        /// <summary>
+        /// Promotes the active screen buffer from default (24x80) to its negotiated alternate
+        /// geometry (Model 3/4/5) while preserving existing cell content row-by-row.
+        /// Used when a host writes alternate-size addresses without a preceding EWA command.
+        /// </summary>
+        public void PromoteToAlternatePreserveContent()
+        {
+            lock (_sync)
+            {
+                if (IsAlternateSize || (AlternateRows == Rows && AlternateCols == Cols))
+                    return;
+
+                int oldRows = Rows;
+                int oldCols = Cols;
+                var oldCells = _cells;
+
+                Rows = AlternateRows;
+                Cols = AlternateCols;
+                IsAlternateSize = (Rows != DefaultRows || Cols != DefaultCols);
+                _cells = new Cell3270[Rows * Cols];
+
+                int copyRows = Math.Min(oldRows, Rows);
+                int copyCols = Math.Min(oldCols, Cols);
+                for (int r = 0; r < copyRows; r++)
+                {
+                    Array.Copy(oldCells, r * oldCols, _cells, r * Cols, copyCols);
+                }
+
+                if (CursorPos >= 0 && CursorPos < oldCells.Length)
+                {
+                    int cr = CursorPos / oldCols;
+                    int cc = CursorPos % oldCols;
+                    CursorPos = Math.Min(cr, Rows - 1) * Cols + Math.Min(cc, Cols - 1);
+                }
+                else
+                {
+                    CursorPos = 0;
+                }
+
+                Version++;
+            }
+        }
+
         public object SyncRoot => _sync;
 
         public void Touch()
@@ -772,8 +815,19 @@ namespace j3270
         /// </summary>
         public int SnapshotCells(ref Cell3270[] destination, out int cursorPos, out bool locked, out bool insertMode)
         {
+            return SnapshotCells(ref destination, out _, out _, out cursorPos, out locked, out insertMode);
+        }
+
+        /// <summary>
+        /// Atomically snapshots cells along with the exact matching (rows, cols) geometry
+        /// so the renderer can never observe a torn dimension/buffer mismatch during EWA/EW switches.
+        /// </summary>
+        public int SnapshotCells(ref Cell3270[] destination, out int rows, out int cols, out int cursorPos, out bool locked, out bool insertMode)
+        {
             lock (_sync)
             {
+                rows = Rows;
+                cols = Cols;
                 int len = _cells.Length;
                 if (destination == null || destination.Length != len)
                     destination = new Cell3270[len];
