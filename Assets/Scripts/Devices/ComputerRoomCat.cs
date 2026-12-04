@@ -187,7 +187,8 @@ namespace ComputerRoom.Devices
                     float marginZ = Mathf.Min(0.14f, b.extents.z * 0.40f);
                     float px = Mathf.Clamp(downHit.point.x, b.min.x + marginX, b.max.x - marginX);
                     float pz = Mathf.Clamp(downHit.point.z, b.min.z + marginZ, b.max.z - marginZ);
-                    Vector3 topPos = new Vector3(px, downHit.point.y + 0.01f, pz);
+                    float surfaceY = ResolveVisualSurfaceTopY(downHit.collider, px, pz, downHit.point.y);
+                    Vector3 topPos = new Vector3(px, surfaceY, pz);
 
                     if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
                         return;
@@ -209,7 +210,8 @@ namespace ComputerRoom.Devices
                     float marginZ = Mathf.Min(0.18f, b.extents.z * 0.45f);
                     float px = Mathf.Clamp(aimHit.point.x, b.min.x + marginX, b.max.x - marginX);
                     float pz = Mathf.Clamp(aimHit.point.z, b.min.z + marginZ, b.max.z - marginZ);
-                    Vector3 topPos = new Vector3(px, b.max.y + 0.01f, pz);
+                    float surfaceY = ResolveVisualSurfaceTopY(aimHit.collider, px, pz, b.max.y);
+                    Vector3 topPos = new Vector3(px, surfaceY, pz);
 
                     if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
                         return;
@@ -226,11 +228,45 @@ namespace ComputerRoom.Devices
             _purrTimer = 2.5f;
         }
 
+        private static float ResolveVisualSurfaceTopY(Collider col, float px, float pz, float fallbackY)
+        {
+            if (col == null)
+                return fallbackY;
+
+            // Many devices (like 3279/3472 terminals) use one outer BoxCollider taller than the desk/monitor.
+            // Sample the actual child mesh Renderers overlapping (px, pz) so Patch sits flush with zero floating.
+            var renderers = col.GetComponentsInChildren<Renderer>(false);
+            float bestY = -1f;
+            const float pad = 0.06f;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled) continue;
+                var rb = r.bounds;
+                if (rb.size.y < 0.015f || rb.max.y > 2.30f) continue;
+                if (px >= rb.min.x - pad && px <= rb.max.x + pad &&
+                    pz >= rb.min.z - pad && pz <= rb.max.z + pad)
+                {
+                    if (rb.max.y > bestY)
+                        bestY = rb.max.y;
+                }
+            }
+            return bestY >= 0.15f ? bestY : fallbackY;
+        }
+
         private bool TryPlacePatchOnObjectTop(Vector3 topPos, Vector3 landingFloorHint, Camera cam)
         {
             // Make sure space above the top surface is open so Patch never clips inside an object or shelf
-            if (Physics.CheckSphere(topPos + Vector3.up * 0.22f, 0.15f, ~0, QueryTriggerInteraction.Ignore))
-                return false;
+            if (Physics.CheckSphere(topPos + Vector3.up * 0.26f, 0.14f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                // Ignore the object's own outer bounding-box collider when checking headroom above a desk surface
+                var hits = Physics.OverlapSphere(topPos + Vector3.up * 0.26f, 0.14f, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (hits[i] != null && hits[i].bounds.min.y > topPos.y + 0.05f)
+                        return false;
+                }
+            }
 
             transform.position = topPos;
             if (cam != null)
