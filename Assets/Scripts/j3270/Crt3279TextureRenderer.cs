@@ -66,9 +66,10 @@ namespace j3270
             _texH = (rows + 1) * CellH; // +1 row for OIA status line
             _pixels = new Color32[_texW * _texH];
 
-            Texture = new Texture2D(_texW, _texH, TextureFormat.RGBA32, false)
+            Texture = new Texture2D(_texW, _texH, TextureFormat.RGBA32, true)
             {
-                filterMode = FilterMode.Bilinear,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
                 wrapMode = TextureWrapMode.Clamp
             };
         }
@@ -325,7 +326,7 @@ namespace j3270
 
             ApplySubtleCrtScanlines();
             Texture.SetPixels32(_pixels);
-            Texture.Apply(false, false);
+            Texture.Apply(true, false);
         }
 
         private void ApplySubtleCrtScanlines()
@@ -412,7 +413,7 @@ namespace j3270
             DrawString(statusFooter ?? " HERCULES 0009 SYSCONS", 0, oiaY + 2, cyan, false);
 
             Texture.SetPixels32(_pixels);
-            Texture.Apply(false, false);
+            Texture.Apply(true, false);
         }
 
         private void DrawOutlining(
