@@ -992,7 +992,7 @@ namespace ComputerRoom.UI
             {
                 GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out _, out bool hasPad);
                 string badge = hasPad ? $"[E / {interactBtn}]" : "[E / Click]";
-                string text = $"{badge}  Put Patch Down\nAim at open floor or top of a cabinet / desk (purring...)";
+                string text = $"{badge}  Put Patch Down\nSets Patch on the object or floor beneath him (purring...)";
                 float measuredW = _promptStyle != null ? _promptStyle.CalcSize(new GUIContent(text)).x + 36f : 560f;
                 float promptW = Mathf.Clamp(Mathf.Max(520f, measuredW), 520f, Mathf.Max(520f, UiWidth - 40f));
                 var rect = new Rect(cx - promptW * 0.5f, UiHeight - 96, promptW, 56);

@@ -165,61 +165,87 @@ namespace ComputerRoom.Devices
             ResetLimbs();
 
             var cam = Camera.main;
-            Vector3 desiredFloor = transform.position;
+            Vector3 fwdFlat = Vector3.forward;
             if (cam != null)
             {
-                Vector3 fwdFlat = new Vector3(cam.transform.forward.x, 0f, cam.transform.forward.z);
+                fwdFlat = new Vector3(cam.transform.forward.x, 0f, cam.transform.forward.z);
                 if (fwdFlat.sqrMagnitude < 0.001f) fwdFlat = Vector3.forward;
                 fwdFlat.Normalize();
-                desiredFloor = new Vector3(cam.transform.position.x, 0f, cam.transform.position.z) + fwdFlat * 1.15f;
+            }
 
-                // When the user puts Patch down while aiming at a cabinet/desk/prop, place him ON TOP of it (never inside!)
-                if (userTriggered && Physics.Raycast(cam.transform.position, cam.transform.forward, out RaycastHit hit, 3.2f, ~0, QueryTriggerInteraction.Ignore))
+            Vector3 landingFloorHint = cam != null
+                ? new Vector3(cam.transform.position.x, 0f, cam.transform.position.z) + fwdFlat * 0.75f
+                : new Vector3(transform.position.x, 0f, transform.position.z);
+
+            // 1) Primary check: whatever object Patch is directly over right now
+            if (Physics.SphereCast(transform.position + Vector3.up * 0.25f, 0.14f, Vector3.down, out RaycastHit downHit, 2.8f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (downHit.point.y >= 0.20f && downHit.point.y <= 2.25f && downHit.normal.y >= 0.50f)
                 {
-                    Bounds b = hit.collider.bounds;
-                    bool isFloor = b.max.y < 0.20f;
-                    bool isWallOrCeiling = b.size.y > 2.35f || b.max.y > 2.20f;
-                    bool hasTopRoom = b.size.x >= 0.35f && b.size.z >= 0.35f;
+                    Bounds b = downHit.collider.bounds;
+                    float marginX = Mathf.Min(0.14f, b.extents.x * 0.40f);
+                    float marginZ = Mathf.Min(0.14f, b.extents.z * 0.40f);
+                    float px = Mathf.Clamp(downHit.point.x, b.min.x + marginX, b.max.x - marginX);
+                    float pz = Mathf.Clamp(downHit.point.z, b.min.z + marginZ, b.max.z - marginZ);
+                    Vector3 topPos = new Vector3(px, downHit.point.y + 0.01f, pz);
 
-                    if (!isFloor && !isWallOrCeiling && hasTopRoom && b.max.y >= 0.35f)
-                    {
-                        float marginX = Mathf.Min(0.18f, b.extents.x * 0.45f);
-                        float marginZ = Mathf.Min(0.18f, b.extents.z * 0.45f);
-                        float px = Mathf.Clamp(hit.point.x, b.min.x + marginX, b.max.x - marginX);
-                        float pz = Mathf.Clamp(hit.point.z, b.min.z + marginZ, b.max.z - marginZ);
-                        Vector3 topPos = new Vector3(px, b.max.y + 0.01f, pz);
-
-                        // Make sure space above the top surface is open so Patch never clips inside an upper shelf
-                        if (!Physics.CheckSphere(topPos + Vector3.up * 0.22f, 0.16f, ~0, QueryTriggerInteraction.Ignore))
-                        {
-                            transform.position = topPos;
-                            transform.rotation = Quaternion.Euler(0f, cam.transform.eulerAngles.y + 180f, 0f);
-                            _activeNapSpot = new NapSpot
-                            {
-                                DeviceTag = "CUSTOM_PERCH",
-                                FloorTakeoff = FindNearestClearFloorPoint(new Vector3(cam.transform.position.x, 0f, cam.transform.position.z) + fwdFlat * 0.85f),
-                                CabinetTop = topPos,
-                                NapYaw = transform.eulerAngles.y
-                            };
-                            _state = CatState.Napping;
-                            _stateTimer = Random.Range(22f, 45f);
-                            _purrTimer = 4.0f;
-                            return;
-                        }
-                    }
-                    else if (isFloor)
-                    {
-                        desiredFloor = new Vector3(hit.point.x, 0f, hit.point.z);
-                    }
+                    if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
+                        return;
                 }
             }
 
+            // 2) Secondary check: if standing right next to a taller cabinet/desk and aiming at it, hop onto its top (never inside)
+            if (userTriggered && cam != null &&
+                Physics.Raycast(cam.transform.position, cam.transform.forward, out RaycastHit aimHit, 1.85f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Bounds b = aimHit.collider.bounds;
+                bool isFloor = b.max.y < 0.20f;
+                bool isWallOrCeiling = b.size.y > 2.35f || b.max.y > 2.25f;
+                bool hasTopRoom = b.size.x >= 0.30f && b.size.z >= 0.30f;
+
+                if (!isFloor && !isWallOrCeiling && hasTopRoom && b.max.y >= 0.25f)
+                {
+                    float marginX = Mathf.Min(0.18f, b.extents.x * 0.45f);
+                    float marginZ = Mathf.Min(0.18f, b.extents.z * 0.45f);
+                    float px = Mathf.Clamp(aimHit.point.x, b.min.x + marginX, b.max.x - marginX);
+                    float pz = Mathf.Clamp(aimHit.point.z, b.min.z + marginZ, b.max.z - marginZ);
+                    Vector3 topPos = new Vector3(px, b.max.y + 0.01f, pz);
+
+                    if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
+                        return;
+                }
+            }
+
+            // 3) Otherwise set Patch down on the floor beneath him, wait a short time, then resume normal activities
+            Vector3 desiredFloor = new Vector3(transform.position.x, 0f, transform.position.z);
             transform.position = FindNearestClearFloorPoint(desiredFloor);
             if (cam != null)
                 transform.rotation = Quaternion.Euler(0f, cam.transform.eulerAngles.y, 0f);
-            _state = CatState.Strolling;
-            _purrTimer = 2.0f;
-            AdvanceToNextLoopNode();
+            _state = CatState.Pausing;
+            _stateTimer = Random.Range(4.0f, 8.0f);
+            _purrTimer = 2.5f;
+        }
+
+        private bool TryPlacePatchOnObjectTop(Vector3 topPos, Vector3 landingFloorHint, Camera cam)
+        {
+            // Make sure space above the top surface is open so Patch never clips inside an object or shelf
+            if (Physics.CheckSphere(topPos + Vector3.up * 0.22f, 0.15f, ~0, QueryTriggerInteraction.Ignore))
+                return false;
+
+            transform.position = topPos;
+            if (cam != null)
+                transform.rotation = Quaternion.Euler(0f, cam.transform.eulerAngles.y + 180f, 0f);
+            _activeNapSpot = new NapSpot
+            {
+                DeviceTag = "CUSTOM_PERCH",
+                FloorTakeoff = FindNearestClearFloorPoint(landingFloorHint),
+                CabinetTop = topPos,
+                NapYaw = transform.eulerAngles.y
+            };
+            _state = CatState.Napping;
+            _stateTimer = Random.Range(8.0f, 15.0f);
+            _purrTimer = 3.5f;
+            return true;
         }
 
         private void UpdateBeingCarried()
