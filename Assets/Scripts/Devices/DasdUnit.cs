@@ -26,9 +26,17 @@ namespace ComputerRoom.Devices
         private List<Renderer> _ds8000BlueGlowRenderers;
         private MaterialPropertyBlock _mpb;
         private float _ds8000LedAccum;
-        private Renderer _classicReadyLamp;
-        private Renderer _classicPowerLamp;
-        private bool _classicLampsEnsured;
+        private enum ClassicBulbRole { Ready, Enable, Select }
+
+        private struct ClassicBulbSlot
+        {
+            public Renderer Renderer;
+            public ClassicBulbRole Role;
+            public int BankIndex; // 0 = left/first bank, 1 = right/second bank
+        }
+
+        private readonly List<ClassicBulbSlot> _classicBulbs = new List<ClassicBulbSlot>(8);
+        private string _classicBuiltModel;
         private float _classicActBulbGlow;
         private float _classicReadyBulbGlow;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -192,6 +200,11 @@ namespace ComputerRoom.Devices
 
             if (VisualRoot != null)
                 VisualRoot.localScale = new Vector3(1f, heightScale, 1f);
+
+            string modelKey = m.StartsWith("3380") ? "3380"
+                : ((m.StartsWith("3390") || m.StartsWith("9345")) ? "3390" : "3350");
+            if (!IsModernDs8000 && !string.Equals(_classicBuiltModel, modelKey, System.StringComparison.Ordinal))
+                RebuildClassicStatusBulbs(modelKey);
         }
 
         private static int SumIo(List<HerculesDeviceInfo> list)
@@ -201,34 +214,86 @@ namespace ComputerRoom.Devices
             return sum;
         }
 
-        private void EnsureClassicStatusBulbs()
+        private void RebuildClassicStatusBulbs(string modelKey)
         {
-            if (_classicLampsEnsured || ActivityLedRenderer == null)
+            if (ActivityLedRenderer == null)
                 return;
-            _classicLampsEnsured = true;
 
             var parent = ActivityLedRenderer.transform.parent;
             var ledMat = ActivityLedRenderer.sharedMaterial;
             if (parent == null || ledMat == null)
                 return;
 
-            // ActivityLed sits near the right edge of the blue header (x = -0.46, cabinet edge = -0.61).
-            // Shrink to crisp incandescent backlit-lens proportions and step INWARD (+X toward center)
-            // so all three bulbs sit cleanly inside the right side of the header panel.
-            Vector3 basePos = ActivityLedRenderer.transform.localPosition;
-            Vector3 bulbScale = new Vector3(0.052f, 0.026f, 0.014f);
-            ActivityLedRenderer.transform.localScale = bulbScale;
-            float stepX = bulbScale.x + 0.014f; // 0.066m center-to-center
+            _classicBuiltModel = modelKey;
 
-            var readyTf = parent.Find("ClassicDasdReadyBulb");
-            _classicReadyLamp = readyTf != null
-                ? readyTf.GetComponent<Renderer>()
-                : CreateClassicBulb("ClassicDasdReadyBulb", parent, basePos + new Vector3(stepX, 0f, 0f), bulbScale, ledMat);
+            // Remove any previously created generated bulbs (keep the prefab's ActivityLedRenderer, which we reposition or hide)
+            for (int i = 0; i < _classicBulbs.Count; i++)
+            {
+                var r = _classicBulbs[i].Renderer;
+                if (r != null && !ReferenceEquals(r, ActivityLedRenderer))
+                    Destroy(r.gameObject);
+            }
+            _classicBulbs.Clear();
 
-            var powerTf = parent.Find("ClassicDasdPowerBulb");
-            _classicPowerLamp = powerTf != null
-                ? powerTf.GetComponent<Renderer>()
-                : CreateClassicBulb("ClassicDasdPowerBulb", parent, basePos + new Vector3(stepX * 2f, 0f, 0f), bulbScale, ledMat);
+            // Exact pixel-measured coordinates mapped onto FrontFacade (pos=(0, 0.72, 0.456), scale=(1.20, 1.16, 0.015))
+            const float z = 0.465f;
+            const float depth = 0.010f;
+
+            if (modelKey == "3380")
+            {
+                // IBM 3380: Two banks (left & right), each with 4 lamps (READY, SELECT, READY, SELECT)
+                Vector3 sz = new Vector3(0.056f, 0.031f, depth);
+                const float y = 1.2298f;
+                AddClassicBulb(parent, ledMat, "Dasd3380_L0", new Vector3( 0.5250f, y, z), sz, ClassicBulbRole.Ready,  0, usePrimary: true);
+                AddClassicBulb(parent, ledMat, "Dasd3380_L1", new Vector3( 0.4453f, y, z), sz, ClassicBulbRole.Select, 0);
+                AddClassicBulb(parent, ledMat, "Dasd3380_L2", new Vector3( 0.3656f, y, z), sz, ClassicBulbRole.Ready,  0);
+                AddClassicBulb(parent, ledMat, "Dasd3380_L3", new Vector3( 0.2859f, y, z), sz, ClassicBulbRole.Select, 0);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R0", new Vector3(-0.2602f, y, z), sz, ClassicBulbRole.Ready,  1);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R1", new Vector3(-0.3398f, y, z), sz, ClassicBulbRole.Select, 1);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R2", new Vector3(-0.4195f, y, z), sz, ClassicBulbRole.Ready,  1);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R3", new Vector3(-0.4992f, y, z), sz, ClassicBulbRole.Select, 1);
+            }
+            else if (modelKey == "3390")
+            {
+                // IBM 3390: Single indicator strip at y = 1.1210 with 4 green READY + 2 amber SELECT/ACT lamps
+                Vector3 sz = new Vector3(0.107f, 0.026f, depth);
+                const float y = 1.1210f;
+                AddClassicBulb(parent, ledMat, "Dasd3390_0", new Vector3( 0.4617f, y, z), sz, ClassicBulbRole.Ready,  0, usePrimary: true);
+                AddClassicBulb(parent, ledMat, "Dasd3390_1", new Vector3( 0.2859f, y, z), sz, ClassicBulbRole.Ready,  0);
+                AddClassicBulb(parent, ledMat, "Dasd3390_2", new Vector3( 0.1102f, y, z), sz, ClassicBulbRole.Ready,  1);
+                AddClassicBulb(parent, ledMat, "Dasd3390_3", new Vector3(-0.0656f, y, z), sz, ClassicBulbRole.Ready,  1);
+                AddClassicBulb(parent, ledMat, "Dasd3390_4", new Vector3(-0.2414f, y, z), sz, ClassicBulbRole.Select, 0);
+                AddClassicBulb(parent, ledMat, "Dasd3390_5", new Vector3(-0.4172f, y, z), sz, ClassicBulbRole.Select, 1);
+            }
+            else
+            {
+                // IBM 3350 (and 2314 fallback): Two banks (left & right), each with READY (green), ENABLE (amber), SELECT (amber)
+                Vector3 sz = new Vector3(0.084f, 0.038f, depth);
+                const float y = 1.2173f;
+                AddClassicBulb(parent, ledMat, "Dasd3350_L_Ready",  new Vector3( 0.5039f, y, z), sz, ClassicBulbRole.Ready,  0, usePrimary: true);
+                AddClassicBulb(parent, ledMat, "Dasd3350_L_Enable", new Vector3( 0.3914f, y, z), sz, ClassicBulbRole.Enable, 0);
+                AddClassicBulb(parent, ledMat, "Dasd3350_L_Select", new Vector3( 0.2789f, y, z), sz, ClassicBulbRole.Select, 0);
+                AddClassicBulb(parent, ledMat, "Dasd3350_R_Ready",  new Vector3(-0.2719f, y, z), sz, ClassicBulbRole.Ready,  1);
+                AddClassicBulb(parent, ledMat, "Dasd3350_R_Enable", new Vector3(-0.3844f, y, z), sz, ClassicBulbRole.Enable, 1);
+                AddClassicBulb(parent, ledMat, "Dasd3350_R_Select", new Vector3(-0.4969f, y, z), sz, ClassicBulbRole.Select, 1);
+            }
+        }
+
+        private void AddClassicBulb(Transform parent, Material mat, string name, Vector3 localPos, Vector3 localScale, ClassicBulbRole role, int bankIndex, bool usePrimary = false)
+        {
+            Renderer r;
+            if (usePrimary && ActivityLedRenderer != null)
+            {
+                ActivityLedRenderer.transform.localPosition = localPos;
+                ActivityLedRenderer.transform.localScale = localScale;
+                ActivityLedRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r = ActivityLedRenderer;
+            }
+            else
+            {
+                r = CreateClassicBulb(name, parent, localPos, localScale, mat);
+            }
+            _classicBulbs.Add(new ClassicBulbSlot { Renderer = r, Role = role, BankIndex = bankIndex });
         }
 
         private static Renderer CreateClassicBulb(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
@@ -302,21 +367,44 @@ namespace ComputerRoom.Devices
                     _rattleSource.Stop();
             }
 
-            EnsureClassicStatusBulbs();
+            if (_classicBulbs.Count == 0)
+            {
+                string m = (DeviceModel ?? "3350").ToUpperInvariant();
+                string modelKey = m.StartsWith("3380") ? "3380"
+                    : ((m.StartsWith("3390") || m.StartsWith("9345")) ? "3390" : "3350");
+                RebuildClassicStatusBulbs(modelKey);
+            }
 
-            // Classic 1970s IBM 3350/3380/2314 warm incandescent tungsten bulbs (POWER, READY, SELECT/ACT)
+            // Classic 1970s/80s IBM 3350/3380/3390 warm incandescent backlit status indicators
             bool isClassicActive = _activityTimer > 0f;
-            bool seekPulse = (Time.time * 10f) % 1f < 0.62f;
+            float tNow = Time.time;
+            bool seekPulse0 = (tNow * 10f) % 1f < 0.62f;
+            bool seekPulse1 = ((tNow * 10f) + 0.45f) % 1f < 0.62f;
             bool isReady = BoundVolumes != null && BoundVolumes.Count > 0;
 
-            float actTarget = isClassicActive ? (seekPulse ? 1f : 0.42f) : 0f;
+            float actTarget = isClassicActive ? 1f : 0f;
             float readyTarget = isReady ? 1f : 0f;
             _classicActBulbGlow = Mathf.MoveTowards(_classicActBulbGlow, actTarget, (actTarget > _classicActBulbGlow ? 18f : 5.5f) * dt);
             _classicReadyBulbGlow = Mathf.MoveTowards(_classicReadyBulbGlow, readyTarget, (readyTarget > _classicReadyBulbGlow ? 18f : 5.5f) * dt);
 
-            ApplyClassicIncandescentBulb(ActivityLedRenderer, new Color(0.16f, 0.11f, 0.05f), new Color(1.00f, 0.72f, 0.20f), _classicActBulbGlow, 2.15f);
-            ApplyClassicIncandescentBulb(_classicReadyLamp,   new Color(0.08f, 0.14f, 0.07f), new Color(0.52f, 0.90f, 0.30f), _classicReadyBulbGlow, 1.80f);
-            ApplyClassicIncandescentBulb(_classicPowerLamp,   new Color(0.18f, 0.05f, 0.04f), new Color(1.00f, 0.30f, 0.16f), 1.0f, 1.45f);
+            for (int i = 0; i < _classicBulbs.Count; i++)
+            {
+                var slot = _classicBulbs[i];
+                switch (slot.Role)
+                {
+                    case ClassicBulbRole.Ready:
+                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.08f, 0.14f, 0.07f), new Color(0.36f, 0.92f, 0.34f), _classicReadyBulbGlow, 1.55f);
+                        break;
+                    case ClassicBulbRole.Enable:
+                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.18f, 0.12f, 0.04f), new Color(0.98f, 0.74f, 0.22f), _classicReadyBulbGlow * 0.92f, 1.35f);
+                        break;
+                    case ClassicBulbRole.Select:
+                        bool pulse = slot.BankIndex == 0 ? seekPulse0 : seekPulse1;
+                        float selGlow = _classicActBulbGlow * (pulse ? 1f : 0.38f);
+                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.16f, 0.11f, 0.04f), new Color(1.00f, 0.72f, 0.18f), selGlow, 2.05f);
+                        break;
+                }
+            }
         }
     }
 }
