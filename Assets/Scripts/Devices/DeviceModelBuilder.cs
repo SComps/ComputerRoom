@@ -1743,78 +1743,11 @@ namespace ComputerRoom.Devices
             CreateDeskPunchCard("FannedCard_Manila2", root.transform, new Vector3(-0.24f, 0.750f, 0.15f), 24f, matCardManila);
             CreateDeskPunchCard("FannedCard_Manila3", root.transform, new Vector3(-0.18f, 0.752f, 0.14f), -19f, matCardManila);
 
-            // 7. Operator Swivel Chair tucked in front of the 029 keypunch + seated 1980s DATAC-ad keypunch operator
+            // 7. Operator Swivel Chair tucked in front of the 029 keypunch
             BuildOperatorChair(root.transform, new Vector3(0.12f, 0f, 0.64f), p.Charcoal, p.Aluminum);
-            EnsureKeypunchOperator029(root.transform);
 
             if (swBezel == null) return root;
             return root;
-        }
-
-        private static Material _opSwimsuitCutoutMat;
-        private static Material _opOfficeCutoutMat;
-
-        private static Material CreateDoubleSidedCutoutMaterial(string resourcePath)
-        {
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            if (tex != null)
-            {
-                tex.wrapMode = TextureWrapMode.Clamp;
-                tex.filterMode = FilterMode.Trilinear;
-                tex.anisoLevel = 8;
-            }
-            var mat = new Material(ComputerRoom.Core.SafeShaderCache.LitShader);
-            if (tex != null) mat.SetTexture("_BaseMap", tex);
-            mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_Metallic", 0f);
-            mat.SetFloat("_Smoothness", 0.10f);
-            mat.SetFloat("_AlphaClip", 1f);
-            mat.SetFloat("_Cutoff", 0.45f);
-            mat.SetFloat("_Cull", 0f); // Double-sided
-            mat.EnableKeyword("_ALPHATEST_ON");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
-            return mat;
-        }
-
-        /// <summary>
-        /// Places a photorealistic 1980s double-sided alpha-cutout keypunch operator seated in the IBM 029 swivel chair
-        /// (toggleable between the classic 1980s DATAC AC ad swimsuit and 1970s IBM office attire, or hidden).
-        /// </summary>
-        public static void EnsureKeypunchOperator029(Transform keypunchRoot)
-        {
-            if (keypunchRoot == null || keypunchRoot.Find("KeypunchOperator029") != null)
-                return;
-
-            if (_opSwimsuitCutoutMat == null)
-                _opSwimsuitCutoutMat = CreateDoubleSidedCutoutMaterial("Textures/Props/keypunch_op_swimsuit");
-            if (_opOfficeCutoutMat == null)
-                _opOfficeCutoutMat = CreateDoubleSidedCutoutMaterial("Textures/Props/keypunch_op_office");
-
-            var op = new GameObject("KeypunchOperator029").transform;
-            op.SetParent(keypunchRoot, false);
-            // Seated on OperatorChair (0.12, 0, 0.64), aligned toward the right-hand 029 keyboard (z ~ 0.24)
-            op.localPosition = new Vector3(0.14f, 0f, 0.56f);
-
-            var bc = op.gameObject.AddComponent<BoxCollider>();
-            bc.center = new Vector3(0f, 0.68f, 0f);
-            bc.size = new Vector3(0.42f, 1.32f, 0.56f);
-
-            // Double-sided cutout quad: rotated Y=+90 so +X (she faces right in PNG) points -Z toward the 029 keyboard!
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "OperatorCutoutQuad";
-            quad.transform.SetParent(op, false);
-            quad.transform.localPosition = new Vector3(0f, 0.69f, 0f);
-            quad.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
-            quad.transform.localScale = new Vector3(0.665f, 1.38f, 1f);
-            var qCol = quad.GetComponent<Collider>();
-            if (qCol != null) UnityEngine.Object.Destroy(qCol);
-
-            var rend = quad.GetComponent<Renderer>();
-            rend.sharedMaterial = _opSwimsuitCutoutMat;
-            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-            var propCtrl = keypunchRoot.GetComponent<KeypunchOperatorProp>() ?? keypunchRoot.gameObject.AddComponent<KeypunchOperatorProp>();
-            propCtrl.Initialize(op.gameObject, rend, _opSwimsuitCutoutMat, _opOfficeCutoutMat);
         }
 
         private static void CreateDeskPunchCard(string name, Transform parent, Vector3 localPos, float yawDeg, Material faceMat)

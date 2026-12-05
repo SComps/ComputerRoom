@@ -155,10 +155,6 @@ namespace ComputerRoom.Devices
             bool needs1403Upgrade = Printer1403 != null && Printer1403.VisualStyle == "1403" &&
                                     (Printer1403.VisualRoot == null || Printer1403.VisualRoot.Find("IBM1403_ModelN1_v2") == null);
 
-            var existing029Check = GameObject.Find("IBM_029_Keypunch_Prop");
-            if (existing029Check != null)
-                DeviceModelBuilder.EnsureKeypunchOperator029(existing029Check.transform);
-
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
                 needs1403Upgrade ||
@@ -167,7 +163,7 @@ namespace ComputerRoom.Devices
                 needs3287Upgrade ||
                 needsEaselUpgrade ||
                 GameObject.Find("GreenbarPinupPoster") == null ||
-                existing029Check == null ||
+                GameObject.Find("IBM_029_Keypunch_Prop") == null ||
                 GameObject.Find(RoomPropsBuilder.PropsRootName) == null ||
                 (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
 
@@ -364,7 +360,6 @@ namespace ComputerRoom.Devices
             else
             {
                 existing029.transform.position = new Vector3(2.65f, 0f, -curD * 0.5f + 0.95f);
-                DeviceModelBuilder.EnsureKeypunchOperator029(existing029.transform);
             }
 
             // Reposition CRAC & Tape Rack cleanly against the enlarged East wall and add CRAC chilled-air hum
