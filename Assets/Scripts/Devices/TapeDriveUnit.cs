@@ -546,6 +546,35 @@ namespace ComputerRoom.Devices
             return go;
         }
 
+        private static string ExtractMountedMediaFromAssignment(string assignment)
+        {
+            if (string.IsNullOrWhiteSpace(assignment))
+                return "";
+
+            string s = assignment.Trim();
+            // Strip bracketed block/position/IO metadata like "[1:00000000]" or "IO[5]"
+            int bracket = s.IndexOf('[');
+            if (bracket > 0)
+                s = s.Substring(0, bracket).Trim();
+
+            if (s.StartsWith("\""))
+            {
+                int endQ = s.IndexOf('"', 1);
+                if (endQ > 1)
+                    s = s.Substring(1, endQ - 1).Trim();
+            }
+            else
+            {
+                int sp = s.IndexOf(' ');
+                if (sp > 0)
+                    s = s.Substring(0, sp).Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(s) || s == "*" || s.Equals("none", System.StringComparison.OrdinalIgnoreCase))
+                return "";
+            return s;
+        }
+
         private void SyncMountedVisuals(bool instantLoad)
         {
             bool mounted = HasTapeMounted;
@@ -680,6 +709,24 @@ namespace ComputerRoom.Devices
         public void ApplyTelemetryState(ComputerRoom.Core.HerculesSilentDeviceState st)
         {
             if (st == null) return;
+
+            // Synchronize live mounted tape path from Hercules assignment text (catches external devinit/unload!)
+            if (!string.IsNullOrEmpty(st.AssignmentText))
+            {
+                string livePath = ExtractMountedMediaFromAssignment(st.AssignmentText);
+                if (!string.Equals(livePath, MountedFilePath, System.StringComparison.Ordinal))
+                    SetMountedTape(livePath);
+                if (BoundDeviceInfo != null)
+                    BoundDeviceInfo.AttachedResource = string.IsNullOrEmpty(livePath) ? "*" : livePath;
+            }
+
+            if (st.IoCount >= 0)
+            {
+                if (_lastIoCount >= 0 && st.IoCount > _lastIoCount)
+                    TriggerActivity(2.4f);
+                _lastIoCount = (int)Mathf.Min(int.MaxValue, st.IoCount);
+            }
+
             IsFileProtected = HasTapeMounted && st.IsReadOnly;
 
             if (st.TapeBlockPos >= 0)

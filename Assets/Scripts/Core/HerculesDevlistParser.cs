@@ -234,21 +234,31 @@ namespace ComputerRoom.Core
             else
                 dev.CardEncodingMode = "ascii";
 
-            var tokens = remainder.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length > 0)
+            string trimmedRem = remainder.TrimStart();
+            if (trimmedRem.StartsWith("\""))
             {
-                // Skip CCKD64/CCKD32 marker tokens like "*64*" or "*32*" so AttachedResource gets the actual filename
-                int resIdx = 0;
-                while (resIdx < tokens.Length &&
-                       (tokens[resIdx] == "*64*" || tokens[resIdx] == "*32*"))
+                int endQ = trimmedRem.IndexOf('"', 1);
+                if (endQ > 1)
+                    dev.AttachedResource = trimmedRem.Substring(1, endQ - 1).Trim();
+            }
+            if (string.IsNullOrEmpty(dev.AttachedResource) || dev.AttachedResource == "*")
+            {
+                var tokens = remainder.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (tokens.Length > 0)
                 {
-                    resIdx++;
-                }
-                if (resIdx < tokens.Length)
-                {
-                    dev.AttachedResource = tokens[resIdx];
-                    if (dev.IsSockDev && int.TryParse(tokens[resIdx], out var port))
-                        dev.SockDevPort = port;
+                    // Skip CCKD64/CCKD32 marker tokens like "*64*" or "*32*" so AttachedResource gets the actual filename
+                    int resIdx = 0;
+                    while (resIdx < tokens.Length &&
+                           (tokens[resIdx] == "*64*" || tokens[resIdx] == "*32*"))
+                    {
+                        resIdx++;
+                    }
+                    if (resIdx < tokens.Length)
+                    {
+                        dev.AttachedResource = tokens[resIdx].Trim('"');
+                        if (dev.IsSockDev && int.TryParse(tokens[resIdx], out var port))
+                            dev.SockDevPort = port;
+                    }
                 }
             }
 

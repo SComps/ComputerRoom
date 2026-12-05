@@ -666,10 +666,20 @@ namespace ComputerRoom.Devices
                     }
                 }
 
-                if (anyReaderBusy && CardUnit != null)
+                if (CardUnit != null)
+                {
+                    CardUnit.ApplyTelemetryStates(byCuu);
+                    if (anyReaderBusy) CardUnit.PlayCardFeedSound();
+                }
+                if (CardPunchUnit != null)
+                {
+                    CardPunchUnit.ApplyTelemetryStates(byCuu);
+                    if (anyPunchBusy) CardPunchUnit.PlayCardFeedSound();
+                }
+                else if (anyPunchBusy && CardUnit != null)
+                {
                     CardUnit.PlayCardFeedSound();
-                if (anyPunchBusy)
-                    (CardPunchUnit != null ? CardPunchUnit : CardUnit)?.PlayCardFeedSound();
+                }
 
                 foreach (var td in TapeDrives)
                 {
@@ -677,17 +687,38 @@ namespace ComputerRoom.Devices
                         td.ApplyTelemetryState(st);
                 }
 
-                foreach (var dasd in DasdUnits)
+                if (TapeLibrary3494 != null && TapeLibrary3494.InternalDrives != null)
                 {
-                    if (dasd == null || dasd.BoundVolumes == null) continue;
-                    foreach (var v in dasd.BoundVolumes)
+                    foreach (var drv in TapeLibrary3494.InternalDrives)
                     {
-                        if (byCuu.TryGetValue(v.CuuAddress, out var st) && st.IsBusy)
+                        if (drv == null || !byCuu.TryGetValue(drv.CuuAddress, out var st))
+                            continue;
+                        drv.IsOpen = st.IsOpen;
+                        if (st.IoCount >= 0) drv.IoCount = (int)Mathf.Min(int.MaxValue, st.IoCount);
+                        if (!string.IsNullOrWhiteSpace(st.AssignmentText))
                         {
-                            dasd.TriggerActivity(1.8f);
-                            break;
+                            string s = st.AssignmentText.Trim();
+                            int br = s.IndexOf('[');
+                            if (br > 0) s = s.Substring(0, br).Trim();
+                            if (s.StartsWith("\""))
+                            {
+                                int eq = s.IndexOf('"', 1);
+                                if (eq > 1) s = s.Substring(1, eq - 1).Trim();
+                            }
+                            else
+                            {
+                                int sp = s.IndexOf(' ');
+                                if (sp > 0) s = s.Substring(0, sp).Trim();
+                            }
+                            drv.AttachedResource = string.IsNullOrWhiteSpace(s) ? "*" : s;
                         }
                     }
+                }
+
+                foreach (var dasd in DasdUnits)
+                {
+                    if (dasd != null)
+                        dasd.ApplyTelemetryStates(byCuu);
                 }
             }
             catch

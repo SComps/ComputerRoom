@@ -37,8 +37,12 @@ namespace ComputerRoom.Devices
 
         private readonly List<ClassicBulbSlot> _classicBulbs = new List<ClassicBulbSlot>(8);
         private string _classicBuiltModel;
-        private float _classicActBulbGlow;
-        private float _classicReadyBulbGlow;
+        private readonly Dictionary<string, long> _lastVolIo = new Dictionary<string, long>(System.StringComparer.OrdinalIgnoreCase);
+        private readonly float[] _bankActivityTimers = new float[4];
+        private readonly float[] _bankActGlow = new float[4];
+        private readonly float[] _bankReadyGlow = new float[4];
+        private readonly bool[] _bankHasVolume = new bool[4];
+        private int _activeBankCount = 2;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         public bool IsModernDs8000 { get; private set; }
@@ -142,6 +146,30 @@ namespace ComputerRoom.Devices
                 ApplyModelAppearance(BoundVolumes[0].DeviceType);
                 RefreshDymoLabel();
             }
+
+            RefreshBankPopulationAndIoBaseline();
+        }
+
+        private void RefreshBankPopulationAndIoBaseline()
+        {
+            for (int b = 0; b < _bankHasVolume.Length; b++)
+                _bankHasVolume[b] = false;
+
+            int banks = Mathf.Clamp(_activeBankCount, 1, 4);
+            for (int i = 0; i < BoundVolumes.Count; i++)
+            {
+                var v = BoundVolumes[i];
+                if (v == null) continue;
+                int bank = i % banks;
+                _bankHasVolume[bank] = true;
+
+                if (_lastVolIo.TryGetValue(v.CuuAddress, out long prevIo))
+                {
+                    if (v.IoCount > prevIo)
+                        TriggerBankActivity(bank, 1.6f);
+                }
+                _lastVolIo[v.CuuAddress] = v.IoCount;
+            }
         }
 
         public void UpdateLiveTelemetry(Dictionary<string, HerculesDeviceInfo> byCuu)
@@ -149,17 +177,61 @@ namespace ComputerRoom.Devices
             if (BoundVolumes == null || BoundVolumes.Count == 0 || byCuu == null)
                 return;
 
+            int banks = Mathf.Clamp(_activeBankCount, 1, 4);
             int totalIo = 0;
             for (int i = 0; i < BoundVolumes.Count; i++)
             {
                 if (byCuu.TryGetValue(BoundVolumes[i].CuuAddress, out var updated))
                     BoundVolumes[i] = updated;
-                totalIo += BoundVolumes[i].IoCount;
+                var v = BoundVolumes[i];
+                totalIo += v.IoCount;
+
+                int bank = i % banks;
+                _bankHasVolume[bank] = true;
+                if (_lastVolIo.TryGetValue(v.CuuAddress, out long prevIo) && v.IoCount > prevIo)
+                    TriggerBankActivity(bank, 1.6f);
+                _lastVolIo[v.CuuAddress] = v.IoCount;
             }
 
             if (_lastTotalIo >= 0 && totalIo > _lastTotalIo)
                 _activityTimer = 1.8f;
             _lastTotalIo = totalIo;
+        }
+
+        public void ApplyTelemetryStates(Dictionary<string, HerculesSilentDeviceState> byCuu)
+        {
+            if (BoundVolumes == null || BoundVolumes.Count == 0 || byCuu == null)
+                return;
+
+            int banks = Mathf.Clamp(_activeBankCount, 1, 4);
+            for (int i = 0; i < BoundVolumes.Count; i++)
+            {
+                var v = BoundVolumes[i];
+                if (v == null || !byCuu.TryGetValue(v.CuuAddress, out var st))
+                    continue;
+
+                int bank = i % banks;
+                _bankHasVolume[bank] = true;
+
+                bool ioDelta = false;
+                if (st.IoCount >= 0)
+                {
+                    if (_lastVolIo.TryGetValue(v.CuuAddress, out long prevIo) && st.IoCount > prevIo)
+                        ioDelta = true;
+                    _lastVolIo[v.CuuAddress] = st.IoCount;
+                    v.IoCount = (int)Mathf.Min(int.MaxValue, st.IoCount);
+                }
+
+                if (st.IsBusy || ioDelta)
+                    TriggerBankActivity(bank, 1.5f);
+            }
+        }
+
+        public void TriggerBankActivity(int bankIndex, float durationSeconds = 1.6f)
+        {
+            int b = Mathf.Clamp(bankIndex, 0, _bankActivityTimers.Length - 1);
+            _bankActivityTimers[b] = Mathf.Max(_bankActivityTimers[b], durationSeconds);
+            _activityTimer = Mathf.Max(_activityTimer, durationSeconds);
         }
 
         public void TriggerActivity(float durationSeconds = 1.8f)
@@ -241,21 +313,23 @@ namespace ComputerRoom.Devices
 
             if (modelKey == "3380")
             {
-                // IBM 3380: Two banks (left & right), each with 4 lamps (READY, SELECT, READY, SELECT)
+                // IBM 3380: 4 independent actuator banks (L-outer=0, L-inner=1, R-inner=2, R-outer=3)
+                _activeBankCount = 4;
                 Vector3 sz = new Vector3(0.056f, 0.031f, depth);
                 const float y = 1.2298f;
                 AddClassicBulb(parent, ledMat, "Dasd3380_L0", new Vector3( 0.5250f, y, z), sz, ClassicBulbRole.Ready,  0, usePrimary: true);
                 AddClassicBulb(parent, ledMat, "Dasd3380_L1", new Vector3( 0.4453f, y, z), sz, ClassicBulbRole.Select, 0);
-                AddClassicBulb(parent, ledMat, "Dasd3380_L2", new Vector3( 0.3656f, y, z), sz, ClassicBulbRole.Ready,  0);
-                AddClassicBulb(parent, ledMat, "Dasd3380_L3", new Vector3( 0.2859f, y, z), sz, ClassicBulbRole.Select, 0);
-                AddClassicBulb(parent, ledMat, "Dasd3380_R0", new Vector3(-0.2602f, y, z), sz, ClassicBulbRole.Ready,  1);
-                AddClassicBulb(parent, ledMat, "Dasd3380_R1", new Vector3(-0.3398f, y, z), sz, ClassicBulbRole.Select, 1);
-                AddClassicBulb(parent, ledMat, "Dasd3380_R2", new Vector3(-0.4195f, y, z), sz, ClassicBulbRole.Ready,  1);
-                AddClassicBulb(parent, ledMat, "Dasd3380_R3", new Vector3(-0.4992f, y, z), sz, ClassicBulbRole.Select, 1);
+                AddClassicBulb(parent, ledMat, "Dasd3380_L2", new Vector3( 0.3656f, y, z), sz, ClassicBulbRole.Ready,  1);
+                AddClassicBulb(parent, ledMat, "Dasd3380_L3", new Vector3( 0.2859f, y, z), sz, ClassicBulbRole.Select, 1);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R0", new Vector3(-0.2602f, y, z), sz, ClassicBulbRole.Ready,  2);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R1", new Vector3(-0.3398f, y, z), sz, ClassicBulbRole.Select, 2);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R2", new Vector3(-0.4195f, y, z), sz, ClassicBulbRole.Ready,  3);
+                AddClassicBulb(parent, ledMat, "Dasd3380_R3", new Vector3(-0.4992f, y, z), sz, ClassicBulbRole.Select, 3);
             }
             else if (modelKey == "3390")
             {
                 // IBM 3390: Single indicator strip at y = 1.1210 with 4 green READY + 2 amber SELECT/ACT lamps
+                _activeBankCount = 2;
                 Vector3 sz = new Vector3(0.107f, 0.026f, depth);
                 const float y = 1.1210f;
                 AddClassicBulb(parent, ledMat, "Dasd3390_0", new Vector3( 0.4617f, y, z), sz, ClassicBulbRole.Ready,  0, usePrimary: true);
@@ -267,7 +341,8 @@ namespace ComputerRoom.Devices
             }
             else
             {
-                // IBM 3350 (and 2314 fallback): Two banks (left & right), each with READY (green), ENABLE (amber), SELECT (amber)
+                // IBM 3350 (and 2314 fallback): Two independent drive banks (left=0, right=1), each with READY, ENABLE, SELECT
+                _activeBankCount = 2;
                 Vector3 sz = new Vector3(0.084f, 0.038f, depth);
                 const float y = 1.2173f;
                 AddClassicBulb(parent, ledMat, "Dasd3350_L_Ready",  new Vector3( 0.5039f, y, z), sz, ClassicBulbRole.Ready,  0, usePrimary: true);
@@ -277,6 +352,8 @@ namespace ComputerRoom.Devices
                 AddClassicBulb(parent, ledMat, "Dasd3350_R_Enable", new Vector3(-0.3844f, y, z), sz, ClassicBulbRole.Enable, 1);
                 AddClassicBulb(parent, ledMat, "Dasd3350_R_Select", new Vector3(-0.4969f, y, z), sz, ClassicBulbRole.Select, 1);
             }
+
+            RefreshBankPopulationAndIoBaseline();
         }
 
         private void AddClassicBulb(Transform parent, Material mat, string name, Vector3 localPos, Vector3 localScale, ClassicBulbRole role, int bankIndex, bool usePrimary = false)
@@ -376,31 +453,34 @@ namespace ComputerRoom.Devices
             }
 
             // Classic 1970s/80s IBM 3350/3380/3390 warm incandescent backlit status indicators
-            bool isClassicActive = _activityTimer > 0f;
+            // Each drive/actuator bank flashes its SELECT lamp ONLY when that specific bank's volume is active!
             float tNow = Time.time;
-            bool seekPulse0 = (tNow * 10f) % 1f < 0.62f;
-            bool seekPulse1 = ((tNow * 10f) + 0.45f) % 1f < 0.62f;
-            bool isReady = BoundVolumes != null && BoundVolumes.Count > 0;
+            for (int b = 0; b < _bankActivityTimers.Length; b++)
+            {
+                if (_bankActivityTimers[b] > 0f)
+                    _bankActivityTimers[b] = Mathf.Max(0f, _bankActivityTimers[b] - dt);
 
-            float actTarget = isClassicActive ? 1f : 0f;
-            float readyTarget = isReady ? 1f : 0f;
-            _classicActBulbGlow = Mathf.MoveTowards(_classicActBulbGlow, actTarget, (actTarget > _classicActBulbGlow ? 18f : 5.5f) * dt);
-            _classicReadyBulbGlow = Mathf.MoveTowards(_classicReadyBulbGlow, readyTarget, (readyTarget > _classicReadyBulbGlow ? 18f : 5.5f) * dt);
+                float actTarget = _bankActivityTimers[b] > 0f ? 1f : 0f;
+                float readyTarget = _bankHasVolume[b] ? 1f : 0f;
+                _bankActGlow[b] = Mathf.MoveTowards(_bankActGlow[b], actTarget, (actTarget > _bankActGlow[b] ? 18f : 5.5f) * dt);
+                _bankReadyGlow[b] = Mathf.MoveTowards(_bankReadyGlow[b], readyTarget, (readyTarget > _bankReadyGlow[b] ? 18f : 5.5f) * dt);
+            }
 
             for (int i = 0; i < _classicBulbs.Count; i++)
             {
                 var slot = _classicBulbs[i];
+                int b = Mathf.Clamp(slot.BankIndex, 0, _bankActivityTimers.Length - 1);
                 switch (slot.Role)
                 {
                     case ClassicBulbRole.Ready:
-                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.08f, 0.14f, 0.07f), new Color(0.36f, 0.92f, 0.34f), _classicReadyBulbGlow, 1.55f);
+                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.08f, 0.14f, 0.07f), new Color(0.36f, 0.92f, 0.34f), _bankReadyGlow[b], 1.55f);
                         break;
                     case ClassicBulbRole.Enable:
-                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.18f, 0.12f, 0.04f), new Color(0.98f, 0.74f, 0.22f), _classicReadyBulbGlow * 0.92f, 1.35f);
+                        ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.18f, 0.12f, 0.04f), new Color(0.98f, 0.74f, 0.22f), _bankReadyGlow[b] * 0.92f, 1.35f);
                         break;
                     case ClassicBulbRole.Select:
-                        bool pulse = slot.BankIndex == 0 ? seekPulse0 : seekPulse1;
-                        float selGlow = _classicActBulbGlow * (pulse ? 1f : 0.38f);
+                        bool pulse = ((tNow * 10f) + b * 0.27f) % 1f < 0.62f;
+                        float selGlow = _bankActGlow[b] * (pulse ? 1f : 0.35f);
                         ApplyClassicIncandescentBulb(slot.Renderer, new Color(0.16f, 0.11f, 0.04f), new Color(1.00f, 0.72f, 0.18f), selGlow, 2.05f);
                         break;
                 }

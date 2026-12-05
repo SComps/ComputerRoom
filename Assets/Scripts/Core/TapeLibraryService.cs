@@ -133,9 +133,19 @@ namespace ComputerRoom.Core
         {
             if (client == null)
                 return new HerculesCommandResult { Success = false, ErrorMessage = "No Hercules client configured." };
+            if (string.IsNullOrWhiteSpace(tapeFilePath))
+                return new HerculesCommandResult { Success = false, ErrorMessage = "Tape file path cannot be empty." };
 
-            var cmd = $"devinit {cuuAddress} \"{tapeFilePath}\"";
-            return await client.SendCommandAsync(cmd, ct);
+            // Normalize backslashes to forward slashes (preserving UNC \\server\share) so Hercules on both
+            // Windows and Linux parses paths cleanly; quote only when the path contains whitespace.
+            string normalized = tapeFilePath.Trim().Trim('"');
+            if (!normalized.StartsWith(@"\\", StringComparison.Ordinal))
+                normalized = normalized.Replace('\\', '/');
+            string arg = normalized.IndexOf(' ') >= 0 ? $"\"{normalized}\"" : normalized;
+
+            var cmd = $"devinit {cuuAddress} {arg}";
+            var res = await client.SendCommandAsync(cmd, ct);
+            return ValidateHerculesDeviceCommandResult(res);
         }
 
         public async Task<HerculesCommandResult> DismountTapeAsync(
@@ -147,7 +157,37 @@ namespace ComputerRoom.Core
                 return new HerculesCommandResult { Success = false, ErrorMessage = "No Hercules client configured." };
 
             var cmd = $"devinit {cuuAddress} *";
-            return await client.SendCommandAsync(cmd, ct);
+            var res = await client.SendCommandAsync(cmd, ct);
+            return ValidateHerculesDeviceCommandResult(res);
+        }
+
+        /// <summary>
+        /// Hercules HTTP returns 200 OK even when a console command fails with HHCxxxxxE.
+        /// Inspect the actual Hercules output so callers never falsely report a failed devinit/attach as success.
+        /// </summary>
+        private static HerculesCommandResult ValidateHerculesDeviceCommandResult(HerculesCommandResult res)
+        {
+            if (res == null || !res.Success)
+                return res;
+
+            string output = res.Output ?? "";
+            if (string.IsNullOrWhiteSpace(output))
+                return res;
+
+            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"\bHHC\d{5}E\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+                    line.IndexOf("Error:", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    line.IndexOf("No such file", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    res.Success = false;
+                    res.ErrorMessage = line;
+                    return res;
+                }
+            }
+            return res;
         }
 
         /// <summary>

@@ -40,10 +40,59 @@ namespace ComputerRoom.Devices
 
         public override string StatusSummary => Role switch
         {
-            CardUnitRole.Reader3505 => $"{(IsFeeding ? "FEEDING" : "Ready")} • Readers: {BoundReaders.Count} ({ReaderCuu}) • Click to load & submit 80-column card decks",
-            CardUnitRole.Punch3525 => $"{(IsFeeding ? "PUNCHING" : "Ready")} • Punches: {BoundPunches.Count} ({PunchCuu}) • Click to inspect punched card output",
-            _ => $"{(IsFeeding ? "ACTIVE" : "Ready")} • Readers: {BoundReaders.Count} • Punches: {BoundPunches.Count} • Click to load or inspect card decks"
+            CardUnitRole.Reader3505 => $"{(IsFeeding ? "FEEDING" : "Ready")} • {FormatPrimaryResource(BoundReaders, ReaderCuu)} • Click to load & submit card decks",
+            CardUnitRole.Punch3525 => $"{(IsFeeding ? "PUNCHING" : "Ready")} • {FormatPrimaryResource(BoundPunches, PunchCuu)} • Click to inspect punched card output",
+            _ => $"{(IsFeeding ? "ACTIVE" : "Ready")} • RDR: {FormatPrimaryResource(BoundReaders, ReaderCuu)} • PCH: {FormatPrimaryResource(BoundPunches, PunchCuu)}"
         };
+
+        private static string FormatPrimaryResource(List<HerculesDeviceInfo> list, string fallbackCuu)
+        {
+            if (list == null || list.Count == 0)
+                return $"CUU {fallbackCuu} (Unbound)";
+            var primary = list[0];
+            if (primary.IsSockDev)
+                return $"{primary.CuuAddress} SockDev :{primary.SockDevPort}";
+            if (primary.HasMediaMounted)
+                return $"{primary.CuuAddress} Mounted: {System.IO.Path.GetFileName(primary.AttachedResource.Trim().Trim('"'))}";
+            return $"{primary.CuuAddress} Empty";
+        }
+
+        public void ApplyTelemetryStates(Dictionary<string, HerculesSilentDeviceState> byCuu)
+        {
+            if (byCuu == null) return;
+            SyncDeviceListFromTelemetry(BoundReaders, byCuu);
+            SyncDeviceListFromTelemetry(BoundPunches, byCuu);
+        }
+
+        private static void SyncDeviceListFromTelemetry(List<HerculesDeviceInfo> list, Dictionary<string, HerculesSilentDeviceState> byCuu)
+        {
+            if (list == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var dev = list[i];
+                if (dev == null || !byCuu.TryGetValue(dev.CuuAddress, out var st))
+                    continue;
+                dev.IsOpen = st.IsOpen;
+                if (st.IoCount >= 0)
+                    dev.IoCount = (int)Mathf.Min(int.MaxValue, st.IoCount);
+                if (!dev.IsSockDev && !string.IsNullOrWhiteSpace(st.AssignmentText))
+                {
+                    string s = st.AssignmentText.Trim();
+                    if (s.StartsWith("\""))
+                    {
+                        int endQ = s.IndexOf('"', 1);
+                        if (endQ > 1) s = s.Substring(1, endQ - 1);
+                    }
+                    else
+                    {
+                        int sp = s.IndexOf(' ');
+                        if (sp > 0) s = s.Substring(0, sp);
+                    }
+                    if (!string.IsNullOrWhiteSpace(s))
+                        dev.AttachedResource = s;
+                }
+            }
+        }
 
         private AudioSource _cardSource;
         private float _feedActivityTimer;

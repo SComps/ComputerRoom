@@ -1379,6 +1379,7 @@ namespace ComputerRoom.UI
             {
                 tape.SetMountedTape(targetPath);
                 _actionFeedback = $"Loaded {file.FileName} on {tape.CuuAddress}.";
+                _ = SyncHerculesNowAsync();
             }
             else
             {
@@ -1631,6 +1632,7 @@ namespace ComputerRoom.UI
             {
                 tape.SetMountedTape("");
                 _actionFeedback = $"Unloaded tape from {tape.CuuAddress}.";
+                _ = SyncHerculesNowAsync();
             }
             else
             {
