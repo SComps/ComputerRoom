@@ -1786,13 +1786,33 @@ namespace ComputerRoom.Devices
         public void ShutdownAllSessions()
         {
             if (MvsConsoleTerminal != null)
-                MvsConsoleTerminal.DisconnectBuiltInJ3270();
+                MvsConsoleTerminal.DisconnectBuiltInJ3270Immediate();
 
-            if (Terminals == null) return;
-            foreach (var t in Terminals)
+            if (Terminals != null)
             {
-                if (t != null)
-                    t.DisconnectBuiltInJ3270();
+                foreach (var t in Terminals)
+                {
+                    if (t != null)
+                        t.DisconnectBuiltInJ3270Immediate();
+                }
+            }
+
+            if (Printers != null)
+            {
+                foreach (var p in Printers)
+                {
+                    if (p != null)
+                        p.DisconnectBuiltInSockDev();
+                }
+            }
+
+            if (ClusterPrinters != null)
+            {
+                foreach (var cp in ClusterPrinters)
+                {
+                    if (cp != null)
+                        cp.DisconnectBuiltIn3287();
+                }
             }
         }
 

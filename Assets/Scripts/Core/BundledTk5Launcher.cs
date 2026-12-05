@@ -259,10 +259,12 @@ namespace ComputerRoom.Core
                             if (n <= 0)
                                 break;
                             ms.Write(buf, 0, n);
-                            // Once we've read enough bytes to confirm populated device table, we're ready
-                            if (ms.Length >= 1024)
+                            // Drain full response cleanly to EOF so we never send a mid-response TCP RST to Hercules httpserv.c
+                            if (ms.Length >= 512 * 1024)
                                 break;
                         }
+
+                        try { tcp.Client.Shutdown(System.Net.Sockets.SocketShutdown.Both); } catch { }
 
                         if (ms.Length == 0) return false;
                         string head = System.Text.Encoding.ASCII.GetString(ms.ToArray());

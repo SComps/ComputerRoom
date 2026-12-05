@@ -136,6 +136,7 @@ namespace j3270
             IsTn3270E = false;
             FileTransfer?.Dispose();
             try { _cts?.Cancel(); } catch { }
+            try { _tcp?.Client?.Shutdown(SocketShutdown.Both); } catch { }
             try { _stream?.Close(); } catch { }
             try { _tcp?.Close(); } catch { }
             _cts = null;
@@ -619,6 +620,7 @@ namespace j3270
             IsConnected = false;
             IsTn3270E = false;
             try { _cts?.Cancel(); } catch { }
+            try { _tcp?.Client?.Shutdown(SocketShutdown.Both); } catch { }
             try { _stream?.Close(); } catch { }
             try { _tcp?.Close(); } catch { }
             _cts = null;

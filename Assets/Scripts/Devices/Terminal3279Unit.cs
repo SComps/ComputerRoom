@@ -556,12 +556,30 @@ namespace ComputerRoom.Devices
             }
         }
 
+        /// <summary>
+        /// Synchronous clean disconnect for application exit: hands master console back to 0009 (S/370 only),
+        /// allows the command bytes to flush, and closes the TCP socket with a clean FIN before process exit.
+        /// </summary>
+        public void DisconnectBuiltInJ3270Immediate()
+        {
+            var session = BuiltInSession;
+            BuiltInSession = null;
+            if (session == null)
+                return;
+
+            if (ShouldTransferMasterConsoleTo0009(session))
+            {
+                _holdsMasterConsole = false;
+                SendTransferMasterConsoleTo0009(session);
+                try { System.Threading.Thread.Sleep(100); } catch { }
+            }
+            try { session.Disconnect(); } catch { }
+            try { session.Dispose(); } catch { }
+        }
+
         private void TransferMasterConsoleBackTo0009Immediate()
         {
-            if (!ShouldTransferMasterConsoleTo0009(BuiltInSession))
-                return;
-            _holdsMasterConsole = false;
-            SendTransferMasterConsoleTo0009(BuiltInSession);
+            DisconnectBuiltInJ3270Immediate();
         }
 
         private static async Task<bool> IsHerculesDeviceOpenNowAsync(string targetCuu)

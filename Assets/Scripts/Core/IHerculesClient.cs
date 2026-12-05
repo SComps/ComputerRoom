@@ -82,6 +82,9 @@ namespace ComputerRoom.Core
         private bool _apiV1Probed;
         private bool _supportsApiV1;
         private bool _xmlRatesSupported = true;
+        // Serialize all HTTP requests to Hercules so its built-in httpserv.c (especially on Windows)
+        // is never hit by concurrent overlapping connections.
+        private readonly SemaphoreSlim _httpGate = new SemaphoreSlim(1, 1);
 
         private async Task EnsureApiV1ProbedAsync(CancellationToken ct)
         {
@@ -243,22 +246,21 @@ namespace ComputerRoom.Core
 
                 if (_supportsApiV1)
                 {
-                    var pswTask = HttpGetRawAsync("/cgi-bin/api/v1/psw", ct);
-                    var devTask = HttpGetRawAsync("/cgi-bin/api/v1/devices", ct);
-                    var ratesTask = HttpGetRawAsync("/cgi-bin/api/v1/rates", ct);
-                    await Task.WhenAll(pswTask, devTask, ratesTask);
+                    var pswJson   = await HttpGetRawAsync("/cgi-bin/api/v1/psw", ct);
+                    var devJson   = await HttpGetRawAsync("/cgi-bin/api/v1/devices", ct);
+                    var ratesJson = await HttpGetRawAsync("/cgi-bin/api/v1/rates", ct);
 
                     // 1. Parse JSON PSW (supports both 64-bit S/370 and 128-bit z/Arch PSW)
-                    ParsePswFromHexString(ExtractJsonStringField(pswTask.Result, "psw"), out string pswText, out ulong pswBits, out bool isWait, out _, out _);
+                    ParsePswFromHexString(ExtractJsonStringField(pswJson, "psw"), out string pswText, out ulong pswBits, out bool isWait, out _, out _);
                     telemetry.PswText = pswText;
                     telemetry.PswBits = pswBits;
                     telemetry.IsCpuWait = isWait;
 
                     // 2. Parse JSON devices (includes status + IO[n] in assignment without running `devlist`)
-                    ParseApiV1DevicesIntoTelemetry(devTask.Result, telemetry.Devices);
+                    ParseApiV1DevicesIntoTelemetry(devJson, telemetry.Devices);
 
                     // 3. Parse JSON rates (mipsrate in instructions/sec, siosrate, cpupct)
-                    ParseApiV1Rates(ratesTask.Result, telemetry);
+                    ParseApiV1Rates(ratesJson, telemetry);
 
                     telemetry.Success = true;
                     return telemetry;
@@ -674,53 +676,62 @@ namespace ComputerRoom.Core
 
         private async Task<string> HttpGetRawAsync(string path, CancellationToken ct)
         {
-            using (var tcp = new TcpClient())
+            await _httpGate.WaitAsync(ct);
+            try
             {
-                var connectTask = tcp.ConnectAsync(_host, _port);
-                var timeoutTask = Task.Delay(_timeoutMs, ct);
-                var completed = await Task.WhenAny(connectTask, timeoutTask);
-                if (completed != connectTask)
-                    throw new TimeoutException($"Timed out connecting to Hercules at {_host}:{_port}.");
-                await connectTask;
-
-                using (var stream = tcp.GetStream())
+                using (var tcp = new TcpClient())
                 {
-                    stream.ReadTimeout = _timeoutMs;
-                    stream.WriteTimeout = _timeoutMs;
+                    var connectTask = tcp.ConnectAsync(_host, _port);
+                    var timeoutTask = Task.Delay(_timeoutMs, ct);
+                    var completed = await Task.WhenAny(connectTask, timeoutTask);
+                    if (completed != connectTask)
+                        throw new TimeoutException($"Timed out connecting to Hercules at {_host}:{_port}.");
+                    await connectTask;
 
-                    var reqBuilder = new StringBuilder();
-                    reqBuilder.Append($"GET {path} HTTP/1.0\r\n");
-                    reqBuilder.Append($"Host: {_host}:{_port}\r\n");
-                    reqBuilder.Append("Connection: close\r\n");
-                    if (!string.IsNullOrEmpty(_basicAuthHeader))
-                        reqBuilder.Append($"Authorization: {_basicAuthHeader}\r\n");
-                    reqBuilder.Append("\r\n");
-
-                    var reqBytes = Encoding.ASCII.GetBytes(reqBuilder.ToString());
-                    await stream.WriteAsync(reqBytes, 0, reqBytes.Length, ct);
-                    await stream.FlushAsync(ct);
-
-                    using (var ms = new MemoryStream())
+                    using (var stream = tcp.GetStream())
                     {
-                        var buffer = new byte[4096];
-                        while (true)
+                        stream.ReadTimeout = _timeoutMs;
+                        stream.WriteTimeout = _timeoutMs;
+
+                        var reqBuilder = new StringBuilder();
+                        reqBuilder.Append($"GET {path} HTTP/1.0\r\n");
+                        reqBuilder.Append($"Host: {_host}:{_port}\r\n");
+                        reqBuilder.Append("Connection: close\r\n");
+                        if (!string.IsNullOrEmpty(_basicAuthHeader))
+                            reqBuilder.Append($"Authorization: {_basicAuthHeader}\r\n");
+                        reqBuilder.Append("\r\n");
+
+                        var reqBytes = Encoding.ASCII.GetBytes(reqBuilder.ToString());
+                        await stream.WriteAsync(reqBytes, 0, reqBytes.Length, ct);
+                        await stream.FlushAsync(ct);
+
+                        using (var ms = new MemoryStream())
                         {
-                            var readTask = stream.ReadAsync(buffer, 0, buffer.Length, ct);
-                            var readTimeout = Task.Delay(_timeoutMs, ct);
-                            var done = await Task.WhenAny(readTask, readTimeout);
-                            if (done != readTask)
-                                throw new TimeoutException($"Timed out reading HTTP response from {_host}:{_port}.");
+                            var buffer = new byte[4096];
+                            while (true)
+                            {
+                                var readTask = stream.ReadAsync(buffer, 0, buffer.Length, ct);
+                                var readTimeout = Task.Delay(_timeoutMs, ct);
+                                var done = await Task.WhenAny(readTask, readTimeout);
+                                if (done != readTask)
+                                    throw new TimeoutException($"Timed out reading HTTP response from {_host}:{_port}.");
 
-                            var bytesRead = await readTask;
-                            if (bytesRead <= 0)
-                                break;
-                            ms.Write(buffer, 0, bytesRead);
+                                var bytesRead = await readTask;
+                                if (bytesRead <= 0)
+                                    break;
+                                ms.Write(buffer, 0, bytesRead);
+                            }
+
+                            try { tcp.Client.Shutdown(SocketShutdown.Both); } catch { }
+                            var raw = Encoding.UTF8.GetString(ms.ToArray());
+                            return StripHttpHeaders(raw);
                         }
-
-                        var raw = Encoding.UTF8.GetString(ms.ToArray());
-                        return StripHttpHeaders(raw);
                     }
                 }
+            }
+            finally
+            {
+                _httpGate.Release();
             }
         }
 

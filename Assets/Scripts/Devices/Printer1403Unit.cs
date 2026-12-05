@@ -847,6 +847,7 @@ namespace ComputerRoom.Devices
         public void DisconnectBuiltInSockDev()
         {
             try { _sockDevCts?.Cancel(); } catch { }
+            try { _sockDevClient?.Client?.Shutdown(System.Net.Sockets.SocketShutdown.Both); } catch { }
             try { _sockDevClient?.Close(); } catch { }
             try { _sockDevClient?.Dispose(); } catch { }
             _sockDevClient = null;
