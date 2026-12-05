@@ -177,6 +177,7 @@ namespace ComputerRoom.Core
         public bool EnableAlertBeacons = true;
         public bool EnableAlertAudio = true;
         public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
+        public string KeypunchOperatorMode = "swimsuit"; // "swimsuit", "office", or "hidden"
         public bool AutoMount3494Tapes = true;
         public string ProfileName = "Default";
         public bool IsRemoteProfile = false;
