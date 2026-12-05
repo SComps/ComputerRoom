@@ -360,6 +360,7 @@ namespace ComputerRoom.Devices
             else
             {
                 existing029.transform.position = new Vector3(2.65f, 0f, -curD * 0.5f + 0.95f);
+                DeviceModelBuilder.EnsureKeypunchOperator029(existing029.transform);
             }
 
             // Reposition CRAC & Tape Rack cleanly against the enlarged East wall and add CRAC chilled-air hum
