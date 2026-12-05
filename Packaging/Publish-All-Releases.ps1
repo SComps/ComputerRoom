@@ -35,7 +35,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("Windows", "Linux", "All")]
+    [ValidateSet("Windows", "Linux", "Agent", "All")]
     [string]$Platform = "All",
     [ValidateSet("ViewerOnly", "FullWithTk5", "FullWithVm370", "Both", "All")]
     [string]$Variant = "All",
@@ -75,7 +75,7 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     $Version = "$baseVer.$buildNum"
 }
 
-if (-not $SkipUnityBuild -and (Test-Path $LockFile)) {
+if (-not $SkipUnityBuild -and $Platform -ne "Agent" -and (Test-Path $LockFile)) {
     Write-Warning "Unity Editor appears to have this project open (Temp\UnityLockfile exists)."
     Write-Host "Unity cannot run a batchmode build while the Editor is open." -ForegroundColor Yellow
     Write-Host "Either close Unity Editor and re-run, OR build in Unity and run:" -ForegroundColor Cyan
@@ -85,6 +85,7 @@ if (-not $SkipUnityBuild -and (Test-Path $LockFile)) {
 
 $doWin        = ($Platform -eq "Windows" -or $Platform -eq "All")
 $doLinux      = ($Platform -eq "Linux"   -or $Platform -eq "All")
+$doAgent      = ($Platform -eq "Agent"   -or $Platform -eq "All")
 $doViewerOnly = ($Variant -eq "ViewerOnly"    -or $Variant -eq "Both" -or $Variant -eq "All")
 $doFullTk5    = ($Variant -eq "FullWithTk5"   -or $Variant -eq "Both" -or $Variant -eq "All")
 $doFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
@@ -113,6 +114,47 @@ if ($doLinux) {
     if ($LASTEXITCODE -ne 0) { throw "Linux packaging failed (exit $LASTEXITCODE)" }
 }
 
+if ($doAgent) {
+    $sidecarProj = Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\ComputerRoom.Agent.csproj"
+    if (Test-Path $sidecarProj) {
+        Write-Host ""
+        Write-Host "============================================================" -ForegroundColor Cyan
+        Write-Host " ComputerRoom.Agent — Multi-Arch Package (win-x64 / linux-x64 / linux-arm64)" -ForegroundColor Cyan
+        Write-Host " Version: $Version" -ForegroundColor Cyan
+        Write-Host "============================================================" -ForegroundColor Cyan
+
+        if (-not (Test-Path $ReleaseDir)) { New-Item -ItemType Directory -Path $ReleaseDir -Force | Out-Null }
+        $agentStage = Join-Path $ProjectRoot "Builds\AgentBundle"
+        if (Test-Path $agentStage) { Remove-Item $agentStage -Recurse -Force }
+        New-Item -ItemType Directory -Path $agentStage -Force | Out-Null
+
+        Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\README.md") (Join-Path $agentStage "README.md") -Force
+        Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\agent.config.example.json") (Join-Path $agentStage "agent.config.example.json") -Force
+
+        $rids = @("win-x64", "linux-x64", "linux-arm64")
+        foreach ($rid in $rids) {
+            $ridDir = Join-Path $agentStage $rid
+            New-Item -ItemType Directory -Path $ridDir -Force | Out-Null
+            Write-Host "  Publishing ComputerRoom.Agent ($rid)..." -ForegroundColor DarkGray
+            & dotnet publish $sidecarProj -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $ridDir --nologo -v quiet
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish ComputerRoom.Agent ($rid) failed (exit $LASTEXITCODE)" }
+
+            if ($rid -like "win-*") {
+                Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\deploy\install-windows-service.ps1") (Join-Path $ridDir "install-windows-service.ps1") -Force
+            } else {
+                Copy-Item (Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\deploy\computerroom-agent.service") (Join-Path $ridDir "computerroom-agent.service") -Force
+            }
+        }
+
+        $agentZip = Join-Path $ReleaseDir "ComputerRoom-Agent-$Version.zip"
+        if (Test-Path $agentZip) { Remove-Item $agentZip -Force }
+        Write-Host "  Creating multi-arch archive -> $agentZip ..." -ForegroundColor Cyan
+        Compress-Archive -Path (Join-Path $agentStage "*") -DestinationPath $agentZip -CompressionLevel Optimal
+        Remove-Item $agentStage -Recurse -Force
+        Write-Host "  Multi-arch Agent archive ready." -ForegroundColor Green
+    }
+}
+
 $expectedFiles = New-Object System.Collections.Generic.List[string]
 if ($doWin) {
     if ($doViewerOnly) {
@@ -138,6 +180,9 @@ if ($doLinux) {
     if ($doFullVm370) {
         $expectedFiles.Add("ComputerRoom-Linux-x64-VM370CE-$Version.tar.gz")
     }
+}
+if ($doAgent) {
+    $expectedFiles.Add("ComputerRoom-Agent-$Version.zip")
 }
 
 Write-Host ""
