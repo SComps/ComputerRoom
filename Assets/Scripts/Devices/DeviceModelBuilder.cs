@@ -1751,193 +1751,70 @@ namespace ComputerRoom.Devices
             return root;
         }
 
-        private static Material _opSkinMat;
-        private static Material _opHairMat;
-        private static Material _opSwimsuitMat;
-        private static Material _opOfficeBlouseMat;
-        private static Material _opOfficeSkirtMat;
-        private static Material _opShoeMat;
-        private static Material _opEyeMat;
-        private static Material _opLipMat;
+        private static Material _opSwimsuitCutoutMat;
+        private static Material _opOfficeCutoutMat;
 
-        private static void EnsureOperatorMaterials()
+        private static Material CreateDoubleSidedCutoutMaterial(string resourcePath)
         {
-            if (_opSkinMat != null) return;
-            _opSkinMat         = DeviceMaterialPalette.MakeLit(new Color(0.87f, 0.68f, 0.55f), null, 0.02f, 0.28f);
-            _opHairMat         = DeviceMaterialPalette.MakeLit(new Color(0.17f, 0.10f, 0.07f), null, 0.04f, 0.34f);
-            _opOfficeBlouseMat = DeviceMaterialPalette.MakeLit(new Color(0.92f, 0.93f, 0.95f), null, 0.02f, 0.22f);
-            _opOfficeSkirtMat  = DeviceMaterialPalette.MakeLit(new Color(0.14f, 0.20f, 0.34f), null, 0.03f, 0.26f);
-            _opShoeMat         = DeviceMaterialPalette.MakeLit(new Color(0.16f, 0.12f, 0.14f), null, 0.08f, 0.52f);
-            _opEyeMat          = DeviceMaterialPalette.MakeLit(new Color(0.10f, 0.08f, 0.07f), null, 0.05f, 0.65f);
-            _opLipMat          = DeviceMaterialPalette.MakeLit(new Color(0.76f, 0.34f, 0.36f), null, 0.04f, 0.45f);
-
-            // Crisp procedural blue-and-white diagonal-striped swimsuit texture (homage to the classic 1980s DATAC AC ad)
-            var stripeTex = new Texture2D(64, 64, TextureFormat.RGBA32, true)
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
             {
-                wrapMode = TextureWrapMode.Repeat,
-                filterMode = FilterMode.Bilinear
-            };
-            Color32 navy = new Color32(34, 64, 134, 255);
-            Color32 cream = new Color32(244, 246, 250, 255);
-            var px = new Color32[64 * 64];
-            for (int y = 0; y < 64; y++)
-            {
-                for (int x = 0; x < 64; x++)
-                {
-                    int diag = (x + y) % 16;
-                    px[y * 64 + x] = diag < 8 ? navy : cream;
-                }
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Trilinear;
+                tex.anisoLevel = 8;
             }
-            stripeTex.SetPixels32(px);
-            stripeTex.Apply(true, false);
-            _opSwimsuitMat = DeviceMaterialPalette.MakeLit(Color.white, stripeTex, 0.04f, 0.30f);
-        }
-
-        private static GameObject CreateSpherePart(string name, Transform parent, Vector3 localPos, Vector3 localScale, Material mat, Vector3? localEuler = null)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localScale = localScale;
-            if (localEuler.HasValue)
-                go.transform.localRotation = Quaternion.Euler(localEuler.Value);
-            var col = go.GetComponent<Collider>();
-            if (col != null) UnityEngine.Object.Destroy(col);
-            var r = go.GetComponent<Renderer>();
-            if (r != null && mat != null) r.sharedMaterial = mat;
-            return go;
-        }
-
-        private static GameObject CreateCapsuleLimb(string name, Transform parent, Vector3 fromPos, Vector3 toPos, float radius, Material mat)
-        {
-            Vector3 diff = toPos - fromPos;
-            float dist = diff.magnitude;
-            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = (fromPos + toPos) * 0.5f;
-            if (dist > 0.0001f)
-                go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, diff / dist);
-            go.transform.localScale = new Vector3(radius * 2f, Mathf.Max(0.02f, dist * 0.5f + radius * 0.4f), radius * 2f);
-            var col = go.GetComponent<Collider>();
-            if (col != null) UnityEngine.Object.Destroy(col);
-            var r = go.GetComponent<Renderer>();
-            if (r != null && mat != null) r.sharedMaterial = mat;
-            return go;
+            var mat = new Material(ComputerRoom.Core.SafeShaderCache.LitShader);
+            if (tex != null) mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.10f);
+            mat.SetFloat("_AlphaClip", 1f);
+            mat.SetFloat("_Cutoff", 0.45f);
+            mat.SetFloat("_Cull", 0f); // Double-sided
+            mat.EnableKeyword("_ALPHATEST_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+            return mat;
         }
 
         /// <summary>
-        /// Places a stylized 1980s seated keypunch operator in the IBM 029 swivel chair
-        /// (short wavy brunette hair, blue-and-white diagonal-striped swimsuit, typing at the 029 keyboard —
-        /// an homage to the classic 1980s DATAC computer-room air-conditioner ad).
+        /// Places a photorealistic 1980s double-sided alpha-cutout keypunch operator seated in the IBM 029 swivel chair
+        /// (toggleable between the classic 1980s DATAC AC ad swimsuit and 1970s IBM office attire, or hidden).
         /// </summary>
         public static void EnsureKeypunchOperator029(Transform keypunchRoot)
         {
             if (keypunchRoot == null || keypunchRoot.Find("KeypunchOperator029") != null)
                 return;
 
-            EnsureOperatorMaterials();
+            if (_opSwimsuitCutoutMat == null)
+                _opSwimsuitCutoutMat = CreateDoubleSidedCutoutMaterial("Textures/Props/keypunch_op_swimsuit");
+            if (_opOfficeCutoutMat == null)
+                _opOfficeCutoutMat = CreateDoubleSidedCutoutMaterial("Textures/Props/keypunch_op_office");
 
             var op = new GameObject("KeypunchOperator029").transform;
             op.SetParent(keypunchRoot, false);
-            // Centered in OperatorChair (0.12, 0, 0.64), slightly aligned toward the right-hand 029 keyboard (x = 0.20)
-            op.localPosition = new Vector3(0.14f, 0f, 0.62f);
+            // Seated on OperatorChair (0.12, 0, 0.64), aligned toward the right-hand 029 keyboard (z ~ 0.24)
+            op.localPosition = new Vector3(0.14f, 0f, 0.56f);
 
-            // Collider so player & Patch walk around her cleanly
             var bc = op.gameObject.AddComponent<BoxCollider>();
-            bc.center = new Vector3(0f, 0.64f, -0.05f);
-            bc.size = new Vector3(0.46f, 1.24f, 0.50f);
+            bc.center = new Vector3(0f, 0.68f, 0f);
+            bc.size = new Vector3(0.42f, 1.32f, 0.56f);
 
-            // Hips / seated pelvis resting flush on the swivel chair cushion (seat top = 0.495m)
-            var hipsGo = CreateSpherePart("Hips", op, new Vector3(0f, 0.555f, 0.02f), new Vector3(0.30f, 0.14f, 0.24f), _opSwimsuitMat);
+            // Double-sided cutout quad: rotated Y=+90 so +X (she faces right in PNG) points -Z toward the 029 keyboard!
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "OperatorCutoutQuad";
+            quad.transform.SetParent(op, false);
+            quad.transform.localPosition = new Vector3(0f, 0.69f, 0f);
+            quad.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            quad.transform.localScale = new Vector3(0.665f, 1.38f, 1f);
+            var qCol = quad.GetComponent<Collider>();
+            if (qCol != null) UnityEngine.Object.Destroy(qCol);
 
-            // Upper body pivot with natural slight forward typing lean
-            var torso = new GameObject("Torso").transform;
-            torso.SetParent(op, false);
-            torso.localPosition = new Vector3(0f, 0.59f, 0.01f);
-            torso.localRotation = Quaternion.Euler(-8f, -5f, 0f);
+            var rend = quad.GetComponent<Renderer>();
+            rend.sharedMaterial = _opSwimsuitCutoutMat;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            var waistGo   = CreateSpherePart("Waist", torso, new Vector3(0f, 0.09f, 0f), new Vector3(0.21f, 0.16f, 0.16f), _opSwimsuitMat);
-            var ribcageGo = CreateSpherePart("Ribcage", torso, new Vector3(0f, 0.22f, -0.01f), new Vector3(0.27f, 0.20f, 0.18f), _opSwimsuitMat);
-            var chestLGo  = CreateSpherePart("ChestL", torso, new Vector3(-0.062f, 0.21f, -0.080f), new Vector3(0.115f, 0.110f, 0.105f), _opSwimsuitMat);
-            var chestRGo  = CreateSpherePart("ChestR", torso, new Vector3( 0.062f, 0.21f, -0.080f), new Vector3(0.115f, 0.110f, 0.105f), _opSwimsuitMat);
-
-            // Upper chest V-neckline + shoulder straps + shoulders
-            CreateSpherePart("UpperChestSkin", torso, new Vector3(0f, 0.30f, -0.03f), new Vector3(0.22f, 0.09f, 0.14f), _opSkinMat);
-            var strapLGo = CreateCapsuleLimb("StrapL", torso, new Vector3(-0.085f, 0.26f, -0.07f), new Vector3(-0.105f, 0.34f, 0.02f), 0.016f, _opSwimsuitMat);
-            var strapRGo = CreateCapsuleLimb("StrapR", torso, new Vector3( 0.085f, 0.26f, -0.07f), new Vector3( 0.105f, 0.34f, 0.02f), 0.016f, _opSwimsuitMat);
-            var shLGo    = CreateSpherePart("ShoulderL", torso, new Vector3(-0.155f, 0.30f, -0.01f), new Vector3(0.095f, 0.090f, 0.095f), _opSkinMat);
-            var shRGo    = CreateSpherePart("ShoulderR", torso, new Vector3( 0.155f, 0.30f, -0.01f), new Vector3(0.095f, 0.090f, 0.095f), _opSkinMat);
-
-            // Optional 1970s IBM Office Attire parts (toggled on in "office" mode): crisp blouse collar, sleeves, and navy A-line skirt
-            var officeCollar = CreateSpherePart("OfficeCollar", torso, new Vector3(0f, 0.315f, -0.018f), new Vector3(0.245f, 0.085f, 0.165f), _opOfficeBlouseMat);
-            var officeSleeveL = CreateCapsuleLimb("OfficeSleeveL", op, new Vector3(-0.155f, 0.88f, -0.02f), new Vector3(-0.162f, 0.77f, -0.10f), 0.048f, _opOfficeBlouseMat);
-            var officeSleeveR = CreateCapsuleLimb("OfficeSleeveR", op, new Vector3( 0.155f, 0.88f, -0.02f), new Vector3( 0.175f, 0.77f, -0.09f), 0.048f, _opOfficeBlouseMat);
-            var officeSkirt   = CreateBox("OfficeSkirt", op, new Vector3(0f, 0.555f, -0.08f), new Vector3(0.32f, 0.135f, 0.34f), _opOfficeSkirtMat);
-
-            // Neck & Head (looking gently down toward the 029 keyboard & card track)
-            CreateCapsuleLimb("Neck", torso, new Vector3(0f, 0.32f, -0.01f), new Vector3(0f, 0.41f, -0.02f), 0.044f, _opSkinMat);
-
-            var head = new GameObject("Head").transform;
-            head.SetParent(torso, false);
-            head.localPosition = new Vector3(0f, 0.495f, -0.03f);
-            head.localRotation = Quaternion.Euler(14f, -6f, 0f);
-
-            CreateSpherePart("Face", head, Vector3.zero, new Vector3(0.155f, 0.195f, 0.175f), _opSkinMat);
-            // Eyes & rosy lips
-            CreateSpherePart("EyeL", head, new Vector3(-0.032f, 0.012f, -0.082f), new Vector3(0.018f, 0.014f, 0.010f), _opEyeMat);
-            CreateSpherePart("EyeR", head, new Vector3( 0.032f, 0.012f, -0.082f), new Vector3(0.018f, 0.014f, 0.010f), _opEyeMat);
-            CreateSpherePart("Lips", head, new Vector3( 0.000f, -0.045f, -0.083f), new Vector3(0.038f, 0.014f, 0.014f), _opLipMat);
-
-            // Classic late-70s / early-80s short wavy feathered brunette hair
-            CreateSpherePart("HairCrown", head, new Vector3(0f, 0.038f, 0.015f), new Vector3(0.185f, 0.175f, 0.195f), _opHairMat);
-            CreateSpherePart("HairBack",  head, new Vector3(0f, -0.020f, 0.055f), new Vector3(0.175f, 0.165f, 0.145f), _opHairMat);
-            CreateSpherePart("HairSideL", head, new Vector3(-0.072f, 0.008f, 0.005f), new Vector3(0.078f, 0.135f, 0.135f), _opHairMat);
-            CreateSpherePart("HairSideR", head, new Vector3( 0.072f, 0.008f, 0.005f), new Vector3(0.078f, 0.135f, 0.135f), _opHairMat);
-            CreateSpherePart("HairBangs", head, new Vector3(-0.012f, 0.062f, -0.052f), new Vector3(0.145f, 0.068f, 0.090f), _opHairMat, new Vector3(12f, 0f, -10f));
-
-            // Arms & Hands reaching cleanly onto the IBM 029 keycaps (operator local z ~ -0.37 => keypunch z ~ +0.25)
-            Vector3 shL = new Vector3(-0.155f, 0.88f, -0.02f);
-            Vector3 elL = new Vector3(-0.165f, 0.72f, -0.14f);
-            Vector3 wrL = new Vector3(-0.025f, 0.805f, -0.35f);
-            CreateCapsuleLimb("UpperArmL", op, shL, elL, 0.038f, _opSkinMat);
-            CreateCapsuleLimb("ForearmL",  op, elL, wrL, 0.031f, _opSkinMat);
-            CreateSpherePart("HandL", op, wrL + new Vector3(0.01f, -0.005f, -0.035f), new Vector3(0.068f, 0.026f, 0.085f), _opSkinMat);
-
-            Vector3 shR = new Vector3( 0.155f, 0.88f, -0.02f);
-            Vector3 elR = new Vector3( 0.185f, 0.72f, -0.13f);
-            Vector3 wrR = new Vector3( 0.125f, 0.805f, -0.35f);
-            CreateCapsuleLimb("UpperArmR", op, shR, elR, 0.038f, _opSkinMat);
-            CreateCapsuleLimb("ForearmR",  op, elR, wrR, 0.031f, _opSkinMat);
-            CreateSpherePart("HandR", op, wrR + new Vector3(-0.01f, -0.005f, -0.035f), new Vector3(0.068f, 0.026f, 0.085f), _opSkinMat);
-
-            // Seated Legs & Vintage Low-Heel Pumps (knees clear of UnderDeskCabinet)
-            Vector3 hipL = new Vector3(-0.085f, 0.545f,  0.00f);
-            Vector3 kneL = new Vector3(-0.090f, 0.535f, -0.24f);
-            Vector3 ankL = new Vector3(-0.085f, 0.075f, -0.22f);
-            CreateCapsuleLimb("ThighL", op, hipL, kneL, 0.062f, _opSkinMat);
-            CreateCapsuleLimb("CalfL",  op, kneL, ankL, 0.044f, _opSkinMat);
-            CreateBox("ShoeL", op, new Vector3(-0.085f, 0.035f, -0.26f), new Vector3(0.075f, 0.055f, 0.185f), _opShoeMat);
-
-            Vector3 hipR = new Vector3( 0.085f, 0.545f,  0.00f);
-            Vector3 kneR = new Vector3( 0.095f, 0.535f, -0.24f);
-            Vector3 ankR = new Vector3( 0.095f, 0.075f, -0.21f);
-            CreateCapsuleLimb("ThighR", op, hipR, kneR, 0.062f, _opSkinMat);
-            CreateCapsuleLimb("CalfR",  op, kneR, ankR, 0.044f, _opSkinMat);
-            CreateBox("ShoeR", op, new Vector3( 0.095f, 0.035f, -0.25f), new Vector3(0.075f, 0.055f, 0.185f), _opShoeMat);
-
-            // Attach interactive attire/visibility controller to keypunchRoot so even when hidden, aiming at the 029 brings her back
             var propCtrl = keypunchRoot.GetComponent<KeypunchOperatorProp>() ?? keypunchRoot.gameObject.AddComponent<KeypunchOperatorProp>();
-            propCtrl.Initialize(
-                op.gameObject,
-                new[] { waistGo.GetComponent<Renderer>(), ribcageGo.GetComponent<Renderer>(), chestLGo.GetComponent<Renderer>(), chestRGo.GetComponent<Renderer>() },
-                new[] { hipsGo.GetComponent<Renderer>() },
-                new[] { strapLGo.GetComponent<Renderer>(), strapRGo.GetComponent<Renderer>() },
-                new[] { officeCollar, officeSleeveL, officeSleeveR, officeSkirt },
-                _opSwimsuitMat,
-                _opOfficeBlouseMat,
-                _opOfficeSkirtMat);
+            propCtrl.Initialize(op.gameObject, rend, _opSwimsuitCutoutMat, _opOfficeCutoutMat);
         }
 
         private static void CreateDeskPunchCard(string name, Transform parent, Vector3 localPos, float yawDeg, Material faceMat)
