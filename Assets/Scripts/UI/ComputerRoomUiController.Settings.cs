@@ -255,7 +255,7 @@ namespace ComputerRoom.UI
             int prevTab = _settingsTab;
             _settingsTab = GUILayout.Toolbar(
                 _settingsTab,
-                new[] { "Profiles", "Hercules & Dirs", "Printer PDFs & OS", "Audio", "Saved Terminals" },
+                new[] { "Profiles", "Hercules & Dirs", "Printer PDFs & OS", "Audio & Room", "Saved Terminals" },
                 GUILayout.Height(28));
             if (_settingsTab != prevTab)
             {
@@ -772,6 +772,7 @@ namespace ComputerRoom.UI
             GUILayout.Space(6);
             _editConfig.AudioAmbientFansVolume = DrawVolumeSliderRow("AC / Mainframe Fans:", _editConfig.AudioAmbientFansVolume);
             GUILayout.Space(6);
+            GUI.enabled = !_editConfig.AudioMuted && _editConfig.EnableRoomCat;
             _editConfig.AudioCatVolume = DrawVolumeSliderRow("Patch the Cat (Meow/Purr):", _editConfig.AudioCatVolume);
             GUI.enabled = true;
 
@@ -807,10 +808,23 @@ namespace ComputerRoom.UI
                 }
             }
 
+            GUILayout.Space(10);
+            GUILayout.Label("Computer Room Cat (Patch)", _subHeaderStyle);
+            bool prevCatEnabled = _editConfig.EnableRoomCat;
+            _editConfig.EnableRoomCat = GUILayout.Toggle(_editConfig.EnableRoomCat, " Enable Patch the Computer Room Cat (uncheck to hide cat and save CPU)");
+            if (_editConfig.EnableRoomCat != prevCatEnabled)
+            {
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    RoomDeviceManager.Instance.Config.EnableRoomCat = _editConfig.EnableRoomCat;
+                    RoomDeviceManager.Instance.ApplyRoomCatPreference();
+                }
+            }
+
             GUILayout.Space(12);
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.22f, 0.68f, 0.42f);
-            if (GUILayout.Button("Save Audio Settings", GUILayout.Width(175), GUILayout.Height(28)))
+            if (GUILayout.Button("Save Audio & Room", GUILayout.Width(175), GUILayout.Height(28)))
             {
                 if (RoomDeviceManager.Instance?.Config != null)
                 {
@@ -819,17 +833,20 @@ namespace ComputerRoom.UI
                     liveCfg.AudioMasterVolume = _editConfig.AudioMasterVolume;
                     liveCfg.AudioPrintersVolume = _editConfig.AudioPrintersVolume;
                     liveCfg.AudioAmbientFansVolume = _editConfig.AudioAmbientFansVolume;
+                    liveCfg.AudioCatVolume = _editConfig.AudioCatVolume;
+                    liveCfg.EnableRoomCat = _editConfig.EnableRoomCat;
                     liveCfg.EnableAlertBeacons = _editConfig.EnableAlertBeacons;
                     liveCfg.EnableAlertAudio = _editConfig.EnableAlertAudio;
                     RoomConfigService.Save(liveCfg);
                     RoomAudioMix.ApplyFromConfig(liveCfg);
+                    RoomDeviceManager.Instance.ApplyRoomCatPreference();
                     RoomDeviceManager.Instance.AlertSystem?.ApplyUserPreferences();
                 }
                 else
                 {
                     RoomConfigService.Save(_editConfig);
                 }
-                _actionFeedback = "Saved audio & operator alert settings.";
+                _actionFeedback = "Saved audio & room settings.";
             }
             GUI.backgroundColor = Color.white;
 

@@ -436,13 +436,34 @@ namespace ComputerRoom.Devices
                 palette);
         }
 
+        public void ApplyRoomCatPreference()
+        {
+            bool enableCat = Config == null || Config.EnableRoomCat;
+            var cat = FindAnyObjectByType<ComputerRoomCat>(FindObjectsInactive.Include);
+            if (enableCat)
+            {
+                if (cat == null)
+                {
+                    var catGo = new GameObject("Patch");
+                    catGo.AddComponent<ComputerRoomCat>();
+                }
+                else if (!cat.gameObject.activeSelf)
+                {
+                    cat.gameObject.SetActive(true);
+                }
+            }
+            else if (cat != null)
+            {
+                if (ComputerRoomUiState.IsCarryingCat)
+                    ComputerRoomUiState.IsCarryingCat = false;
+                if (cat.gameObject.activeSelf)
+                    cat.gameObject.SetActive(false);
+            }
+        }
+
         private async void Start()
         {
-            if (FindAnyObjectByType<ComputerRoomCat>() == null)
-            {
-                var catGo = new GameObject("Patch");
-                catGo.AddComponent<ComputerRoomCat>();
-            }
+            ApplyRoomCatPreference();
 
             if (Config.FirstRunCompleted && Config.AutoSyncHerculesOnStart)
             {
@@ -843,6 +864,7 @@ namespace ComputerRoom.Devices
             RoomConfigService.Save(Config);
             RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
+            ApplyRoomCatPreference();
             _uptimeSyncedUrl = "";
             _shCmdOptCheckedUrl = "";
             RebuildServices();
