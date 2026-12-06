@@ -256,6 +256,13 @@ namespace ComputerRoom.Player
             if (kb != null && kb.lKey.wasPressedThisFrame)
                 ComputerRoomUiState.RequestToggleLights();
 
+            // Toggle Annotated Computer Room Floor Plan Map while roaming (M key)
+            if (kb != null && kb.mKey.wasPressedThisFrame)
+            {
+                ComputerRoomUiState.RequestToggleMap();
+                return;
+            }
+
             // Cursor lock toggle with Escape / Left-Click away from the top HUD bar
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 SetCursorLock(!_cursorLocked);
@@ -408,10 +415,15 @@ namespace ComputerRoom.Player
                 return;
 
             var s = Stations[index];
+            TeleportToWorld(s.Position, s.YawDegrees, s.PitchDegrees);
+        }
+
+        public void TeleportToWorld(Vector3 worldPos, float yawDegrees, float pitchDegrees = 0f)
+        {
             _controller.enabled = false;
-            transform.position = s.Position;
-            transform.rotation = Quaternion.Euler(0f, s.YawDegrees, 0f);
-            _pitch = Mathf.Clamp(s.PitchDegrees, MinPitch, MaxPitch);
+            transform.position = worldPos;
+            transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
+            _pitch = Mathf.Clamp(pitchDegrees, MinPitch, MaxPitch);
             if (CameraTransform != null)
                 CameraTransform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
             _controller.enabled = true;

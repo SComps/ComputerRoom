@@ -27,6 +27,7 @@ namespace ComputerRoom.Core
         public static event Action ExitPromptRequested;
         public static event Action<IInteractableDevice> Focus3DRequested;
         public static event Action LightsToggleRequested;
+        public static event Action MapToggleRequested;
         public static event Action PutDownCatRequested;
 
         public static void SetPanelOpen(bool open)
@@ -52,6 +53,7 @@ namespace ComputerRoom.Core
         public static void RequestExitPrompt() => ExitPromptRequested?.Invoke();
         public static void RequestFocus3D(IInteractableDevice device) => Focus3DRequested?.Invoke(device);
         public static void RequestToggleLights() => LightsToggleRequested?.Invoke();
+        public static void RequestToggleMap() => MapToggleRequested?.Invoke();
         public static void RequestPutDownCat() => PutDownCatRequested?.Invoke();
     }
 }

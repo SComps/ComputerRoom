@@ -148,6 +148,7 @@ namespace ComputerRoom.UI
         private Texture2D _darkBgTex;
         private Texture2D _panelBgTex;
         private Texture2D _whiteTex;
+        private bool _showFloorMap;
         private Terminal3279Unit _focused3DTerminal;
         private OperatorConsoleUnit _focused3DConsole;
         private FirstPersonController _fpsController;
@@ -164,6 +165,7 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.GamepadExitRequested += HandleGamepadExitRequested;
             ComputerRoomUiState.ExitPromptRequested += HandleExitPromptRequested;
             ComputerRoomUiState.Focus3DRequested += HandleFocus3DRequested;
+            ComputerRoomUiState.MapToggleRequested += ToggleFloorMap;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged += HandleStatusChanged;
@@ -197,6 +199,7 @@ namespace ComputerRoom.UI
             ComputerRoomUiState.GamepadExitRequested -= HandleGamepadExitRequested;
             ComputerRoomUiState.ExitPromptRequested -= HandleExitPromptRequested;
             ComputerRoomUiState.Focus3DRequested -= HandleFocus3DRequested;
+            ComputerRoomUiState.MapToggleRequested -= ToggleFloorMap;
 
             if (RoomDeviceManager.Instance != null)
                 RoomDeviceManager.Instance.StatusMessageChanged -= HandleStatusChanged;
@@ -364,6 +367,7 @@ namespace ComputerRoom.UI
                 activeConsole.IsInteractiveFocused = false;
             _activeDevice = null;
             _showSettings = false;
+            _showFloorMap = false;
             CloseBuiltInPdfViewer();
             ComputerRoomUiState.SetPanelOpen(false);
         }
@@ -686,6 +690,12 @@ namespace ComputerRoom.UI
                     return;
                 }
 
+                if (_showFloorMap)
+                {
+                    DrawFloorPlanMapWindow();
+                    return;
+                }
+
                 if (_focused3DTerminal != null)
                 {
                     DrawFocused3DTerminalBar(_focused3DTerminal);
@@ -877,8 +887,8 @@ namespace ComputerRoom.UI
         {
             GamepadPromptHelper.GetControllerLabels(out string interactBtn, out _, out string menuBtn, out bool hasPad);
             string controlsText = hasPad
-                ? $"Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / {interactBtn}  •  Stations: 1-8 / D-Pad  •  Menu: F10 / {menuBtn}"
-                : "Move: WASD  •  Look: Mouse  •  Interact: E  •  Stations: 1-8  •  Menu/Exit: F10";
+                ? $"Move: WASD / L-Stick  •  Look: Mouse / R-Stick  •  Interact: E / {interactBtn}  •  Stations: 1-8 / D-Pad  •  Map: M  •  Menu: F10 / {menuBtn}"
+                : "Move: WASD  •  Look: Mouse  •  Interact: E  •  Stations: 1-8  •  Map: M  •  Menu/Exit: F10";
 
             var hudRect = new Rect(14, 14, Mathf.Min(920, UiWidth - 28), 52);
             GUILayout.BeginArea(hudRect, _hudBadgeStyle);
