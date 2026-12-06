@@ -719,13 +719,13 @@ namespace ComputerRoom.UI
 
             GamepadPromptHelper.GetControllerLabels(out _, out string closeBtn, out _, out bool hasPad);
             string focusExitHint = hasPad ? $"Esc / {closeBtn} / Y" : "Esc";
-            float barW = Mathf.Min(1020f, UiWidth - 36f);
+            float barW = Mathf.Min(1160f, UiWidth - 36f);
             var barRect = new Rect((UiWidth - barW) * 0.5f, UiHeight - 48f, barW, 36f);
 
             GUILayout.BeginArea(barRect, _hudBadgeStyle);
             GUILayout.BeginHorizontal();
             string status = term.IsBuiltInConnected
-                ? $"3D FOCUS: {term.DisplayName} ({term.FormatActiveConnectionSpec()})  •  Type directly  •  F1-F12=PF1-12 (Shift=PF13-24)"
+                ? $"3D FOCUS: {term.DisplayName}  •  Alt+C=Clear  •  Alt+1-3=PA1-3  •  Alt+R=Reset  •  Alt+S=SysReq  •  F1-12/Shift=PF1-24"
                 : $"3D FOCUS: Connecting {term.DisplayName} ({term.FormatActiveConnectionSpec()})...";
             GUILayout.Label(status);
             GUILayout.FlexibleSpace();

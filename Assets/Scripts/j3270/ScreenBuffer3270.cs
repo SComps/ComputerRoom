@@ -427,6 +427,48 @@ namespace j3270
             }
         }
 
+        public void EraseInput()
+        {
+            lock (_sync)
+            {
+                if (KeyboardLocked)
+                    return;
+
+                bool inProtected = false;
+                for (int i = _cells.Length - 1; i >= 0; i--)
+                {
+                    if (_cells[i].IsFieldStart)
+                    {
+                        inProtected = DS3270Constants.FaIsProtected(_cells[i].FieldAttribute);
+                        break;
+                    }
+                }
+
+                int firstUnprotectedPos = -1;
+                for (int i = 0; i < _cells.Length; i++)
+                {
+                    if (_cells[i].IsFieldStart)
+                    {
+                        inProtected = DS3270Constants.FaIsProtected(_cells[i].FieldAttribute);
+                        if (!inProtected)
+                        {
+                            _cells[i].FieldAttribute = (byte)(_cells[i].FieldAttribute & ~DS3270Constants.FA_MODIFY);
+                            if (firstUnprotectedPos < 0)
+                                firstUnprotectedPos = Wrap(i + 1);
+                        }
+                    }
+                    else if (!inProtected)
+                    {
+                        _cells[i].EbcdicChar = 0x00;
+                    }
+                }
+
+                if (firstUnprotectedPos >= 0)
+                    CursorPos = firstUnprotectedPos;
+                Version++;
+            }
+        }
+
         public void DeleteChar()
         {
             lock (_sync)

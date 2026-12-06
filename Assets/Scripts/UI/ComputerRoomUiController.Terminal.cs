@@ -743,8 +743,70 @@ namespace ComputerRoom.UI
             var session = term.BuiltInSession;
             int pfShiftOffset = e.shift ? 12 : 0;
 
+            // 3270 Alt+ special function bindings (work identically in 3D Focus and 2D Window)
+            if (e.alt && !e.control)
+            {
+                switch (e.keyCode)
+                {
+                    case KeyCode.C:
+                        term.PlayKeyClick();
+                        session.SendClear();
+                        e.Use();
+                        return;
+                    case KeyCode.Alpha1:
+                    case KeyCode.Keypad1:
+                        term.PlayKeyClick();
+                        session.SendPa(1);
+                        e.Use();
+                        return;
+                    case KeyCode.Alpha2:
+                    case KeyCode.Keypad2:
+                        term.PlayKeyClick();
+                        session.SendPa(2);
+                        e.Use();
+                        return;
+                    case KeyCode.Alpha3:
+                    case KeyCode.Keypad3:
+                        term.PlayKeyClick();
+                        session.SendPa(3);
+                        e.Use();
+                        return;
+                    case KeyCode.R:
+                        term.PlayKeyClick();
+                        session.Screen.ResetKeyboardLock();
+                        e.Use();
+                        return;
+                    case KeyCode.S:
+                        term.PlayKeyClick();
+                        session.SendSysReq();
+                        e.Use();
+                        return;
+                    case KeyCode.A:
+                        term.PlayKeyClick();
+                        session.SendAttn();
+                        e.Use();
+                        return;
+                    case KeyCode.E:
+                        term.PlayKeyClick();
+                        session.Screen.EraseEof();
+                        e.Use();
+                        return;
+                    case KeyCode.I:
+                        term.PlayKeyClick();
+                        session.Screen.EraseInput();
+                        e.Use();
+                        return;
+                }
+            }
+
             switch (e.keyCode)
             {
+                case KeyCode.Pause:
+                case KeyCode.Break:
+                    term.PlayKeyClick();
+                    session.SendClear();
+                    e.Use();
+                    return;
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter:
                 case KeyCode.RightControl:
@@ -831,7 +893,7 @@ namespace ComputerRoom.UI
                 return;
             }
 
-            if (e.character >= 0x20 && e.character <= 0x7E)
+            if (!e.alt && !e.control && e.character >= 0x20 && e.character <= 0x7E)
             {
                 term.PlayKeyClick();
                 session.Screen.TypeAsciiChar(e.character);
