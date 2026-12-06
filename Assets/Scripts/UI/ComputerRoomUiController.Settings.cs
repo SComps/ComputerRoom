@@ -819,6 +819,9 @@ namespace ComputerRoom.UI
                     RoomDeviceManager.Instance.Config.EnableRoomCat = _editConfig.EnableRoomCat;
                     RoomDeviceManager.Instance.ApplyRoomCatPreference();
                 }
+                string catPopup = _editConfig.EnableRoomCat ? "Here comes da kitty!" : "Cat killer! :)";
+                _actionFeedback = catPopup;
+                ShowHudTransferToast(catPopup, isError: !_editConfig.EnableRoomCat, durationSeconds: 4.0f);
             }
 
             GUILayout.Space(12);
