@@ -56,6 +56,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+DisableDirPage=no
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 #if BundleEdition == "Vm370Ce"
@@ -138,19 +139,19 @@ Name: "{group}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; Work
 Name: "{group}\VM-370CE Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
 Name: "{group}\Uninstall VM-370CE Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
 #elif Str(IncludeTk5) != "0"
 Name: "{group}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\TK5 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
 Name: "{group}\Uninstall TK5 Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
 #else
 Name: "{group}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
 Name: "{group}\Uninstall Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
 #endif
 
 [Run]
@@ -161,10 +162,15 @@ Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainfram
 Type: filesandordirs; Name: "{app}"
 
 [Code]
-#if Str(IncludeTk5) != "0"
 var
+  ExistingInstallsPage: TInputOptionWizardPage;
+  ExistingInstallDirs: array of String;
+  ExistingInstallCount: Integer;
+  DefaultNewInstallDir: String;
   KeepExistingTk5: Boolean;
   LastPromptedTk5Dir: String;
+  KeepExistingVm370: Boolean;
+  LastPromptedVm370Dir: String;
 
 function HasExistingTk5(const AppDir: String): Boolean;
 var
@@ -176,91 +182,6 @@ begin
              FileExists(AddBackslash(Tk5Dir) + 'mvs.bat'));
 end;
 
-function ShouldInstallTk5: Boolean;
-begin
-  Result := not KeepExistingTk5;
-end;
-
-function InitializeSetup: Boolean;
-begin
-  KeepExistingTk5 := False;
-  LastPromptedTk5Dir := '';
-  Result := True;
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := '';
-  if WizardSilent and WizardIsComponentSelected('tk5') and HasExistingTk5(ExpandConstant('{app}')) then
-    KeepExistingTk5 := True;
-end;
-
-function NextButtonClick(CurPageID: Integer): Boolean;
-var
-  AppDir, Tk5Dir: String;
-begin
-  Result := True;
-
-  if CurPageID = wpSelectComponents then
-  begin
-    AppDir := WizardDirValue;
-    Tk5Dir := AddBackslash(AppDir) + 'mvs-tk5';
-
-    if WizardIsComponentSelected('tk5') and HasExistingTk5(AppDir) then
-    begin
-      if CompareText(LastPromptedTk5Dir, Tk5Dir) <> 0 then
-      begin
-        LastPromptedTk5Dir := Tk5Dir;
-        if WizardSilent then
-        begin
-          KeepExistingTk5 := True;
-        end
-        else
-        begin
-          KeepExistingTk5 := (MsgBox(
-            'An existing MVS 3.8j TK5 installation was detected at:' + #13#10 +
-            Tk5Dir + #13#10#13#10 +
-            'Would you like to KEEP your existing mvs-tk5 folder (preserving your DASD volumes, JCL, tapes, and configuration)?' + #13#10#13#10 +
-            'Click YES to keep your existing mvs-tk5 untouched (Recommended).' + #13#10 +
-            'Click NO to replace mvs-tk5 with a fresh copy.',
-            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES);
-        end;
-      end;
-    end
-    else
-    begin
-      KeepExistingTk5 := False;
-      LastPromptedTk5Dir := '';
-    end;
-  end;
-end;
-
-function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
-  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
-var
-  S: String;
-begin
-  S := '';
-  if MemoUserInfoInfo <> '' then S := S + MemoUserInfoInfo + NewLine + NewLine;
-  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
-  if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
-  if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;
-  if WizardIsComponentSelected('tk5') and HasExistingTk5(WizardDirValue) then
-  begin
-    if KeepExistingTk5 then
-      S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Keeping existing installation (will not be overwritten)' + NewLine + NewLine
-    else
-      S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Replacing existing installation with fresh bundled copy' + NewLine + NewLine;
-  end;
-  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
-  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
-  Result := S;
-end;
-#elif BundleEdition == "Vm370Ce"
-var
-  KeepExistingVm370: Boolean;
-  LastPromptedVm370Dir: String;
-
 function HasExistingVm370(const AppDir: String): Boolean;
 var
   VmDir: String;
@@ -271,31 +192,181 @@ begin
              DirExists(AddBackslash(VmDir) + 'disks'));
 end;
 
+function ShouldInstallTk5: Boolean;
+begin
+  Result := not KeepExistingTk5;
+end;
+
 function ShouldInstallVm370: Boolean;
 begin
   Result := not KeepExistingVm370;
 end;
 
+procedure AddDetectedInstallIfValid(const RootKey: Integer; const AppGuid, FallbackLabel: String);
+var
+  SubKey, Loc, DispName, DispVer, NormLoc, LabelText: String;
+  I: Integer;
+begin
+  SubKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + AppGuid + '_is1';
+  if not RegQueryStringValue(RootKey, SubKey, 'InstallLocation', Loc) then
+    Exit;
+
+  NormLoc := RemoveBackslashUnlessRoot(Trim(Loc));
+  if (NormLoc = '') or (not DirExists(NormLoc)) then
+    Exit;
+
+  // Deduplicate if the same folder appears in both HKCU and HKLM
+  for I := 0 to ExistingInstallCount - 1 do
+  begin
+    if CompareText(ExistingInstallDirs[I], NormLoc) = 0 then
+      Exit;
+  end;
+
+  if not RegQueryStringValue(RootKey, SubKey, 'DisplayName', DispName) then
+    DispName := FallbackLabel;
+  if not RegQueryStringValue(RootKey, SubKey, 'DisplayVersion', DispVer) then
+    DispVer := '';
+
+  if DispVer <> '' then
+    LabelText := 'Upgrade ' + DispName + ' (v' + DispVer + ')  —  ' + NormLoc
+  else
+    LabelText := 'Upgrade ' + DispName + '  —  ' + NormLoc;
+
+  SetArrayLength(ExistingInstallDirs, ExistingInstallCount + 1);
+  ExistingInstallDirs[ExistingInstallCount] := NormLoc;
+  ExistingInstallCount := ExistingInstallCount + 1;
+  ExistingInstallsPage.Add(LabelText);
+end;
+
 function InitializeSetup: Boolean;
 begin
+  ExistingInstallCount := 0;
+  KeepExistingTk5 := False;
+  LastPromptedTk5Dir := '';
   KeepExistingVm370 := False;
   LastPromptedVm370Dir := '';
   Result := True;
 end;
 
+procedure InitializeWizard;
+var
+  CurrentAppDir: String;
+  I, DefaultIdx: Integer;
+begin
+#if BundleEdition == "Vm370Ce"
+  DefaultNewInstallDir := ExpandConstant('{autopf}\ComputerRoom-VM370');
+#elif Str(IncludeTk5) != "0"
+  DefaultNewInstallDir := ExpandConstant('{autopf}\ComputerRoom-TK5');
+#else
+  DefaultNewInstallDir := ExpandConstant('{autopf}\ComputerRoom');
+#endif
+
+  ExistingInstallsPage := CreateInputOptionPage(
+    wpWelcome,
+    'Existing Computer Room Installations Detected',
+    'Choose whether to upgrade an existing installation or install to a new folder.',
+    'One or more existing Computer Room installations were found on this PC. ' +
+    'Select an installation below to upgrade it in place (your existing MVS TK5 or VM/370-CE mainframe folders can be preserved untouched), ' +
+    'or choose to install to a new folder on the next screen:',
+    True,
+    False
+  );
+
+  // Scan both per-user (HKCU) and machine-wide (HKLM) uninstall keys across all 3 editions
+  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}', 'TK5 Computer Room');
+  AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}', 'TK5 Computer Room');
+  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}', 'VM-370CE Computer Room');
+  AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}', 'VM-370CE Computer Room');
+  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
+  AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
+
+  if ExistingInstallCount > 0 then
+  begin
+    ExistingInstallsPage.Add('Install to a new / different folder (choose on next screen)');
+
+    // Prefer pre-selecting this edition's own previous install dir if Inno Setup found it
+    CurrentAppDir := RemoveBackslashUnlessRoot(Trim(WizardForm.DirEdit.Text));
+    DefaultIdx := 0;
+    for I := 0 to ExistingInstallCount - 1 do
+    begin
+      if CompareText(ExistingInstallDirs[I], CurrentAppDir) = 0 then
+      begin
+        DefaultIdx := I;
+        Break;
+      end;
+    end;
+    ExistingInstallsPage.SelectedValueIndex := DefaultIdx;
+  end;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if (ExistingInstallsPage <> nil) and (PageID = ExistingInstallsPage.ID) then
+    Result := (ExistingInstallCount = 0);
+end;
+
+procedure TerminateRunningAppInDir(const AppDir: String);
+var
+  SafeDir, PsCmd: String;
+  ResultCode: Integer;
+begin
+  if AppDir = '' then
+    Exit;
+
+  SafeDir := RemoveBackslashUnlessRoot(AppDir);
+  StringChangeEx(SafeDir, '''', '''''', True);
+  PsCmd :=
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' +
+    '$d = ''' + SafeDir + '''; ' +
+    'Get-Process -Name ''ComputerRoom'',''UnityCrashHandler64'',''UnityCrashHandler32'' -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -and $_.Path.StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase) } | ' +
+    'Stop-Process -Force -ErrorAction SilentlyContinue"';
+
+  if Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Sleep(400);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  AppDir: String;
 begin
   Result := '';
-  if WizardSilent and WizardIsComponentSelected('vm370') and HasExistingVm370(ExpandConstant('{app}')) then
+  AppDir := ExpandConstant('{app}');
+
+  // Force-close any hung ComputerRoom.exe or UnityCrashHandler64.exe running out of the target folder
+  TerminateRunningAppInDir(AppDir);
+
+#if BundleEdition == "Vm370Ce"
+  if WizardSilent and WizardIsComponentSelected('vm370') and HasExistingVm370(AppDir) then
     KeepExistingVm370 := True;
+#elif Str(IncludeTk5) != "0"
+  if WizardSilent and WizardIsComponentSelected('tk5') and HasExistingTk5(AppDir) then
+    KeepExistingTk5 := True;
+#endif
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
+  SelIdx: Integer;
+#if BundleEdition == "Vm370Ce"
   AppDir, VmDir: String;
+#elif Str(IncludeTk5) != "0"
+  AppDir, Tk5Dir: String;
+#endif
 begin
   Result := True;
 
+  if (ExistingInstallsPage <> nil) and (CurPageID = ExistingInstallsPage.ID) then
+  begin
+    SelIdx := ExistingInstallsPage.SelectedValueIndex;
+    if (SelIdx >= 0) and (SelIdx < ExistingInstallCount) then
+      WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx]
+    else
+      WizardForm.DirEdit.Text := DefaultNewInstallDir;
+  end;
+
+#if BundleEdition == "Vm370Ce"
   if CurPageID = wpSelectComponents then
   begin
     AppDir := WizardDirValue;
@@ -328,30 +399,86 @@ begin
       LastPromptedVm370Dir := '';
     end;
   end;
+#elif Str(IncludeTk5) != "0"
+  if CurPageID = wpSelectComponents then
+  begin
+    AppDir := WizardDirValue;
+    Tk5Dir := AddBackslash(AppDir) + 'mvs-tk5';
+
+    if WizardIsComponentSelected('tk5') and HasExistingTk5(AppDir) then
+    begin
+      if CompareText(LastPromptedTk5Dir, Tk5Dir) <> 0 then
+      begin
+        LastPromptedTk5Dir := Tk5Dir;
+        if WizardSilent then
+        begin
+          KeepExistingTk5 := True;
+        end
+        else
+        begin
+          KeepExistingTk5 := (MsgBox(
+            'An existing MVS 3.8j TK5 installation was detected at:' + #13#10 +
+            Tk5Dir + #13#10#13#10 +
+            'Would you like to KEEP your existing mvs-tk5 folder (preserving your DASD volumes, JCL, tapes, and configuration)?' + #13#10#13#10 +
+            'Click YES to keep your existing mvs-tk5 untouched (Recommended).' + #13#10 +
+            'Click NO to replace mvs-tk5 with a fresh copy.',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES);
+        end;
+      end;
+    end
+    else
+    begin
+      KeepExistingTk5 := False;
+      LastPromptedTk5Dir := '';
+    end;
+  end;
+#endif
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 var
-  S: String;
+  S, AppDir: String;
 begin
   S := '';
+  AppDir := WizardDirValue;
   if MemoUserInfoInfo <> '' then S := S + MemoUserInfoInfo + NewLine + NewLine;
-  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then
+    S := S + MemoDirInfo + NewLine + NewLine
+  else
+    S := S + 'Destination location:' + NewLine + Space + AppDir + NewLine + NewLine;
   if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
   if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;
-  if WizardIsComponentSelected('vm370') and HasExistingVm370(WizardDirValue) then
+#if BundleEdition == "Vm370Ce"
+  if WizardIsComponentSelected('vm370') and HasExistingVm370(AppDir) then
   begin
     if KeepExistingVm370 then
       S := S + 'VM/370 Community Edition:' + NewLine + Space + 'Keeping existing installation (will not be overwritten)' + NewLine + NewLine
     else
       S := S + 'VM/370 Community Edition:' + NewLine + Space + 'Replacing existing installation with fresh bundled copy' + NewLine + NewLine;
   end;
+  if HasExistingTk5(AppDir) then
+    S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Existing mvs-tk5 folder detected (will be preserved untouched)' + NewLine + NewLine;
+#elif Str(IncludeTk5) != "0"
+  if WizardIsComponentSelected('tk5') and HasExistingTk5(AppDir) then
+  begin
+    if KeepExistingTk5 then
+      S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Keeping existing installation (will not be overwritten)' + NewLine + NewLine
+    else
+      S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Replacing existing installation with fresh bundled copy' + NewLine + NewLine;
+  end;
+  if HasExistingVm370(AppDir) then
+    S := S + 'VM/370 Community Edition:' + NewLine + Space + 'Existing VM370CE.V1.R1.2 folder detected (will be preserved untouched)' + NewLine + NewLine;
+#else
+  if HasExistingTk5(AppDir) then
+    S := S + 'MVS 3.8j TK5:' + NewLine + Space + 'Existing mvs-tk5 folder detected (will be preserved untouched)' + NewLine + NewLine;
+  if HasExistingVm370(AppDir) then
+    S := S + 'VM/370 Community Edition:' + NewLine + Space + 'Existing VM370CE.V1.R1.2 folder detected (will be preserved untouched)' + NewLine + NewLine;
+#endif
   if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
   if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
   Result := S;
 end;
-#endif
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
