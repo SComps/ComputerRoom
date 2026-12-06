@@ -1946,7 +1946,9 @@ namespace ComputerRoom.UI
             else
             {
                 CloseBuiltInPdfViewer();
-                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(file.FullPath, 140);
+                // Keep a rolling 4-page (4 x 66 = 264 lines) tail buffer for continuous logs like hardcopy.log
+                // without modifying the underlying file on disk.
+                _printoutText = RoomDeviceManager.Instance.PrinterService.ReadTail(file.FullPath, 264);
                 _scrollPrinterToBottom = true;
             }
         }
@@ -2410,7 +2412,7 @@ namespace ComputerRoom.UI
                 if (res.Success)
                 {
                     _printoutText = mgr.PrinterService != null
-                        ? mgr.PrinterService.ReadTail(destPath, 160)
+                        ? mgr.PrinterService.ReadTail(destPath, 264)
                         : File.ReadAllText(destPath);
                     _scrollPrinterToBottom = true;
                     _actionFeedback = $"Downloaded remote printout {entry.Name} ({res.BytesTransferred:N0} bytes).";

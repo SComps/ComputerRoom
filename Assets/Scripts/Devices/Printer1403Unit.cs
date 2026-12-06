@@ -554,6 +554,20 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public bool IsContinuousLogPrinter
+        {
+            get
+            {
+                string res = !string.IsNullOrEmpty(_resolvedSpoolPath)
+                    ? _resolvedSpoolPath
+                    : (BoundDeviceInfo != null ? BoundDeviceInfo.AttachedResource : null);
+                if (string.IsNullOrWhiteSpace(res)) return false;
+                string name = Path.GetFileName(res);
+                return name.IndexOf("hardcopy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                       name.EndsWith(".log", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
         private void PollSpoolFileGrowth()
         {
             if (IsSockDevPrinter || IsClusterPrinter3287)
@@ -606,9 +620,10 @@ namespace ComputerRoom.Devices
                 // Queue exact line count: one crisp impact noise per line printed
                 EnqueueLinesToPrint(lines);
 
-                // Accumulate newly received bytes for per-job PDF rendering on system line printers (not 3287)
+                // Accumulate newly received bytes for per-job PDF rendering on discrete system line printers
+                // (skip continuous rolling log printers like hardcopy.log so they never spam fragment PDFs)
                 var cfg = RoomDeviceManager.Instance?.Config;
-                if (!IsClusterPrinter3287 && cfg != null && cfg.AutoGeneratePrinterPdfs && !string.IsNullOrEmpty(appendedLatin1))
+                if (!IsClusterPrinter3287 && !IsContinuousLogPrinter && cfg != null && cfg.AutoGeneratePrinterPdfs && !string.IsNullOrEmpty(appendedLatin1))
                 {
                     _pendingPdfJobBuffer.Append(appendedLatin1);
                     _lastSpoolAppendTime = Time.unscaledTime;
