@@ -10,7 +10,7 @@ namespace ComputerRoom.Devices
     /// Coordinates live Hercules HTTP discovery, offline fallback, Tape/Card directory services,
     /// and binds discovered Hercules devices onto the physical 3D units in the computer room.
     /// </summary>
-    public class RoomDeviceManager : MonoBehaviour
+    public partial class RoomDeviceManager : MonoBehaviour
     {
         public static RoomDeviceManager Instance { get; private set; }
 
@@ -464,6 +464,7 @@ namespace ComputerRoom.Devices
         private async void Start()
         {
             ApplyRoomCatPreference();
+            ApplyCustomFloorPlan();
 
             if (Config.FirstRunCompleted && Config.AutoSyncHerculesOnStart)
             {
@@ -865,6 +866,7 @@ namespace ComputerRoom.Devices
             RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
             ApplyRoomCatPreference();
+            ApplyCustomFloorPlan();
             _uptimeSyncedUrl = "";
             _shCmdOptCheckedUrl = "";
             RebuildServices();
@@ -1607,6 +1609,8 @@ namespace ComputerRoom.Devices
                     unit.gameObject.SetActive(showUnboundShowcase);
                 }
             }
+
+            ApplyCustomFloorPlan();
         }
 
         private static int ComparePrinterPriority(HerculesDeviceInfo a, HerculesDeviceInfo b)

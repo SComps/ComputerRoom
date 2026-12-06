@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using ComputerRoom.Core;
 using ComputerRoom.Devices;
 using ComputerRoom.Player;
@@ -13,6 +12,19 @@ namespace ComputerRoom.UI
         private GUIStyle _mapSmallLabelStyle;
         private GUIStyle _mapCompassStyle;
         private string _mapHoverInfo = "";
+
+        // Interactive Floor Plan Editor state
+        private bool _mapEditMode;
+        private bool _mapConfirmReset;
+        private Vector2 _mapPropsScroll;
+
+        private enum MapSelectionKind { None, Device, BuiltInProp, CustomProp }
+        private MapSelectionKind _mapSelKind = MapSelectionKind.None;
+        private string _mapSelKey = "";        // DEV:..., PROP:..., or custom PlacementId
+        private string _mapSelLabel = "";
+        private string _mapSelPropObjName = "";
+        private GameObject _mapSelGo;
+        private bool _mapDragging;
 
         private void ToggleFloorMap()
         {
@@ -28,8 +40,20 @@ namespace ComputerRoom.UI
 
             _showFloorMap = true;
             _mapHoverInfo = "";
+            _mapDragging = false;
+            _mapConfirmReset = false;
             _panelOpenedAt = Time.unscaledTime;
             ComputerRoomUiState.SetPanelOpen(true);
+        }
+
+        private void ClearMapSelection()
+        {
+            _mapSelKind = MapSelectionKind.None;
+            _mapSelKey = "";
+            _mapSelLabel = "";
+            _mapSelPropObjName = "";
+            _mapSelGo = null;
+            _mapDragging = false;
         }
 
         private void EnsureMapStyles()
@@ -62,7 +86,7 @@ namespace ComputerRoom.UI
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontStyle = FontStyle.Bold,
-                fontSize = 13
+                fontSize = 12
             };
             _mapCompassStyle.normal.textColor = new Color(0.55f, 0.80f, 1.0f);
         }
@@ -71,23 +95,51 @@ namespace ComputerRoom.UI
         {
             EnsureMapStyles();
 
-            // Press M again (after the frame it opened) to close the floor plan
+            var mgr = RoomDeviceManager.Instance;
             var ev = Event.current;
+
+            // Press M again (after the frame it opened) to close the floor plan
             if (ev != null && ev.type == EventType.KeyDown && ev.keyCode == KeyCode.M && (Time.unscaledTime - _panelOpenedAt) > 0.12f)
             {
                 ev.Use();
+                _mapEditMode = false;
+                ClearMapSelection();
                 CloseAllPanels();
                 return;
             }
 
-            var mgr = RoomDeviceManager.Instance;
+            // In Edit Mode, press R to rotate selected item 90°, Delete to remove custom prop / hide built-in prop
+            if (_mapEditMode && ev != null && ev.type == EventType.KeyDown && mgr != null && _mapSelKind != MapSelectionKind.None)
+            {
+                if (ev.keyCode == KeyCode.R)
+                {
+                    RotateSelectedMapItem(mgr);
+                    ev.Use();
+                }
+                else if (ev.keyCode == KeyCode.Delete || ev.keyCode == KeyCode.Backspace)
+                {
+                    if (_mapSelKind == MapSelectionKind.CustomProp)
+                    {
+                        mgr.RemoveCustomCatalogProp(_mapSelKey);
+                        ClearMapSelection();
+                        ev.Use();
+                    }
+                    else if (_mapSelKind == MapSelectionKind.BuiltInProp && !string.IsNullOrEmpty(_mapSelPropObjName))
+                    {
+                        mgr.SetBuiltInPropHidden(_mapSelPropObjName, true);
+                        ClearMapSelection();
+                        ev.Use();
+                    }
+                }
+            }
+
             float roomW = (mgr != null && mgr.RoomScaler != null) ? Mathf.Max(14f, mgr.RoomScaler.CurrentWidth) : 22f;
             float roomD = (mgr != null && mgr.RoomScaler != null) ? Mathf.Max(12f, mgr.RoomScaler.CurrentDepth) : 19f;
             float halfW = roomW * 0.5f;
             float halfD = roomD * 0.5f;
 
-            float winW = Mathf.Min(980f, UiWidth - 40f);
-            float winH = Mathf.Min(680f, UiHeight - 50f);
+            float winW = Mathf.Min(_mapEditMode ? 1160f : 980f, UiWidth - 32f);
+            float winH = Mathf.Min(700f, UiHeight - 44f);
             var winRect = new Rect((UiWidth - winW) * 0.5f, (UiHeight - winH) * 0.5f, winW, winH);
 
             GUILayout.BeginArea(winRect, _boxStyle);
@@ -95,10 +147,24 @@ namespace ComputerRoom.UI
             // Header bar
             GUILayout.BeginHorizontal();
             string eraTag = (mgr != null && mgr.IsModernZMode) ? "IBM Z Enterprise" : "IBM System/370";
-            GUILayout.Label($"IBM COMPUTER CENTER — FLOOR PLAN ({eraTag}  •  {roomW:0.#}m × {roomD:0.#}m)", _headerStyle);
+            string modeTag = _mapEditMode ? "  [EDIT LAYOUT]" : "";
+            GUILayout.Label($"IBM COMPUTER CENTER — FLOOR PLAN ({eraTag}  •  {roomW:0.#}m × {roomD:0.#}m){modeTag}", _headerStyle);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Close (M / Esc)", GUILayout.Width(120), GUILayout.Height(26)))
+
+            GUI.backgroundColor = _mapEditMode ? new Color(0.92f, 0.62f, 0.16f) : new Color(0.24f, 0.56f, 0.86f);
+            if (GUILayout.Button(_mapEditMode ? "Done Editing" : "Edit Layout", GUILayout.Width(112), GUILayout.Height(26)))
             {
+                _mapEditMode = !_mapEditMode;
+                _mapConfirmReset = false;
+                if (!_mapEditMode) ClearMapSelection();
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.Space(6);
+
+            if (GUILayout.Button("Close (M / Esc)", GUILayout.Width(116), GUILayout.Height(26)))
+            {
+                _mapEditMode = false;
+                ClearMapSelection();
                 CloseAllPanels();
                 GUILayout.EndHorizontal();
                 GUILayout.EndArea();
@@ -106,18 +172,19 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(4);
-
-            // Reserve blueprint canvas area inside the window
+            // Reserve blueprint canvas area inside the window (make room for sidebar in Edit Mode)
+            float sidebarW = _mapEditMode ? 256f : 0f;
             float canvasX = 14f;
             float canvasY = 44f;
-            float canvasW = winW - 28f;
+            float canvasW = winW - 28f - (sidebarW > 0f ? sidebarW + 10f : 0f);
             float canvasH = winH - 122f;
             var canvasOuter = new Rect(canvasX, canvasY, canvasW, canvasH);
 
             // Blueprint navy backdrop
             DrawMapSolidRect(canvasOuter, new Color(0.04f, 0.10f, 0.19f, 0.98f));
-            DrawMapBorder(canvasOuter, 1.5f, new Color(0.28f, 0.56f, 0.85f, 0.85f));
+            DrawMapBorder(canvasOuter, 1.5f, _mapEditMode
+                ? new Color(0.95f, 0.68f, 0.22f, 0.90f)
+                : new Color(0.28f, 0.56f, 0.85f, 0.85f));
 
             // Aspect-preserving room rectangle inside canvas (with margin for compass labels)
             const float pad = 26f;
@@ -129,6 +196,29 @@ namespace ComputerRoom.UI
             float mapX = canvasOuter.x + (canvasOuter.width - mapW) * 0.5f;
             float mapY = canvasOuter.y + (canvasOuter.height - mapH) * 0.5f;
             var roomRect = new Rect(mapX, mapY, mapW, mapH);
+
+            // Handle active drag movement across the blueprint canvas
+            if (_mapEditMode && _mapDragging && mgr != null && ev != null)
+            {
+                if (ev.type == EventType.MouseDrag || ev.type == EventType.MouseUp)
+                {
+                    float wx = MapToWorldX(ev.mousePosition.x, halfW, roomRect);
+                    float wz = MapToWorldZ(ev.mousePosition.y, halfD, roomRect);
+                    float snap = ev.shift ? 0.1f : 0.5f;
+                    wx = Mathf.Clamp(Mathf.Round(wx / snap) * snap, -halfW + 0.65f, halfW - 0.65f);
+                    wz = Mathf.Clamp(Mathf.Round(wz / snap) * snap, -halfD + 0.65f, halfD - 0.65f);
+                    bool finish = ev.type == EventType.MouseUp;
+
+                    if (_mapSelKind == MapSelectionKind.CustomProp)
+                        mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
+                    else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
+                        mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+
+                    if (finish)
+                        _mapDragging = false;
+                    ev.Use();
+                }
+            }
 
             // Raised-floor interior fill + 2m x 2m blueprint grid
             DrawMapSolidRect(roomRect, new Color(0.06f, 0.14f, 0.26f, 1.0f));
@@ -154,34 +244,53 @@ namespace ComputerRoom.UI
             GUI.Label(new Rect(roomRect.x - 24f, roomRect.y + roomRect.height * 0.5f - 10f, 22f, 20f), "W", _mapCompassStyle);
             GUI.Label(new Rect(roomRect.xMax + 2f, roomRect.y + roomRect.height * 0.5f - 10f, 22f, 20f), "E", _mapCompassStyle);
 
-            // Subtle architectural landmarks (Exit Door, CRAC, Tape Storage Rack)
+            // Exit door marker on South wall
             DrawMapLandmark("EXIT", 0f, -halfD + 0.35f, 1.4f, 0.5f, halfW, halfD, roomRect, scale, new Color(0.75f, 0.22f, 0.22f, 0.85f));
-            DrawMapLandmark("CRAC", halfW - 1.6f, 6.2f, 1.0f, 1.8f, halfW, halfD, roomRect, scale, new Color(0.26f, 0.42f, 0.56f, 0.65f));
-            DrawMapLandmark("RACK", halfW - 1.1f, -5.6f, 0.6f, 1.8f, halfW, halfD, roomRect, scale, new Color(0.26f, 0.42f, 0.56f, 0.65f));
 
-            // Plot all live devices from RoomDeviceManager
-            _mapHoverInfo = "Click any device on the floor plan to teleport directly in front of it.";
+            _mapHoverInfo = _mapEditMode
+                ? "Edit Mode: Left-drag any item to move (0.5m snap; hold Shift for fine) • Right-click or R to rotate 90°."
+                : "Click any device on the floor plan to teleport directly in front of it.";
+
             if (mgr != null)
             {
+                // Built-in floor props (movable/hideable in Edit Mode, shown as subtle landmarks in View Mode)
+                for (int i = 0; i < RoomDeviceManager.BuiltInRoomProps.Length; i++)
+                {
+                    var pInfo = RoomDeviceManager.BuiltInRoomProps[i];
+                    if (!pInfo.IsFloorMovable) continue;
+                    var go = mgr.FindBuiltInPropObject(pInfo.ObjectName);
+                    if (go == null || !go.activeInHierarchy) continue;
+                    DrawMapBuiltInFloorProp(mgr, pInfo, go, halfW, halfD, roomRect, scale);
+                }
+
+                // User-added atmospheric catalog props (IBM 3272, 3174, 3803, 3705)
+                var customProps = mgr.SpawnedCustomProps;
+                for (int i = 0; i < customProps.Count; i++)
+                {
+                    var cp = customProps[i];
+                    if (cp == null || !cp.gameObject.activeInHierarchy) continue;
+                    DrawMapCustomCatalogProp(mgr, cp, halfW, halfD, roomRect, scale);
+                }
+
                 // 1. Mainframe CPU
                 if (mgr.Mainframe != null && mgr.Mainframe.gameObject.activeInHierarchy)
                 {
                     string mfLabel = mgr.IsModernZMode ? "IBM Z CPU" : "S/370 CPU";
-                    DrawMapDevice(mgr.Mainframe, mfLabel, 3.6f, 1.8f, new Color(0.12f, 0.44f, 0.86f, 0.95f), halfW, halfD, roomRect, scale, 2.6f);
+                    DrawMapDevice(mgr, mgr.Mainframe, mfLabel, 3.6f, 1.8f, new Color(0.12f, 0.44f, 0.86f, 0.95f), halfW, halfD, roomRect, scale, 2.6f);
                 }
 
                 // 2. Operator Console 0009
                 if (mgr.OperatorConsole != null && mgr.OperatorConsole.gameObject.activeInHierarchy)
                 {
                     string cLabel = string.IsNullOrEmpty(mgr.OperatorConsole.CuuAddress) ? "0009" : mgr.OperatorConsole.CuuAddress;
-                    DrawMapDevice(mgr.OperatorConsole, $"CON {cLabel}", 1.1f, 0.9f, new Color(0.10f, 0.68f, 0.72f, 0.95f), halfW, halfD, roomRect, scale, 1.35f);
+                    DrawMapDevice(mgr, mgr.OperatorConsole, $"CON {cLabel}", 1.1f, 0.9f, new Color(0.10f, 0.68f, 0.72f, 0.95f), halfW, halfD, roomRect, scale, 1.35f);
                 }
 
                 // 3. Master Console (MVS/VM)
                 if (mgr.MvsConsoleTerminal != null && mgr.MvsConsoleTerminal.gameObject.activeInHierarchy)
                 {
                     string mLabel = string.IsNullOrEmpty(mgr.MvsConsoleTerminal.CuuAddress) ? "MSTR" : mgr.MvsConsoleTerminal.CuuAddress;
-                    DrawMapDevice(mgr.MvsConsoleTerminal, $"MSTR {mLabel}", 1.1f, 0.9f, new Color(0.14f, 0.76f, 0.66f, 0.95f), halfW, halfD, roomRect, scale, 1.35f);
+                    DrawMapDevice(mgr, mgr.MvsConsoleTerminal, $"MSTR {mLabel}", 1.1f, 0.9f, new Color(0.14f, 0.76f, 0.66f, 0.95f), halfW, halfD, roomRect, scale, 1.35f);
                 }
 
                 // 4. DASD Units
@@ -192,7 +301,7 @@ namespace ComputerRoom.UI
                         var d = mgr.DasdUnits[i];
                         if (d == null || !d.gameObject.activeInHierarchy) continue;
                         string dLabel = !string.IsNullOrEmpty(d.CuuAddress) ? d.CuuAddress : "DASD";
-                        DrawMapDevice(d, dLabel, 1.35f, 0.95f, new Color(0.84f, 0.60f, 0.14f, 0.95f), halfW, halfD, roomRect, scale, 1.45f);
+                        DrawMapDevice(mgr, d, dLabel, 1.35f, 0.95f, new Color(0.84f, 0.60f, 0.14f, 0.95f), halfW, halfD, roomRect, scale, 1.45f);
                     }
                 }
 
@@ -204,15 +313,13 @@ namespace ComputerRoom.UI
                         var t = mgr.TapeDrives[i];
                         if (t == null || !t.gameObject.activeInHierarchy) continue;
                         string tLabel = !string.IsNullOrEmpty(t.CuuAddress) ? t.CuuAddress : "TAPE";
-                        DrawMapDevice(t, tLabel, 0.85f, 0.85f, new Color(0.86f, 0.36f, 0.24f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                        DrawMapDevice(mgr, t, tLabel, 0.85f, 0.85f, new Color(0.86f, 0.36f, 0.24f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
                     }
                 }
 
                 // 6. IBM 3494 Automated Tape Library (IBM Z mode)
                 if (mgr.TapeLibrary3494 != null && mgr.TapeLibrary3494.gameObject.activeInHierarchy)
-                {
-                    DrawMapDevice(mgr.TapeLibrary3494, "3494 ATL", 1.2f, 4.2f, new Color(0.86f, 0.36f, 0.24f, 0.95f), halfW, halfD, roomRect, scale, 1.8f);
-                }
+                    DrawMapDevice(mgr, mgr.TapeLibrary3494, "3494 ATL", 1.2f, 4.2f, new Color(0.86f, 0.36f, 0.24f, 0.95f), halfW, halfD, roomRect, scale, 1.8f);
 
                 // 7. System Line Printers (1403 / 3211)
                 if (mgr.Printers != null)
@@ -222,7 +329,7 @@ namespace ComputerRoom.UI
                         var p = mgr.Printers[i];
                         if (p == null || !p.gameObject.activeInHierarchy) continue;
                         string pLabel = !string.IsNullOrEmpty(p.CuuAddress) ? p.CuuAddress : "PRT";
-                        DrawMapDevice(p, pLabel, 1.25f, 0.85f, new Color(0.78f, 0.82f, 0.86f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                        DrawMapDevice(mgr, p, pLabel, 1.25f, 0.85f, new Color(0.78f, 0.82f, 0.86f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
                     }
                 }
 
@@ -234,7 +341,7 @@ namespace ComputerRoom.UI
                         var cp = mgr.ClusterPrinters[i];
                         if (cp == null || !cp.gameObject.activeInHierarchy) continue;
                         string cpLabel = !string.IsNullOrEmpty(cp.CuuAddress) ? cp.CuuAddress : "3287";
-                        DrawMapDevice(cp, cpLabel, 0.85f, 0.75f, new Color(0.72f, 0.80f, 0.90f, 0.95f), halfW, halfD, roomRect, scale, 1.3f);
+                        DrawMapDevice(mgr, cp, cpLabel, 0.85f, 0.75f, new Color(0.72f, 0.80f, 0.90f, 0.95f), halfW, halfD, roomRect, scale, 1.3f);
                     }
                 }
 
@@ -246,7 +353,7 @@ namespace ComputerRoom.UI
                         var term = mgr.Terminals[i];
                         if (term == null || !term.gameObject.activeInHierarchy || term == mgr.MvsConsoleTerminal) continue;
                         string tmLabel = !string.IsNullOrEmpty(term.CuuAddress) ? term.CuuAddress : "3279";
-                        DrawMapDevice(term, tmLabel, 1.05f, 0.80f, new Color(0.18f, 0.66f, 0.36f, 0.95f), halfW, halfD, roomRect, scale, 1.35f);
+                        DrawMapDevice(mgr, term, tmLabel, 1.05f, 0.80f, new Color(0.18f, 0.66f, 0.36f, 0.95f), halfW, halfD, roomRect, scale, 1.35f);
                     }
                 }
 
@@ -254,19 +361,19 @@ namespace ComputerRoom.UI
                 if (mgr.CardUnit != null && mgr.CardUnit.gameObject.activeInHierarchy)
                 {
                     string rLabel = !string.IsNullOrEmpty(mgr.CardUnit.ReaderCuu) ? mgr.CardUnit.ReaderCuu : "000C";
-                    DrawMapDevice(mgr.CardUnit, $"RDR {rLabel}", 1.15f, 0.80f, new Color(0.58f, 0.34f, 0.80f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                    DrawMapDevice(mgr, mgr.CardUnit, $"RDR {rLabel}", 1.15f, 0.80f, new Color(0.58f, 0.34f, 0.80f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
                 }
                 if (mgr.CardPunchUnit != null && mgr.CardPunchUnit.gameObject.activeInHierarchy)
                 {
                     string puLabel = !string.IsNullOrEmpty(mgr.CardPunchUnit.PunchCuu) ? mgr.CardPunchUnit.PunchCuu : "000D";
-                    DrawMapDevice(mgr.CardPunchUnit, $"PCH {puLabel}", 1.15f, 0.80f, new Color(0.58f, 0.34f, 0.80f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                    DrawMapDevice(mgr, mgr.CardPunchUnit, $"PCH {puLabel}", 1.15f, 0.80f, new Color(0.58f, 0.34f, 0.80f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
                 }
 
                 // 11. IBM Z Network Racks (when active)
                 if (mgr.FiconDirectorRack != null && mgr.FiconDirectorRack.gameObject.activeInHierarchy)
-                    DrawMapDevice(mgr.FiconDirectorRack, "FICON", 0.95f, 1.0f, new Color(0.32f, 0.50f, 0.72f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                    DrawMapDevice(mgr, mgr.FiconDirectorRack, "FICON", 0.95f, 1.0f, new Color(0.32f, 0.50f, 0.72f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
                 if (mgr.EthernetSwitchRack != null && mgr.EthernetSwitchRack.gameObject.activeInHierarchy)
-                    DrawMapDevice(mgr.EthernetSwitchRack, "OSA", 0.95f, 1.0f, new Color(0.32f, 0.50f, 0.72f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                    DrawMapDevice(mgr, mgr.EthernetSwitchRack, "OSA", 0.95f, 1.0f, new Color(0.32f, 0.50f, 0.72f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
             }
 
             // Live Patch the Cat indicator (if enabled & active)
@@ -291,15 +398,20 @@ namespace ComputerRoom.UI
                 float px = WorldToMapX(pp.x, halfW, roomRect);
                 float py = WorldToMapY(pp.z, halfD, roomRect);
 
-                // Facing pointer tick
                 float dirX = px + pf.x * 12f;
                 float dirY = py - pf.z * 12f;
                 DrawMapSolidRect(new Rect(dirX - 3f, dirY - 3f, 6f, 6f), new Color(0.35f, 1.0f, 0.95f, 1.0f));
 
-                // Player dot
                 DrawMapSolidRect(new Rect(px - 6f, py - 6f, 12f, 12f), new Color(0.20f, 1.0f, 0.45f, 1.0f));
                 DrawMapBorder(new Rect(px - 6f, py - 6f, 12f, 12f), 1.5f, Color.black);
                 GUI.Label(new Rect(px - 20f, py + 7f, 40f, 14f), "YOU", _mapLabelStyle);
+            }
+
+            // Edit Mode Right Sidebar
+            if (_mapEditMode && mgr != null)
+            {
+                var sideRect = new Rect(canvasOuter.xMax + 10f, canvasY, sidebarW, canvasH);
+                DrawMapEditSidebar(sideRect, mgr, roomW, roomD);
             }
 
             // Bottom legend + hover status bar
@@ -308,6 +420,142 @@ namespace ComputerRoom.UI
             GUI.Label(new Rect(14f, footerY + 26f, winW - 28f, 22f), _mapHoverInfo);
 
             GUILayout.EndArea();
+        }
+
+        private void DrawMapEditSidebar(Rect sideRect, RoomDeviceManager mgr, float roomW, float roomD)
+        {
+            GUILayout.BeginArea(sideRect, GUI.skin.box);
+
+            // 1. Room Size controls
+            GUILayout.Label("Room Size (Expand / Contract)", _subHeaderStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Width: {roomW:0.#}m", GUILayout.Width(90));
+            if (GUILayout.Button("-", GUILayout.Width(32), GUILayout.Height(22)))
+                mgr.SetCustomRoomSize(Mathf.Max(16f, roomW - 2f), roomD);
+            if (GUILayout.Button("+", GUILayout.Width(32), GUILayout.Height(22)))
+                mgr.SetCustomRoomSize(Mathf.Min(44f, roomW + 2f), roomD);
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Depth: {roomD:0.#}m", GUILayout.Width(90));
+            if (GUILayout.Button("-", GUILayout.Width(32), GUILayout.Height(22)))
+                mgr.SetCustomRoomSize(roomW, Mathf.Max(14f, roomD - 2f));
+            if (GUILayout.Button("+", GUILayout.Width(32), GUILayout.Height(22)))
+                mgr.SetCustomRoomSize(roomW, Mathf.Min(38f, roomD + 2f));
+            if (GUILayout.Button("Auto", GUILayout.Width(48), GUILayout.Height(22)))
+                mgr.SetCustomRoomSize(0f, 0f);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+
+            // 2. Selected Item Inspector
+            GUILayout.Label("Selected Item", _subHeaderStyle);
+            if (_mapSelKind == MapSelectionKind.None)
+            {
+                GUILayout.Label("Click or drag any unit/prop on the map.");
+            }
+            else
+            {
+                GUILayout.Label(_mapSelLabel);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Rotate 90° (R)", GUILayout.Height(24)))
+                    RotateSelectedMapItem(mgr);
+                if (_mapSelKind == MapSelectionKind.CustomProp)
+                {
+                    GUI.backgroundColor = new Color(0.84f, 0.28f, 0.24f);
+                    if (GUILayout.Button("Remove", GUILayout.Width(72), GUILayout.Height(24)))
+                    {
+                        mgr.RemoveCustomCatalogProp(_mapSelKey);
+                        ClearMapSelection();
+                    }
+                    GUI.backgroundColor = Color.white;
+                }
+                else if (_mapSelKind == MapSelectionKind.BuiltInProp && !string.IsNullOrEmpty(_mapSelPropObjName))
+                {
+                    GUI.backgroundColor = new Color(0.76f, 0.44f, 0.22f);
+                    if (GUILayout.Button("Hide", GUILayout.Width(60), GUILayout.Height(24)))
+                    {
+                        mgr.SetBuiltInPropHidden(_mapSelPropObjName, true);
+                        ClearMapSelection();
+                    }
+                    GUI.backgroundColor = Color.white;
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Space(6);
+
+            // 3. Add Atmospheric IBM Prop Catalog
+            GUILayout.Label("Add Atmospheric IBM Prop", _subHeaderStyle);
+            for (int i = 0; i < CustomRoomPropCatalog.Entries.Length; i++)
+            {
+                var entry = CustomRoomPropCatalog.Entries[i];
+                if (GUILayout.Button($"+ {entry.DisplayName}", GUILayout.Height(23)))
+                {
+                    float spawnX = _fpsController != null ? Mathf.Round(_fpsController.transform.position.x * 2f) * 0.5f : 0f;
+                    float spawnZ = _fpsController != null ? Mathf.Round((_fpsController.transform.position.z + 1.5f) * 2f) * 0.5f : 0f;
+                    spawnX = Mathf.Clamp(spawnX, -roomW * 0.5f + 1.2f, roomW * 0.5f - 1.2f);
+                    spawnZ = Mathf.Clamp(spawnZ, -roomD * 0.5f + 1.2f, roomD * 0.5f - 1.2f);
+                    var spawned = mgr.AddCustomCatalogProp(entry.PropType, spawnX, spawnZ, 0f);
+                    if (spawned != null)
+                    {
+                        _mapSelKind = MapSelectionKind.CustomProp;
+                        _mapSelKey = spawned.PlacementId;
+                        _mapSelLabel = spawned.DisplayName;
+                        _mapSelGo = spawned.gameObject;
+                        _mapSelPropObjName = "";
+                    }
+                }
+            }
+
+            GUILayout.Space(6);
+
+            // 4. Built-in Room Props Show/Hide Checklist
+            GUILayout.Label("Built-in Props (Show / Hide)", _subHeaderStyle);
+            _mapPropsScroll = GUILayout.BeginScrollView(_mapPropsScroll, false, false, GUILayout.ExpandHeight(true));
+            for (int i = 0; i < RoomDeviceManager.BuiltInRoomProps.Length; i++)
+            {
+                var pInfo = RoomDeviceManager.BuiltInRoomProps[i];
+                bool hidden = mgr.IsBuiltInPropHidden(pInfo.ObjectName);
+                bool shown = GUILayout.Toggle(!hidden, " " + pInfo.DisplayName);
+                if (shown == hidden)
+                    mgr.SetBuiltInPropHidden(pInfo.ObjectName, !shown);
+            }
+            GUILayout.EndScrollView();
+
+            GUILayout.Space(4);
+
+            // 5. Reset Layout with 2-click confirmation
+            if (_mapConfirmReset)
+            {
+                GUILayout.BeginHorizontal();
+                GUI.backgroundColor = new Color(0.88f, 0.25f, 0.22f);
+                if (GUILayout.Button("Confirm Reset", GUILayout.Height(24)))
+                {
+                    mgr.ResetCustomFloorPlan();
+                    ClearMapSelection();
+                    _mapConfirmReset = false;
+                }
+                GUI.backgroundColor = Color.white;
+                if (GUILayout.Button("Cancel", GUILayout.Width(64), GUILayout.Height(24)))
+                    _mapConfirmReset = false;
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                if (GUILayout.Button("Reset to Default Layout", GUILayout.Height(24)))
+                    _mapConfirmReset = true;
+            }
+
+            GUILayout.EndArea();
+        }
+
+        private void RotateSelectedMapItem(RoomDeviceManager mgr)
+        {
+            if (_mapSelKind == MapSelectionKind.CustomProp)
+                mgr.RotateCustomCatalogProp90(_mapSelKey);
+            else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
+                mgr.RotateLayoutItem90(_mapSelKey, _mapSelGo);
         }
 
         private static float WorldToMapX(float worldX, float halfW, Rect roomRect)
@@ -323,6 +571,18 @@ namespace ComputerRoom.UI
             return roomRect.y + t * roomRect.height;
         }
 
+        private static float MapToWorldX(float mapX, float halfW, Rect roomRect)
+        {
+            float t = Mathf.Clamp01((mapX - roomRect.x) / Mathf.Max(1f, roomRect.width));
+            return -halfW + t * (halfW * 2f);
+        }
+
+        private static float MapToWorldZ(float mapY, float halfD, Rect roomRect)
+        {
+            float t = Mathf.Clamp01((mapY - roomRect.y) / Mathf.Max(1f, roomRect.height));
+            return halfD - t * (halfD * 2f);
+        }
+
         private void DrawMapLandmark(string label, float worldX, float worldZ, float wMeters, float dMeters,
             float halfW, float halfD, Rect roomRect, float scale, Color color)
         {
@@ -335,29 +595,74 @@ namespace ComputerRoom.UI
             GUI.Label(r, label, _mapSmallLabelStyle);
         }
 
-        private void DrawMapDevice(BaseDeviceUnit unit, string shortLabel, float wMeters, float dMeters,
-            Color fillColor, float halfW, float halfD, Rect roomRect, float scale, float teleportStandOff)
+        private void DrawMapBuiltInFloorProp(RoomDeviceManager mgr, BuiltInRoomPropInfo info, GameObject go,
+            float halfW, float halfD, Rect roomRect, float scale)
         {
-            Vector3 wp = unit.transform.position;
-            float cx = WorldToMapX(wp.x, halfW, roomRect);
-            float cy = WorldToMapY(wp.z, halfD, roomRect);
-
-            // Account for 90° / 270° cabinet yaw when sizing the 2D footprint
-            float yaw = Mathf.Repeat(unit.transform.eulerAngles.y, 360f);
-            bool sideways = (yaw > 45f && yaw < 135f) || (yaw > 225f && yaw < 315f);
-            float mapMetersW = sideways ? dMeters : wMeters;
-            float mapMetersD = sideways ? wMeters : dMeters;
-
-            float rw = Mathf.Max(34f, mapMetersW * scale);
-            float rh = Mathf.Max(20f, mapMetersD * scale);
-            var r = new Rect(cx - rw * 0.5f, cy - rh * 0.5f, rw, rh);
-
+            string key = "PROP:" + info.ObjectName;
+            Color fill = _mapEditMode ? new Color(0.32f, 0.48f, 0.62f, 0.92f) : new Color(0.24f, 0.38f, 0.52f, 0.72f);
+            Rect r = ComputeMapFootprintRect(go.transform, info.WidthMeters, info.DepthMeters, halfW, halfD, roomRect, scale);
+            bool selected = _mapEditMode && _mapSelKind == MapSelectionKind.BuiltInProp && string.Equals(_mapSelKey, key, StringComparison.OrdinalIgnoreCase);
             bool hovered = r.Contains(Event.current.mousePosition);
+
+            if (selected)
+                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f), new Color(1.0f, 0.78f, 0.18f, 1.0f));
+            else if (hovered && _mapEditMode)
+                DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.85f));
+
+            DrawMapSolidRect(r, fill);
+            DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.90f));
+            GUI.Label(r, info.ShortLabel, _mapSmallLabelStyle);
+
+            if (hovered && _mapEditMode)
+            {
+                _mapHoverInfo = $"{info.DisplayName} (Built-in Prop)  —  Drag to move • Right-click/R to rotate • Delete to hide";
+                HandleEditItemPointer(mgr, MapSelectionKind.BuiltInProp, key, info.DisplayName, info.ObjectName, go);
+            }
+        }
+
+        private void DrawMapCustomCatalogProp(RoomDeviceManager mgr, CustomPlacedPropTag tag,
+            float halfW, float halfD, Rect roomRect, float scale)
+        {
+            Color fill = new Color(0.42f, 0.54f, 0.68f, 0.95f);
+            Rect r = ComputeMapFootprintRect(tag.transform, tag.WidthMeters, tag.DepthMeters, halfW, halfD, roomRect, scale);
+            bool selected = _mapEditMode && _mapSelKind == MapSelectionKind.CustomProp && string.Equals(_mapSelKey, tag.PlacementId, StringComparison.OrdinalIgnoreCase);
+            bool hovered = r.Contains(Event.current.mousePosition);
+
+            if (selected)
+                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f), new Color(1.0f, 0.78f, 0.18f, 1.0f));
+            else if (hovered)
+                DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.90f));
+
+            DrawMapSolidRect(r, fill);
+            DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.95f));
+            GUI.Label(r, tag.ShortLabel, _mapLabelStyle);
+
             if (hovered)
             {
-                _mapHoverInfo = $"{unit.DisplayName}  —  {unit.StatusSummary}   (Click to teleport here)";
-                DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.92f));
+                if (_mapEditMode)
+                {
+                    _mapHoverInfo = $"{tag.DisplayName} (Added Prop)  —  Drag to move • Right-click/R to rotate • Delete to remove";
+                    HandleEditItemPointer(mgr, MapSelectionKind.CustomProp, tag.PlacementId, tag.DisplayName, "", tag.gameObject);
+                }
+                else
+                {
+                    _mapHoverInfo = $"{tag.DisplayName} (Atmospheric Prop)";
+                }
             }
+        }
+
+        private void DrawMapDevice(RoomDeviceManager mgr, BaseDeviceUnit unit, string shortLabel, float wMeters, float dMeters,
+            Color fillColor, float halfW, float halfD, Rect roomRect, float scale, float teleportStandOff)
+        {
+            string key = RoomDeviceManager.GetDeviceLayoutKey(unit);
+            Rect r = ComputeMapFootprintRect(unit.transform, wMeters, dMeters, halfW, halfD, roomRect, scale);
+            bool selected = _mapEditMode && _mapSelKind == MapSelectionKind.Device && string.Equals(_mapSelKey, key, StringComparison.OrdinalIgnoreCase);
+            bool hovered = r.Contains(Event.current.mousePosition);
+
+            if (selected)
+                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f), new Color(1.0f, 0.78f, 0.18f, 1.0f));
+            else if (hovered)
+                DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.92f));
 
             DrawMapSolidRect(r, fillColor);
             DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.95f));
@@ -369,12 +674,65 @@ namespace ComputerRoom.UI
             GUI.Label(r, shortLabel, _mapLabelStyle);
             _mapLabelStyle.normal.textColor = prevText;
 
-            if (hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+            if (hovered)
             {
-                Event.current.Use();
-                TeleportInFrontOfDevice(unit, teleportStandOff, halfW, halfD);
-                CloseAllPanels();
+                if (_mapEditMode)
+                {
+                    _mapHoverInfo = $"{unit.DisplayName}  —  Drag to move • Right-click or R to rotate 90°";
+                    HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject);
+                }
+                else
+                {
+                    _mapHoverInfo = $"{unit.DisplayName}  —  {unit.StatusSummary}   (Click to teleport here)";
+                    if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
+                    {
+                        Event.current.Use();
+                        TeleportInFrontOfDevice(unit, teleportStandOff, halfW, halfD);
+                        CloseAllPanels();
+                    }
+                }
             }
+        }
+
+        private void HandleEditItemPointer(RoomDeviceManager mgr, MapSelectionKind kind, string key, string label, string propObjName, GameObject go)
+        {
+            var e = Event.current;
+            if (e == null || e.type != EventType.MouseDown)
+                return;
+
+            _mapSelKind = kind;
+            _mapSelKey = key;
+            _mapSelLabel = label;
+            _mapSelPropObjName = propObjName;
+            _mapSelGo = go;
+
+            if (e.button == 0)
+            {
+                _mapDragging = true;
+                e.Use();
+            }
+            else if (e.button == 1)
+            {
+                RotateSelectedMapItem(mgr);
+                e.Use();
+            }
+        }
+
+        private static Rect ComputeMapFootprintRect(Transform t, float wMeters, float dMeters,
+            float halfW, float halfD, Rect roomRect, float scale)
+        {
+            Vector3 wp = t.position;
+            float cx = WorldToMapX(wp.x, halfW, roomRect);
+            float cy = WorldToMapY(wp.z, halfD, roomRect);
+
+            float yaw = Mathf.Repeat(t.eulerAngles.y, 360f);
+            bool sideways = (yaw > 45f && yaw < 135f) || (yaw > 225f && yaw < 315f);
+            float mapMetersW = sideways ? dMeters : wMeters;
+            float mapMetersD = sideways ? wMeters : dMeters;
+
+            float rw = Mathf.Max(32f, mapMetersW * scale);
+            float rh = Mathf.Max(18f, mapMetersD * scale);
+            return new Rect(cx - rw * 0.5f, cy - rh * 0.5f, rw, rh);
         }
 
         private void TeleportInFrontOfDevice(BaseDeviceUnit unit, float standOff, float halfW, float halfD)
@@ -386,7 +744,6 @@ namespace ComputerRoom.UI
             if (_fpsController == null)
                 return;
 
-            // Stand in front of the device's forward face (fallback toward room center if close to wall)
             Vector3 fwd = unit.transform.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.back;
@@ -412,7 +769,8 @@ namespace ComputerRoom.UI
             x = DrawLegendChip(x, rect.y, new Color(0.84f, 0.60f, 0.14f), "DASD");
             x = DrawLegendChip(x, rect.y, new Color(0.86f, 0.36f, 0.24f), "Tapes");
             x = DrawLegendChip(x, rect.y, new Color(0.78f, 0.82f, 0.86f), "Printers");
-            x = DrawLegendChip(x, rect.y, new Color(0.58f, 0.34f, 0.80f), "Card Rdr/Pch");
+            x = DrawLegendChip(x, rect.y, new Color(0.58f, 0.34f, 0.80f), "Card");
+            x = DrawLegendChip(x, rect.y, new Color(0.42f, 0.54f, 0.68f), "Props");
             x = DrawLegendChip(x, rect.y, new Color(0.20f, 1.0f, 0.45f), "You");
             DrawLegendChip(x, rect.y, new Color(1.0f, 0.92f, 0.55f), "Patch");
         }
@@ -422,7 +780,7 @@ namespace ComputerRoom.UI
             DrawMapSolidRect(new Rect(x, y + 4f, 12f, 12f), c);
             DrawMapBorder(new Rect(x, y + 4f, 12f, 12f), 1f, new Color(0f, 0f, 0f, 0.7f));
             GUI.Label(new Rect(x + 16f, y, 76f, 20f), label);
-            return x + 16f + Mathf.Max(54f, label.Length * 7.2f + 14f);
+            return x + 16f + Mathf.Max(46f, label.Length * 7.2f + 12f);
         }
 
         private void DrawMapSolidRect(Rect r, Color c)

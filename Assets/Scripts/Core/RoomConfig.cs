@@ -118,6 +118,28 @@ namespace ComputerRoom.Core
     }
 
     [Serializable]
+    public class RoomLayoutOverride
+    {
+        public string Key = "";
+        public bool HasPosition;
+        public float PosX;
+        public float PosZ;
+        public bool HasYaw;
+        public float Yaw;
+        public bool Hidden;
+    }
+
+    [Serializable]
+    public class CustomRoomPropPlacement
+    {
+        public string Id = "";
+        public string PropType = ""; // e.g. "IBM_3272", "IBM_3174", "IBM_3803", "IBM_3705"
+        public float PosX;
+        public float PosZ;
+        public float Yaw;
+    }
+
+    [Serializable]
     public class TerminalStylePreference
     {
         public string Cuu = "";
@@ -190,6 +212,47 @@ namespace ComputerRoom.Core
         public int SidecarPort = 8039; // Default ComputerRoom.Agent TCP port
         public string SidecarApiToken = ""; // Optional: Bearer token matching agent.config.json
         public string MasterConsoleCuu = ""; // Optional: explicit Master Console CUU override (e.g. 0700, 0060, 0010; blank = Auto)
+        public float CustomRoomWidth = 0f;   // 0 = Auto room width
+        public float CustomRoomDepth = 0f;   // 0 = Auto room depth
+        public List<RoomLayoutOverride> SavedLayoutOverrides = new List<RoomLayoutOverride>();
+        public List<CustomRoomPropPlacement> SavedCustomProps = new List<CustomRoomPropPlacement>();
+
+        public bool TryGetLayoutOverride(string key, out RoomLayoutOverride ov)
+        {
+            ov = null;
+            if (string.IsNullOrWhiteSpace(key) || SavedLayoutOverrides == null)
+                return false;
+            string k = key.Trim();
+            for (int i = 0; i < SavedLayoutOverrides.Count; i++)
+            {
+                var item = SavedLayoutOverrides[i];
+                if (item != null && string.Equals(item.Key, k, StringComparison.OrdinalIgnoreCase))
+                {
+                    ov = item;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public RoomLayoutOverride GetOrCreateLayoutOverride(string key)
+        {
+            if (SavedLayoutOverrides == null)
+                SavedLayoutOverrides = new List<RoomLayoutOverride>();
+            if (TryGetLayoutOverride(key, out var existing))
+                return existing;
+            var created = new RoomLayoutOverride { Key = (key ?? "").Trim() };
+            SavedLayoutOverrides.Add(created);
+            return created;
+        }
+
+        public void ClearCustomFloorPlan()
+        {
+            CustomRoomWidth = 0f;
+            CustomRoomDepth = 0f;
+            SavedLayoutOverrides?.Clear();
+            SavedCustomProps?.Clear();
+        }
 
         public string GetSidecarBaseUrl()
         {
