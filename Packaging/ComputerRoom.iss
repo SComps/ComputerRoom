@@ -158,8 +158,13 @@ Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; Working
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainframe Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Remove all runtime-created files (Hercules logs, printer/punch output, shadow disks, configs) and the install folder itself
-Type: filesandordirs; Name: "{app}"
+; Only remove Computer Room's own runtime folders/logs and remove {app} ONLY if empty,
+; so any user-placed directories (custom Hercules installations, DASD, tapes, JCL, etc.) are preserved.
+Type: filesandordirs; Name: "{app}\ComputerRoom_Data"
+Type: filesandordirs; Name: "{app}\agent"
+Type: files; Name: "{app}\computer_room_config.json"
+Type: files; Name: "{app}\*.log"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 var
@@ -525,8 +530,9 @@ begin
       RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\ComputerRoom');
     end;
 
-    // Ensure the install directory itself is completely removed
+    // Only remove the install directory itself if it is completely empty,
+    // preserving any user-placed subdirectories (custom Hercules installs, DASD, tapes, JCL, etc.)
     if DirExists(ExpandConstant('{app}')) then
-      DelTree(ExpandConstant('{app}'), True, True, True);
+      RemoveDir(ExpandConstant('{app}'));
   end;
 end;
