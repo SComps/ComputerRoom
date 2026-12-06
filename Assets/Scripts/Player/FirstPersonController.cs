@@ -316,11 +316,12 @@ namespace ComputerRoom.Player
 
             if (pad != null)
             {
+                float dt = Mathf.Min(Time.deltaTime, 0.05f);
                 var rightStick = pad.rightStick.ReadValue();
                 if (rightStick.magnitude > GamepadDeadzone)
                 {
-                    yawDelta += rightStick.x * GamepadLookSensitivity * Time.deltaTime;
-                    pitchDelta -= rightStick.y * GamepadLookSensitivity * Time.deltaTime;
+                    yawDelta += rightStick.x * GamepadLookSensitivity * dt;
+                    pitchDelta -= rightStick.y * GamepadLookSensitivity * dt;
                 }
             }
 
@@ -362,12 +363,13 @@ namespace ComputerRoom.Player
 
             Vector3 move = (transform.forward * moveInput.y + transform.right * moveInput.x) * speed;
 
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (_controller.isGrounded && _verticalVelocity < 0f)
                 _verticalVelocity = -2f;
-            _verticalVelocity += Gravity * Time.deltaTime;
+            _verticalVelocity += Gravity * dt;
             move.y = _verticalVelocity;
 
-            _controller.Move(move * Time.deltaTime);
+            _controller.Move(move * dt);
         }
 
         private void HandleQuickStationTeleport(Keyboard kb, Gamepad pad)

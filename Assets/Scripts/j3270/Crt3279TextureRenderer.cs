@@ -74,7 +74,7 @@ namespace j3270
             };
         }
 
-        public void Render(J3270Session session, bool cursorVisible)
+        public void Render(J3270Session session, bool cursorVisible, bool updateMipmaps = true)
         {
             if (session == null)
                 return;
@@ -326,7 +326,7 @@ namespace j3270
 
             ApplySubtleCrtScanlines();
             Texture.SetPixels32(_pixels);
-            Texture.Apply(true, false);
+            Texture.Apply(updateMipmaps, false);
         }
 
         private void ApplySubtleCrtScanlines()

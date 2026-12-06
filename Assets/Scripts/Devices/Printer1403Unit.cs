@@ -570,9 +570,55 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private static int _sNextSpoolPollPhaseIndex;
+        private bool _spoolPollInFlight;
+        private bool _spoolPollPhaseInitialized;
+        private readonly object _spoolPollLock = new object();
+        private bool _hasPendingSpoolResult;
+        private long _pendingSpoolLength = -1;
+        private int _pendingSpoolLines;
+        private string _pendingSpoolText;
+
+        private void DrainPendingSpoolPollResult()
+        {
+            long newLen;
+            int lines;
+            string appendedLatin1;
+            lock (_spoolPollLock)
+            {
+                if (!_hasPendingSpoolResult)
+                    return;
+                _hasPendingSpoolResult = false;
+                newLen = _pendingSpoolLength;
+                lines = _pendingSpoolLines;
+                appendedLatin1 = _pendingSpoolText;
+                _pendingSpoolLines = 0;
+                _pendingSpoolText = null;
+            }
+
+            _lastSpoolLength = newLen;
+            if (lines <= 0)
+                return;
+
+            // Queue exact line count: one crisp impact noise per line printed
+            EnqueueLinesToPrint(lines);
+
+            // Accumulate newly received bytes for per-job PDF rendering on discrete system line printers
+            // (skip continuous rolling log printers like hardcopy.log so they never spam fragment PDFs)
+            var cfg = RoomDeviceManager.Instance?.Config;
+            if (!IsClusterPrinter3287 && !IsContinuousLogPrinter && cfg != null && cfg.AutoGeneratePrinterPdfs && !string.IsNullOrEmpty(appendedLatin1))
+            {
+                _pendingPdfJobBuffer.Append(appendedLatin1);
+                _lastSpoolAppendTime = Time.unscaledTime;
+            }
+
+            if (!IsClusterPrinter3287)
+                ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
+        }
+
         private void PollSpoolFileGrowth()
         {
-            if (IsSockDevPrinter || IsClusterPrinter3287)
+            if (IsSockDevPrinter || IsClusterPrinter3287 || _spoolPollInFlight)
                 return;
 
             if (string.IsNullOrEmpty(_resolvedSpoolPath))
@@ -582,59 +628,75 @@ namespace ComputerRoom.Devices
                     return;
             }
 
-            try
+            string path = _resolvedSpoolPath;
+            long prevLen = _lastSpoolLength;
+            bool inStartupQuiet = Time.unscaledTime < _startupQuietUntil;
+            var cfg = RoomDeviceManager.Instance?.Config;
+            bool needTextForPdf = !IsClusterPrinter3287 && !IsContinuousLogPrinter && cfg != null && cfg.AutoGeneratePrinterPdfs;
+
+            _spoolPollInFlight = true;
+            Task.Run(() =>
             {
-                var fi = new FileInfo(_resolvedSpoolPath);
-                if (!fi.Exists)
+                try
                 {
-                    _lastSpoolLength = -1;
-                    return;
-                }
+                    var fi = new FileInfo(path);
+                    if (!fi.Exists)
+                    {
+                        lock (_spoolPollLock)
+                        {
+                            _pendingSpoolLength = -1;
+                            _pendingSpoolLines = 0;
+                            _pendingSpoolText = null;
+                            _hasPendingSpoolResult = true;
+                        }
+                        return;
+                    }
 
-                long len = fi.Length;
-                if (_lastSpoolLength < 0)
+                    long len = fi.Length;
+                    if (prevLen < 0 || len < prevLen)
+                    {
+                        lock (_spoolPollLock)
+                        {
+                            _pendingSpoolLength = len;
+                            _pendingSpoolLines = 0;
+                            _pendingSpoolText = null;
+                            _hasPendingSpoolResult = true;
+                        }
+                        return;
+                    }
+
+                    long deltaBytes = len - prevLen;
+                    if (deltaBytes <= 0)
+                        return;
+
+                    // Start fresh on room entry: silently absorb initial startup spool/hardcopy lines
+                    if (inStartupQuiet)
+                    {
+                        lock (_spoolPollLock)
+                        {
+                            _pendingSpoolLength = len;
+                            _pendingSpoolLines = 0;
+                            _pendingSpoolText = null;
+                            _hasPendingSpoolResult = true;
+                        }
+                        return;
+                    }
+
+                    string appendedLatin1 = ReadAppendedLatin1(path, prevLen, deltaBytes, out int lines);
+                    lock (_spoolPollLock)
+                    {
+                        _pendingSpoolLength = len;
+                        _pendingSpoolLines = lines;
+                        _pendingSpoolText = needTextForPdf ? appendedLatin1 : null;
+                        _hasPendingSpoolResult = true;
+                    }
+                }
+                catch { }
+                finally
                 {
-                    _lastSpoolLength = len;
-                    return;
+                    _spoolPollInFlight = false;
                 }
-
-                if (len < _lastSpoolLength)
-                {
-                    // File was truncated/rotated by Hercules or user
-                    _lastSpoolLength = len;
-                    return;
-                }
-
-                long deltaBytes = len - _lastSpoolLength;
-                if (deltaBytes <= 0)
-                    return;
-
-                // Start fresh on room entry: silently absorb initial startup spool/hardcopy lines
-                if (Time.unscaledTime < _startupQuietUntil)
-                {
-                    _lastSpoolLength = len;
-                    return;
-                }
-
-                string appendedLatin1 = ReadAppendedLatin1(_resolvedSpoolPath, _lastSpoolLength, deltaBytes, out int lines);
-                _lastSpoolLength = len;
-
-                // Queue exact line count: one crisp impact noise per line printed
-                EnqueueLinesToPrint(lines);
-
-                // Accumulate newly received bytes for per-job PDF rendering on discrete system line printers
-                // (skip continuous rolling log printers like hardcopy.log so they never spam fragment PDFs)
-                var cfg = RoomDeviceManager.Instance?.Config;
-                if (!IsClusterPrinter3287 && !IsContinuousLogPrinter && cfg != null && cfg.AutoGeneratePrinterPdfs && !string.IsNullOrEmpty(appendedLatin1))
-                {
-                    _pendingPdfJobBuffer.Append(appendedLatin1);
-                    _lastSpoolAppendTime = Time.unscaledTime;
-                }
-
-                if (!IsClusterPrinter3287)
-                    ComputerRoomCat.StartleIfNappingOn("PRINTER_1403");
-            }
-            catch { }
+            });
         }
 
         private static string ReadAppendedLatin1(string path, long offset, long deltaBytes, out int lineCount)
@@ -1063,6 +1125,15 @@ namespace ComputerRoom.Devices
                     _pendingPdfJobBuffer.Append(pendingSockText);
                     _lastSpoolAppendTime = Time.unscaledTime;
                 }
+            }
+
+            DrainPendingSpoolPollResult();
+
+            if (!_spoolPollPhaseInitialized)
+            {
+                _spoolPollPhaseInitialized = true;
+                int phaseIdx = System.Threading.Interlocked.Increment(ref _sNextSpoolPollPhaseIndex);
+                _spoolPollTimer = (phaseIdx % 8) * 0.05f;
             }
 
             _spoolPollTimer += Time.unscaledDeltaTime;

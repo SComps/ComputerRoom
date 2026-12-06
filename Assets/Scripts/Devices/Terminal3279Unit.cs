@@ -765,24 +765,68 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private static int _sNextBlinkPhaseIndex;
+        private bool _blinkPhaseInitialized;
+
+        private bool ShouldBlinkCursorNow()
+        {
+            // When interacting with a terminal panel or 3D CRT focus, only blink terminals near the camera
+            // (or any terminal when zoomed into the 2D panel) so distant idle terminals stay zero-cost.
+            var cam = Camera.main;
+            if (cam == null)
+                return ComputerRoomUiState.IsPanelOpen || ComputerRoomUiState.Is3DTerminalFocused;
+
+            float sqrDist = (cam.transform.position - transform.position).sqrMagnitude;
+            if (ComputerRoomUiState.Is3DTerminalFocused)
+                return sqrDist <= 6.25f; // within 2.5m of focused 3D CRT
+
+            if (ComputerRoomUiState.IsPanelOpen)
+                return sqrDist <= 25f; // within 5m when 2D terminal window is open
+
+            // While roaming freely, only blink the cursor if the screen is actually visible and close up
+            if (sqrDist > 12.25f) // > 3.5m away
+                return false;
+            return ScreenRenderer == null || ScreenRenderer.isVisible;
+        }
+
         private void Update()
         {
             // 1. Built-in j3270 native session rendering
             if (IsBuiltInConnected && _crtRenderer != null)
             {
-                _cursorBlinkTimer += Time.unscaledDeltaTime;
-                bool blinkFlipped = false;
-                if (_cursorBlinkTimer >= 0.5f)
+                if (!_blinkPhaseInitialized)
                 {
-                    _cursorBlinkTimer = 0f;
-                    _cursorVisible = !_cursorVisible;
-                    blinkFlipped = true;
+                    _blinkPhaseInitialized = true;
+                    // Stagger blink phase across terminals so multiple CRTs never redraw on the same frame
+                    int phaseIdx = System.Threading.Interlocked.Increment(ref _sNextBlinkPhaseIndex);
+                    _cursorBlinkTimer = (phaseIdx % 10) * 0.05f;
                 }
 
-                if (BuiltInSession.Screen.Version != _lastRenderedVersion || blinkFlipped)
+                bool screenChanged = BuiltInSession.Screen.Version != _lastRenderedVersion;
+                bool blinkFlipped = false;
+
+                if (ShouldBlinkCursorNow())
+                {
+                    _cursorBlinkTimer += Time.unscaledDeltaTime;
+                    if (_cursorBlinkTimer >= 0.5f)
+                    {
+                        _cursorBlinkTimer -= 0.5f;
+                        if (_cursorBlinkTimer >= 0.5f) _cursorBlinkTimer = 0f;
+                        _cursorVisible = !_cursorVisible;
+                        blinkFlipped = true;
+                    }
+                }
+                else if (!_cursorVisible)
+                {
+                    // Rest with cursor steady-on when out of view so it looks crisp from across the room
+                    _cursorVisible = true;
+                }
+
+                if (screenChanged || blinkFlipped)
                 {
                     _lastRenderedVersion = BuiltInSession.Screen.Version;
-                    _crtRenderer.Render(BuiltInSession, _cursorVisible);
+                    // Full mipmap rebuild only when host screen text changes; pure cursor blinks skip CPU mipgen
+                    _crtRenderer.Render(BuiltInSession, _cursorVisible, updateMipmaps: screenChanged);
                     ApplyLiveTexture(_crtRenderer.Texture);
                 }
                 return;
