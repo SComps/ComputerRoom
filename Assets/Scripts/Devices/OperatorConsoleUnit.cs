@@ -168,7 +168,10 @@ namespace ComputerRoom.Devices
             catch { }
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.326f, 0.172f);
+        protected override Vector3 DymoLabelLocalPosition =>
+            _isModern3472
+                ? new Vector3(0.095f, 1.232f, 0.115f)
+                : new Vector3(0.15f, 1.326f, 0.172f);
         protected override string DymoLabelText => $"{CuuAddress}  SYSCONS";
 
         public void RebindVisualReferences()

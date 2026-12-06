@@ -825,8 +825,22 @@ namespace ComputerRoom.UI
         private float _sidecarToastUntil = -1f;
         private GUIStyle _hudWarningToastStyle;
         private Texture2D _hudWarningToastTex;
+        private string _transferToastMsg = "";
+        private bool _transferToastIsError;
+        private float _transferToastUntil = -1f;
+        private GUIStyle _hudSuccessToastStyle;
+        private Texture2D _hudSuccessToastTex;
         private AudioSource _hudChimeSource;
         private static AudioClip _hudChimeClip;
+
+        private void ShowHudTransferToast(string message, bool isError = false, float durationSeconds = 5.5f)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            _transferToastMsg = message;
+            _transferToastIsError = isError;
+            _transferToastUntil = Time.unscaledTime + Mathf.Max(2.0f, durationSeconds);
+            PlayHudNotificationChime();
+        }
 
         private void PlayHudNotificationChime()
         {
@@ -918,6 +932,51 @@ namespace ComputerRoom.UI
                     GUI.Box(warnRect, $"⚠  {sidecarMgr.SidecarStatusMessage}", _hudWarningToastStyle);
                     GUI.color = prevColor;
                 }
+            }
+
+            // Room-wide Sidecar upload completion / failure HUD toast (visible even after closing the device window)
+            float transferRemaining = _transferToastUntil - Time.unscaledTime;
+            if (transferRemaining > 0f && !string.IsNullOrEmpty(_transferToastMsg))
+            {
+                if (_hudSuccessToastStyle == null)
+                {
+                    _hudSuccessToastTex = MakeBorderedTex(
+                        new Color(0.05f, 0.24f, 0.12f, 0.96f),
+                        new Color(0.28f, 0.88f, 0.48f, 1.0f));
+                    _hudSuccessToastStyle = new GUIStyle(GUI.skin.box)
+                    {
+                        normal = { background = _hudSuccessToastTex, textColor = new Color(0.88f, 1.0f, 0.90f) },
+                        fontStyle = FontStyle.Bold,
+                        fontSize = 13,
+                        alignment = TextAnchor.MiddleLeft,
+                        border = new RectOffset(2, 2, 2, 2),
+                        padding = new RectOffset(12, 12, 6, 6)
+                    };
+                }
+                if (_hudWarningToastStyle == null)
+                {
+                    _hudWarningToastTex = MakeBorderedTex(
+                        new Color(0.28f, 0.08f, 0.03f, 0.96f),
+                        new Color(1.0f, 0.72f, 0.16f, 1.0f));
+                    _hudWarningToastStyle = new GUIStyle(GUI.skin.box)
+                    {
+                        normal = { background = _hudWarningToastTex, textColor = new Color(1.0f, 0.96f, 0.78f) },
+                        fontStyle = FontStyle.Bold,
+                        fontSize = 13,
+                        alignment = TextAnchor.MiddleLeft,
+                        border = new RectOffset(2, 2, 2, 2),
+                        padding = new RectOffset(12, 12, 6, 6)
+                    };
+                }
+
+                float toastY = (_sidecarToastUntil > Time.unscaledTime) ? 108f : 70f;
+                var prevColor = GUI.color;
+                float alpha = transferRemaining < 1.0f ? Mathf.Clamp01(transferRemaining) : 1.0f;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                var toastRect = new Rect(14, toastY, Mathf.Min(920, UiWidth - 28), 34);
+                string prefix = _transferToastIsError ? "⚠  " : "✓  ";
+                GUI.Box(toastRect, prefix + _transferToastMsg, _transferToastIsError ? _hudWarningToastStyle : _hudSuccessToastStyle);
+                GUI.color = prevColor;
             }
 
             if (!_showSettings && _activeDevice == null && Cursor.lockState != CursorLockMode.Locked)
@@ -2251,11 +2310,13 @@ namespace ComputerRoom.UI
                 if (res.Success)
                 {
                     _actionFeedback = $"Uploaded {file.FileName} ({res.BytesTransferred:N0} bytes) to remote host.";
+                    ShowHudTransferToast($"Sidecar upload complete: {file.FileName} ({res.BytesTransferred:N0} B) — ready to mount");
                     await RefreshSidecarTapeListAsync();
                 }
                 else
                 {
                     _actionFeedback = $"Upload failed: {res.ErrorMessage}";
+                    ShowHudTransferToast($"Sidecar upload failed ({file.FileName}): {res.ErrorMessage}", isError: true);
                 }
             }
             finally { _sidecarBusy = false; }
@@ -2536,8 +2597,10 @@ namespace ComputerRoom.UI
                         if (!upRes.Success)
                         {
                             _actionFeedback = $"Created local tape {fname}, but encrypted sidecar upload failed: {upRes.ErrorMessage}";
+                            ShowHudTransferToast($"Sidecar upload failed ({fname}): {upRes.ErrorMessage}", isError: true);
                             return;
                         }
+                        ShowHudTransferToast($"Sidecar upload complete: {fname} ({upRes.BytesTransferred:N0} B)");
                         await RefreshSidecarTapeListAsync();
 
                         if (_tapeAutoMountAfterCreate && !string.IsNullOrWhiteSpace(targetCuu) && mgr.Client != null)
@@ -3446,6 +3509,7 @@ namespace ComputerRoom.UI
                         var upRes = await mgr.Sidecar.UploadFileAsync("tapes", remoteRel, tf.FullPath, overwrite: false);
                         if (upRes.Success)
                         {
+                            ShowHudTransferToast($"Sidecar upload complete: {tf.FileName} ({upRes.BytesTransferred:N0} B) — mounting on {cuu}");
                             await RefreshSidecarTapeListAsync();
                             _actionFeedback = await lib.MountCartridgeAsync(cuu, upRes.HostPath);
                             return;

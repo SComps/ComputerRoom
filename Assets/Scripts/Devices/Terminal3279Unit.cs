@@ -209,7 +209,10 @@ namespace ComputerRoom.Devices
             }
         }
 
-        protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.320f, 0.172f);
+        protected override Vector3 DymoLabelLocalPosition =>
+            string.Equals(VisualStyle, "3472", StringComparison.OrdinalIgnoreCase)
+                ? new Vector3(0.095f, 1.232f, 0.115f)
+                : new Vector3(0.15f, 1.320f, 0.172f);
         protected override string DymoLabelText => IsMvsConsole
             ? $"{CuuAddress}  MVS CONS"
             : $"{CuuAddress}  3279";

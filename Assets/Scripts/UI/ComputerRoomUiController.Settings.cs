@@ -1335,6 +1335,7 @@ namespace ComputerRoom.UI
                         if (upRes.Success)
                         {
                             targetPath = upRes.HostPath;
+                            ShowHudTransferToast($"Sidecar upload complete: {file.FileName} ({upRes.BytesTransferred:N0} B) — mounting on {tape.CuuAddress}");
                             await RefreshSidecarTapeListAsync();
                         }
                         else if (upRes.ErrorMessage != null && upRes.ErrorMessage.IndexOf("409", StringComparison.Ordinal) >= 0)
@@ -1475,8 +1476,10 @@ namespace ComputerRoom.UI
                 if (!upRes.Success)
                 {
                     _actionFeedback = $"Sidecar card upload failed: {upRes.ErrorMessage}";
+                    ShowHudTransferToast($"Sidecar card upload failed ({deck.FileName}): {upRes.ErrorMessage}", isError: true);
                     return;
                 }
+                ShowHudTransferToast($"Sidecar upload complete: {deck.FileName} ({upRes.BytesTransferred:N0} B) — submitting to {reader.CuuAddress}");
                 await SubmitRemoteFileCardDeckAsync(reader, deck.FileName, upRes.HostPath);
             }
             finally { _sidecarBusy = false; }
