@@ -21,8 +21,17 @@ namespace ComputerRoom.Devices
         private bool _isPolling;
         private bool _isModern3472;
 
-        // Direct-on-3D-CRT interactive command state (herc ====> ...)
+        // Direct-on-CRT interactive command state (herc ====> ...) — shared by 3D focus (Y) and 2D terminal window (A)
         public bool IsInteractiveFocused { get; set; }
+        public Texture2D ScreenTexture
+        {
+            get
+            {
+                if (_crtRenderer == null)
+                    RenderSyslogToCrt(_cachedSyslog);
+                return _crtRenderer != null ? _crtRenderer.Texture : null;
+            }
+        }
         private string _cachedSyslog = "";
         private string _commandInput = "";
         private readonly List<string> _cmdHistory = new List<string>();
@@ -139,6 +148,26 @@ namespace ComputerRoom.Devices
             catch { }
         }
 
+        public async Task SendQuickCommandAsync(string cmd)
+        {
+            if (string.IsNullOrWhiteSpace(cmd) || RoomDeviceManager.Instance?.Client == null)
+                return;
+
+            string trimmed = cmd.Trim();
+            if (_cmdHistory.Count == 0 || _cmdHistory[_cmdHistory.Count - 1] != trimmed)
+                _cmdHistory.Add(trimmed);
+            if (_cmdHistory.Count > 40)
+                _cmdHistory.RemoveAt(0);
+
+            try
+            {
+                await RoomDeviceManager.Instance.Client.SendCommandAsync(trimmed);
+                await Task.Delay(120);
+                await RefreshScreenAsync();
+            }
+            catch { }
+        }
+
         protected override Vector3 DymoLabelLocalPosition => new Vector3(0.15f, 1.326f, 0.172f);
         protected override string DymoLabelText => $"{CuuAddress}  SYSCONS";
 
@@ -155,7 +184,7 @@ namespace ComputerRoom.Devices
             if (VisualRoot == null)
                 return;
 
-            string expectedMarker = useModern3472 ? "Console0009_3472_v2" : "Console0009_3279_v2";
+            string expectedMarker = useModern3472 ? "Console0009_3472_v2" : "Console0009_3279_S370Counter_v3";
             if (VisualRoot.Find(expectedMarker) != null)
                 return;
 
@@ -233,7 +262,8 @@ namespace ComputerRoom.Devices
             _isPolling = true;
             try
             {
-                var syslog = await RoomDeviceManager.Instance.Client.GetSyslogAsync(40);
+                // Fetch only the visible terminal screen (24 lines) so long-running Hercules sessions never bog down
+                var syslog = await RoomDeviceManager.Instance.Client.GetSyslogAsync(24);
                 RenderSyslogToCrt(syslog);
             }
             catch

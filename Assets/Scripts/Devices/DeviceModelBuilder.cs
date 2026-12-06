@@ -195,6 +195,9 @@ namespace ComputerRoom.Devices
             ClearVisualRoot(vis);
             MarkSculpted(vis);
 
+            var counterMarker = new GameObject("S370_FormicaCounter_v4");
+            counterMarker.transform.SetParent(vis, false);
+
             if (unit != null)
                 unit.BlinkenLights.Clear();
 
@@ -212,11 +215,11 @@ namespace ComputerRoom.Devices
             CreateBox("CenterConsoleHousing", vis, new Vector3(0f, 1.32f, 0.01f), new Vector3(1.36f, 1.08f, 1.02f), matBlk, keepCollider: true);
             CreateBox("TopTrim", vis, new Vector3(0f, 1.89f, 0f), new Vector3(3.64f, 0.055f, 1.04f), p.Aluminum);
 
-            // Handwritten 1970s paper note taped at a jaunty angle onto the blank IBM Blue bay: "Sysprog's do it byte by byte!"
+            // Handwritten 1970s paper note taped at a jaunty angle onto the right-side (viewer's right) IBM Blue bay
             var notePivot = new GameObject("SysprogHandwrittenSign").transform;
             notePivot.SetParent(vis, false);
-            notePivot.localPosition = new Vector3(1.24f, 1.38f, 0.504f);
-            notePivot.localRotation = Quaternion.Euler(0f, 0f, -7.5f);
+            notePivot.localPosition = new Vector3(-1.24f, 1.40f, 0.504f);
+            notePivot.localRotation = Quaternion.Euler(0f, 0f, 6.5f);
             Material noteMat = p.SysprogSign != null ? p.SysprogSign : p.OffWhite;
             CreateBox("SysprogNotePaper", notePivot, Vector3.zero, new Vector3(0.56f, 0.37f, 0.003f), p.OffWhite);
             CreateQuad("SysprogNoteFace", notePivot, new Vector3(0f, 0f, 0.0040f), new Vector3(0f, 180f, 0f), new Vector3(0.555f, 0.365f, 1f), noteMat);
@@ -229,6 +232,34 @@ namespace ComputerRoom.Devices
             t3.transform.localRotation = Quaternion.Euler(0f, 0f, -38f);
             var t4 = CreateBox("NoteTapeBR", notePivot, new Vector3( 0.26f, -0.17f, 0.006f), new Vector3(0.085f, 0.022f, 0.002f), tapeMat);
             t4.transform.localRotation = Quaternion.Euler(0f, 0f, 35f);
+
+            // Authentic IBM System/370 Twin L-Shaped Cream Formica Operator Counters (matching s370-console-counter.jpg)
+            // Left L-counter (+X local = world West): holds 0009 Hercules Console.
+            // Right L-counter (-X local = world East): holds 0010 MVS Master Console (operator sits facing the East tape drives).
+            // Top surface at y = 0.770m; keepCollider is false so MainframeUnit never steals raycasts from docked consoles.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                string tag = side > 0 ? "L" : "R";
+                float s = side;
+                // 1) Front Formica return flush along CPU bay (|x| = 0.62..1.88, z = 0.50..1.12)
+                CreateBox($"S370CounterReturnTop_{tag}", vis, new Vector3(s * 1.25f, 0.742f, 0.81f), new Vector3(1.26f, 0.056f, 0.62f), p.OffWhite);
+                CreateBox($"S370CounterReturnEdgeInner_{tag}", vis, new Vector3(s * 0.615f, 0.742f, 0.81f), new Vector3(0.012f, 0.058f, 0.625f), p.Charcoal);
+                CreateBox($"S370CounterReturnEdgeFront_{tag}", vis, new Vector3(s * 0.85f, 0.742f, 1.125f), new Vector3(0.47f, 0.058f, 0.012f), p.Charcoal);
+                CreateBox($"S370CounterReturnCpuBracket_{tag}", vis, new Vector3(s * 1.25f, 0.695f, 0.515f), new Vector3(1.20f, 0.065f, 0.030f), p.Aluminum);
+                CreateBox($"S370CounterReturnModesty_{tag}", vis, new Vector3(s * 1.25f, 0.44f, 0.545f), new Vector3(1.18f, 0.52f, 0.025f), p.Charcoal);
+                // Outer off-white slab end-panel supporting the return corner
+                CreateBox($"S370CounterOuterSlabLeg_{tag}", vis, new Vector3(s * 1.855f, 0.357f, 0.81f), new Vector3(0.055f, 0.714f, 0.60f), p.OffWhite);
+
+                // 2) Perpendicular Cream Formica Peninsula jutting into the room (|x| = 1.08..1.88, z = 1.12..2.52)
+                CreateBox($"S370CounterPeninsulaTop_{tag}", vis, new Vector3(s * 1.48f, 0.742f, 1.82f), new Vector3(0.80f, 0.056f, 1.40f), p.OffWhite);
+                CreateBox($"S370PeninsulaEdgeOuter_{tag}", vis, new Vector3(s * 1.885f, 0.742f, 1.51f), new Vector3(0.012f, 0.058f, 2.03f), p.Charcoal);
+                CreateBox($"S370PeninsulaEdgeInner_{tag}", vis, new Vector3(s * 1.075f, 0.742f, 1.82f), new Vector3(0.012f, 0.058f, 1.40f), p.Charcoal);
+                CreateBox($"S370PeninsulaEdgeSouth_{tag}", vis, new Vector3(s * 1.48f, 0.742f, 2.525f), new Vector3(0.812f, 0.058f, 0.012f), p.Charcoal);
+                CreateBox($"S370PeninsulaApron_{tag}", vis, new Vector3(s * 1.48f, 0.692f, 1.80f), new Vector3(0.70f, 0.044f, 1.32f), p.Charcoal);
+                CreateBox($"S370PeninsulaSlabEndLeg_{tag}", vis, new Vector3(s * 1.48f, 0.357f, 2.49f), new Vector3(0.78f, 0.714f, 0.055f), p.Charcoal);
+                CreateBox($"S370PeninsulaOuterModesty_{tag}", vis, new Vector3(s * 1.84f, 0.52f, 1.82f), new Vector3(0.025f, 0.36f, 1.32f), p.Charcoal);
+                CreateBox($"S370PeninsulaSlabFoot_{tag}", vis, new Vector3(s * 1.48f, 0.012f, 2.49f), new Vector3(0.76f, 0.024f, 0.062f), p.Aluminum);
+            }
 
             // Matte-black S/370 procedural faceplate with System Status / Register strips / meter legends
             CreateQuad("S370Faceplate", vis, new Vector3(0f, 1.32f, 0.522f), new Vector3(0f, 180f, 0f), new Vector3(1.32f, 1.04f, 1f), p.S370Panel);
@@ -791,11 +822,14 @@ namespace ComputerRoom.Devices
 
             Material matKnobRed = p.ButtonRed != null ? p.ButtonRed : p.Led;
 
-            // Workstation Desk & Steel Frame Legs
-            CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
-            CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
-            CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
-            CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            // Workstation Desk & Steel Frame Legs (omitted when docked onto an attached S/370 Formica counter)
+            if (unit == null || !unit.DockedOnS370Counter)
+            {
+                CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
+                CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+                CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+                CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            }
 
             // Tall, clean flat-fronted beige Pedestal Base (y = 0.764..0.915m) matching Terminal IBM 3278
             CreateBox("PedestalFoot", vis, new Vector3(0f, 0.774f, -0.09f), new Vector3(0.39f, 0.022f, 0.34f), p.Charcoal);
@@ -863,10 +897,13 @@ namespace ComputerRoom.Devices
             var marker = new GameObject("IBM3279_Authentic_v1");
             marker.transform.SetParent(vis, false);
 
-            CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
-            CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
-            CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
-            CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            if (unit == null || !unit.DockedOnS370Counter)
+            {
+                CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
+                CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+                CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+                CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            }
 
             Build3279MonitorAndKeyboard(vis, p, "CrtScreen", out var screenRenderer, out var highlightRenderer);
             if (unit != null)
@@ -902,10 +939,13 @@ namespace ComputerRoom.Devices
             var marker = new GameObject("IBM3472_InfoWindow_v1");
             marker.transform.SetParent(vis, false);
 
-            CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
-            CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
-            CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
-            CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            if (unit == null || !unit.DockedOnS370Counter)
+            {
+                CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.25f, 0.048f, 0.76f), p.Desk, keepCollider: true);
+                CreateBox("LegLeft", vis, new Vector3(-0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+                CreateBox("LegRight", vis, new Vector3(0.56f, 0.36f, 0f), new Vector3(0.055f, 0.72f, 0.68f), p.Charcoal, keepCollider: true);
+                CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.30f), new Vector3(1.10f, 0.34f, 0.025f), p.Charcoal);
+            }
 
             Build3472MonitorAndKeyboard(vis, p, "CrtScreen", out var screenRenderer, out var highlightRenderer);
             if (unit != null)
@@ -1071,14 +1111,18 @@ namespace ComputerRoom.Devices
             ClearVisualRoot(vis);
             MarkSculpted(vis);
 
-            var marker = new GameObject(useModern3472 ? "Console0009_3472_v2" : "Console0009_3279_v2");
+            var marker = new GameObject(useModern3472 ? "Console0009_3472_v2" : "Console0009_3279_S370Counter_v3");
             marker.transform.SetParent(vis, false);
 
-            // Operator Console Desk (1.35m x 0.80m — preserves placement of desk props)
-            CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.35f, 0.06f, 0.80f), p.Desk, keepCollider: true);
-            CreateBox("LegLeft", vis, new Vector3(-0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), p.Charcoal, keepCollider: true);
-            CreateBox("LegRight", vis, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), p.Charcoal, keepCollider: true);
-            CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.32f), new Vector3(1.16f, 0.34f, 0.025f), p.Charcoal);
+            // In IBM Z mode, 0009 sits on its own standalone operator desk.
+            // In System/370 mode, 0009 sits directly on the cream Formica counter attached to the S/370 CPU.
+            if (useModern3472)
+            {
+                CreateBox("DeskTop", vis, new Vector3(0f, 0.74f, 0f), new Vector3(1.35f, 0.06f, 0.80f), p.Desk, keepCollider: true);
+                CreateBox("LegLeft", vis, new Vector3(-0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), p.Charcoal, keepCollider: true);
+                CreateBox("LegRight", vis, new Vector3(0.60f, 0.36f, 0f), new Vector3(0.08f, 0.72f, 0.72f), p.Charcoal, keepCollider: true);
+                CreateBox("ModestyPanel", vis, new Vector3(0f, 0.54f, -0.32f), new Vector3(1.16f, 0.34f, 0.025f), p.Charcoal);
+            }
 
             Renderer screenRenderer;
             Renderer highlightRenderer;

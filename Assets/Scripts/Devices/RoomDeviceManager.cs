@@ -120,17 +120,8 @@ namespace ComputerRoom.Devices
             if (Mainframe != null)
                 Mainframe.transform.position = new Vector3(0f, 0f, 4.25f);
 
-            if (OperatorConsole != null)
-            {
-                OperatorConsole.transform.position = new Vector3(-2.05f, 0f, 1.05f);
-                OperatorConsole.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
-            }
-
-            if (MvsConsoleTerminal != null)
-            {
-                MvsConsoleTerminal.transform.position = new Vector3(2.05f, 0f, 1.05f);
-                MvsConsoleTerminal.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
-            }
+            bool useModernZ = IsModernZMode || string.Equals(Config?.HardwareEra, "zEnterprise", StringComparison.OrdinalIgnoreCase);
+            ApplyOperatorConsolePlacement(useModernZ);
 
             if (MvsConsoleFallbackDesk != null)
             {
@@ -139,11 +130,50 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private void ApplyOperatorConsolePlacement(bool useModernZ)
+        {
+            if (OperatorConsole != null)
+            {
+                if (useModernZ)
+                {
+                    // Standalone modern 3472 operator desk in IBM Z mode
+                    OperatorConsole.transform.position = new Vector3(-2.05f, 0f, 1.05f);
+                    OperatorConsole.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
+                }
+                else
+                {
+                    // Docked onto the left S/370 Formica peninsula (chair in L-corner facing West at 0009 CRT)
+                    OperatorConsole.transform.position = new Vector3(-1.48f, 0f, 2.45f);
+                    OperatorConsole.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                }
+            }
+
+            if (MvsConsoleTerminal != null)
+            {
+                if (useModernZ)
+                {
+                    MvsConsoleTerminal.DockedOnS370Counter = false;
+                    MvsConsoleTerminal.transform.position = new Vector3(2.05f, 0f, 1.05f);
+                    MvsConsoleTerminal.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
+                }
+                else
+                {
+                    // Docked onto the right S/370 Formica peninsula; rotY=270 puts the chair on the West side
+                    // inside the operator bay so the operator sits looking East directly toward the 3420 Tape Drives!
+                    MvsConsoleTerminal.DockedOnS370Counter = true;
+                    MvsConsoleTerminal.transform.position = new Vector3(1.48f, 0f, 2.45f);
+                    MvsConsoleTerminal.transform.rotation = Quaternion.Euler(0f, 270f, 0f);
+                }
+                MvsConsoleTerminal.ApplyVisualStyle(MvsConsoleTerminal.VisualStyle);
+            }
+        }
+
         /// <summary>
         /// Automatically upgrades any pre-existing scene objects (if Play is pressed before running
         /// Tools -> Computer Room -> Rebuild All Prefabs & Scene) to the sculpted 1403, 3505, 3525,
         /// 3278/3279, and 3287 3D models.
         /// </summary>
+
         private void UpgradeLegacySceneVisualsIfNeeded()
         {
             if (RoomScaler != null)
@@ -155,8 +185,18 @@ namespace ComputerRoom.Devices
             bool needs1403Upgrade = Printer1403 != null && Printer1403.VisualStyle == "1403" &&
                                     (Printer1403.VisualRoot == null || Printer1403.VisualRoot.Find("IBM1403_ModelN1_v2") == null);
 
+            bool isModernZPref = IsModernZMode || string.Equals(Config?.HardwareEra, "zEnterprise", StringComparison.OrdinalIgnoreCase);
+            bool needsS370CounterUpgrade = Mainframe != null && Mainframe.VisualRoot != null &&
+                                           !isModernZPref &&
+                                           Mainframe.VisualRoot.Find("S370_FormicaCounter_v4") == null;
+            bool needsConsole0009Upgrade = OperatorConsole != null && OperatorConsole.VisualRoot != null &&
+                                           !isModernZPref &&
+                                           OperatorConsole.VisualRoot.Find("Console0009_3279_S370Counter_v3") == null;
+
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
+                needsS370CounterUpgrade ||
+                needsConsole0009Upgrade ||
                 needs1403Upgrade ||
                 (CardUnit != null && !DeviceModelBuilder.IsAlreadySculpted(CardUnit.VisualRoot)) ||
                 CardPunchUnit == null ||
@@ -201,15 +241,16 @@ namespace ComputerRoom.Devices
 
             var palette = DeviceMaterialPalette.CreateRuntimeFallback(existingScreen, existingKbd, existingDesk);
 
-            if (Mainframe != null && Mainframe.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot))
+            if (Mainframe != null && Mainframe.VisualRoot != null && (!DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot) || needsS370CounterUpgrade))
             {
                 DeviceModelBuilder.PopulateS370MainframeVisuals(Mainframe, Mainframe.VisualRoot, palette);
                 Mainframe.RefreshDymoLabel();
             }
 
-            if (OperatorConsole != null && OperatorConsole.VisualRoot != null && !DeviceModelBuilder.IsAlreadySculpted(OperatorConsole.VisualRoot))
+            if (OperatorConsole != null && OperatorConsole.VisualRoot != null && (!DeviceModelBuilder.IsAlreadySculpted(OperatorConsole.VisualRoot) || needsConsole0009Upgrade))
             {
-                DeviceModelBuilder.PopulateOperatorConsoleVisuals(OperatorConsole, OperatorConsole.VisualRoot, palette);
+                DeviceModelBuilder.PopulateOperatorConsoleVisuals(OperatorConsole, OperatorConsole.VisualRoot, palette, isModernZPref);
+                ApplyOperatorConsolePlacement(isModernZPref);
                 OperatorConsole.RebindVisualReferences();
                 OperatorConsole.RefreshDymoLabel();
             }
@@ -882,6 +923,7 @@ namespace ComputerRoom.Devices
             if (OperatorConsole != null)
             {
                 OperatorConsole.ApplyEraVisual(useModernZ);
+                ApplyOperatorConsolePlacement(useModernZ);
                 OperatorConsole.BoundConsoles = consoles;
                 HerculesDeviceInfo syscons = null;
                 foreach (var c in consoles)

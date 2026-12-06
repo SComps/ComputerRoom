@@ -232,16 +232,17 @@ namespace ComputerRoom.UI
                 {
                     if (!prt.Is3287Connected)
                         _ = prt.ConnectBuiltIn3287Async();
+                    Refresh3287PdfList(prt, autoSelectNewest: true);
                 }
                 else
                 {
                     RefreshPrintoutList(prt);
                 }
             }
-            else if (unit is OperatorConsoleUnit)
+            else if (unit is OperatorConsoleUnit console)
             {
-                _consoleRefreshTimer = 0f;
-                _ = RefreshConsoleSyslogAsync(scrollToBottom: true);
+                console.IsInteractiveFocused = true;
+                _ = console.RefreshScreenAsync();
             }
             else if (unit is MainframeUnit mf)
                 _iplAddressInput = mf.DefaultIplAddress;
@@ -267,6 +268,8 @@ namespace ComputerRoom.UI
                 return;
 
             _showSettings = false;
+            if (_activeDevice is OperatorConsoleUnit activeConsole)
+                activeConsole.IsInteractiveFocused = false;
             _activeDevice = null;
             _focused3DConsole = null;
             _focused3DTerminal = term;
@@ -292,6 +295,8 @@ namespace ComputerRoom.UI
         private void Enter3DConsoleFocus(OperatorConsoleUnit console)
         {
             _showSettings = false;
+            if (_activeDevice is OperatorConsoleUnit activeConsole)
+                activeConsole.IsInteractiveFocused = false;
             _activeDevice = null;
             _focused3DTerminal = null;
             _focused3DConsole = console;
@@ -321,6 +326,8 @@ namespace ComputerRoom.UI
                 return;
             }
 
+            if (_activeDevice is OperatorConsoleUnit activeConsole)
+                activeConsole.IsInteractiveFocused = false;
             _activeDevice = null;
             _showSettings = true;
             _panelOpenedAt = Time.unscaledTime;
@@ -353,6 +360,8 @@ namespace ComputerRoom.UI
                 _fpsController?.Exit3DTerminalFocus();
                 ComputerRoomUiState.Set3DTerminalFocused(false);
             }
+            if (_activeDevice is OperatorConsoleUnit activeConsole)
+                activeConsole.IsInteractiveFocused = false;
             _activeDevice = null;
             _showSettings = false;
             CloseBuiltInPdfViewer();
@@ -632,15 +641,8 @@ namespace ComputerRoom.UI
 
         private void Update()
         {
-            if (_activeDevice is OperatorConsoleUnit && _consoleAutoRefresh && !_showSettings)
-            {
-                _consoleRefreshTimer += Time.unscaledDeltaTime;
-                if (_consoleRefreshTimer >= 2.0f)
-                {
-                    _consoleRefreshTimer = 0f;
-                    _ = RefreshConsoleSyslogAsync();
-                }
-            }
+            // OperatorConsoleUnit polls its own 24-line CRT screen at 1.2s while IsInteractiveFocused
+            // (both 3D focus via Y and 2D terminal window via A), so no redundant scrollback poll is needed here.
         }
 
         private void OnGUI()
@@ -754,7 +756,7 @@ namespace ComputerRoom.UI
             GUILayout.BeginHorizontal();
             GUILayout.Label($"3D CONSOLE: Hercules {console.CuuAddress}  •  Type commands directly on screen  •  Enter=Send  •  Up/Down=History");
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("2D Log", GUILayout.Width(72), GUILayout.Height(24)))
+            if (GUILayout.Button("2D Window", GUILayout.Width(86), GUILayout.Height(24)))
             {
                 var c = console;
                 CloseAllPanels();
@@ -1028,6 +1030,10 @@ namespace ComputerRoom.UI
                 if (!ftTextFocused)
                     HandleJ3270KeyboardInput(connectedTerm);
             }
+            else if (unit is OperatorConsoleUnit activeConsole)
+            {
+                HandleConsole3DKeyboardInput(activeConsole);
+            }
 
             const float top = 68f;
             float w = Mathf.Min(940f, UiWidth - 40f);
@@ -1238,78 +1244,49 @@ namespace ComputerRoom.UI
 
         private void DrawConsoleBody(OperatorConsoleUnit console)
         {
-            if (console.BoundConsoles != null && console.BoundConsoles.Count > 0)
-            {
-                var summary = "Configured Consoles: ";
-                for (int i = 0; i < console.BoundConsoles.Count; i++)
-                {
-                    var c = console.BoundConsoles[i];
-                    summary += $"{c.CuuAddress} ({c.DeviceType})";
-                    if (i < console.BoundConsoles.Count - 1) summary += "  |  ";
-                }
-                GUILayout.Label(summary, _subHeaderStyle);
-            }
-
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Refresh Syslog", GUILayout.Width(115)))
-                _ = RefreshConsoleSyslogAsync(scrollToBottom: true);
-            _consoleAutoRefresh = GUILayout.Toggle(_consoleAutoRefresh, " Live Auto-Refresh (2s)", GUILayout.Width(165));
-            if (GUILayout.Button("devlist", GUILayout.Width(68)))
-                _ = SendConsoleCmdAsync("devlist");
-            if (GUILayout.Button("/d a,l", GUILayout.Width(64)))
-                _ = SendConsoleCmdAsync("/d a,l");
-            if (GUILayout.Button("/d u,tape", GUILayout.Width(80)))
-                _ = SendConsoleCmdAsync("/d u,tape");
-            if (GUILayout.Button("Vary 010 Con", GUILayout.Width(100)))
+            if (GUILayout.Button("Refresh", GUILayout.Width(72)))
+                _ = console.RefreshScreenAsync();
+            if (GUILayout.Button("devlist", GUILayout.Width(64)))
+                _ = console.SendQuickCommandAsync("devlist");
+            if (GUILayout.Button("/d a,l", GUILayout.Width(58)))
+                _ = console.SendQuickCommandAsync("/d a,l");
+            if (GUILayout.Button("/d u,tape", GUILayout.Width(76)))
+                _ = console.SendQuickCommandAsync("/d u,tape");
+            if (GUILayout.Button("Vary 010 Con", GUILayout.Width(96)))
                 _ = VaryConsoleAndSendEnterAsync();
-            if (GUILayout.Button("archmode", GUILayout.Width(82)))
-                _ = SendConsoleCmdAsync("archmode");
-            if (GUILayout.Button("cpu", GUILayout.Width(48)))
-                _ = SendConsoleCmdAsync("cpu");
+            if (GUILayout.Button("archmode", GUILayout.Width(78)))
+                _ = console.SendQuickCommandAsync("archmode");
+            if (GUILayout.Button("cpu", GUILayout.Width(44)))
+                _ = console.SendQuickCommandAsync("cpu");
+            GUILayout.FlexibleSpace();
+            GUI.backgroundColor = new Color(0.24f, 0.56f, 0.86f);
+            if (GUILayout.Button("3D Focus (Y)", GUILayout.Width(100)))
+            {
+                var c = console;
+                CloseAllPanels();
+                Enter3DConsoleFocus(c);
+                return;
+            }
+            GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(6);
-            if (_scrollConsoleToBottom)
+            GUILayout.Space(4);
+
+            // Render the live 24-line Hercules CRT directly (no scrollback TextArea — behaves like a real terminal)
+            var tex = console.ScreenTexture;
+            if (tex != null)
             {
-                _consoleScroll.y = 1e7f;
-                if (Event.current.type == EventType.Repaint)
-                    _scrollConsoleToBottom = false;
+                var crtRect = GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true), GUILayout.MinHeight(180f));
+                GUI.DrawTexture(crtRect, tex, ScaleMode.ScaleToFit);
             }
-            _consoleScroll = GUILayout.BeginScrollView(_consoleScroll, GUILayout.ExpandHeight(true));
-            GUILayout.TextArea(_consoleLog, _monoStyle, GUILayout.ExpandHeight(true));
-            GUILayout.EndScrollView();
-
-            GUILayout.Space(6);
-            bool submitOnEnter = Event.current.type == EventType.KeyDown &&
-                                 (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter) &&
-                                 GUI.GetNameOfFocusedControl() == "HerculesConsoleCmdInput";
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Hercules Cmd:", GUILayout.Width(96));
-            GUI.SetNextControlName("HerculesConsoleCmdInput");
-            _consoleCmdInput = GUILayout.TextField(_consoleCmdInput);
-
-            if (GUILayout.Button("▲", GUILayout.Width(28)) && _consoleHistory.Count > 0)
+            else
             {
-                _consoleHistoryIdx = _consoleHistoryIdx <= 0 ? _consoleHistory.Count - 1 : _consoleHistoryIdx - 1;
-                _consoleCmdInput = _consoleHistory[_consoleHistoryIdx];
-            }
-            if (GUILayout.Button("▼", GUILayout.Width(28)) && _consoleHistory.Count > 0)
-            {
-                _consoleHistoryIdx = (_consoleHistoryIdx + 1) % _consoleHistory.Count;
-                _consoleCmdInput = _consoleHistory[_consoleHistoryIdx];
+                GUILayout.Label("Initializing Hercules console CRT...", GUILayout.ExpandHeight(true));
             }
 
-            if ((GUILayout.Button("Send", GUILayout.Width(85)) || submitOnEnter) && !string.IsNullOrWhiteSpace(_consoleCmdInput))
-            {
-                var cmd = _consoleCmdInput.Trim();
-                _consoleHistory.Add(cmd);
-                _consoleHistoryIdx = _consoleHistory.Count;
-                _consoleCmdInput = "";
-                _ = SendConsoleCmdAsync(cmd);
-            }
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Tip: Prefix MVS operator commands with '/' (e.g., /d a,l or /d t) when using 3215-C syscons.");
+            GUILayout.Space(4);
+            GUILayout.Label("Direct-type terminal (no scrollback)  •  Enter=Send  •  Up/Down=History  •  Del=Clear  •  Prefix MVS commands with '/' (e.g. /d a,l)");
         }
 
         // In-room Flashback HTTP spool browser state (for sockdev printers)
@@ -1685,13 +1662,99 @@ namespace ComputerRoom.UI
             GUILayout.EndHorizontal();
         }
 
+        // IBM 3287 Cluster Printer PDF browser state (mirrors 1403 split-pane PDF viewer)
+        private List<PrintoutFileInfo> _printout3287Files = new List<PrintoutFileInfo>();
+        private int _selected3287PdfIdx = -1; // -1 = Live Stream (Tail), >= 0 = generated PDF
+        private int _last3287PdfRevision = -1;
+        private string _last3287PrinterCuu = "";
+
+        private void Refresh3287PdfList(Printer1403Unit printer, bool autoSelectNewest = false, string selectPath = null)
+        {
+            if (printer == null) return;
+
+            string prevSelectedPath = !string.IsNullOrEmpty(selectPath)
+                ? selectPath
+                : (_selected3287PdfIdx >= 0 && _selected3287PdfIdx < _printout3287Files.Count
+                    ? _printout3287Files[_selected3287PdfIdx].FullPath
+                    : null);
+
+            _printout3287Files.Clear();
+            _last3287PrinterCuu = printer.CuuAddress ?? "";
+            _last3287PdfRevision = printer.PdfGenerationRevision;
+
+            string dir3287 = printer.Get3287PdfDirectory();
+            if (!string.IsNullOrWhiteSpace(dir3287) && Directory.Exists(dir3287))
+            {
+                try
+                {
+                    var pdfs = Directory.GetFiles(dir3287, "*.pdf", SearchOption.TopDirectoryOnly);
+                    Array.Sort(pdfs, (a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+                    for (int i = 0; i < pdfs.Length; i++)
+                    {
+                        try
+                        {
+                            var fi = new FileInfo(pdfs[i]);
+                            _printout3287Files.Add(new PrintoutFileInfo
+                            {
+                                FileName = fi.Name,
+                                FullPath = fi.FullName,
+                                SizeBytes = fi.Length,
+                                LastModifiedUtc = fi.LastWriteTimeUtc
+                            });
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+
+            int newIdx = -1;
+            if (!string.IsNullOrEmpty(prevSelectedPath))
+            {
+                for (int i = 0; i < _printout3287Files.Count; i++)
+                {
+                    if (string.Equals(_printout3287Files[i].FullPath, prevSelectedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        newIdx = i;
+                        break;
+                    }
+                }
+            }
+
+            if (newIdx < 0 && autoSelectNewest && _printout3287Files.Count > 0)
+                newIdx = 0;
+
+            _selected3287PdfIdx = newIdx;
+            if (_selected3287PdfIdx >= 0 && _selected3287PdfIdx < _printout3287Files.Count)
+            {
+                OpenPdfInBuiltInViewer(_printout3287Files[_selected3287PdfIdx].FullPath);
+            }
+            else
+            {
+                CloseBuiltInPdfViewer();
+            }
+        }
+
         private void DrawClusterPrinter3287Body(Printer1403Unit printer)
         {
+            string cuu = printer.CuuAddress ?? "";
+            if (!string.Equals(_last3287PrinterCuu, cuu, StringComparison.OrdinalIgnoreCase))
+            {
+                Refresh3287PdfList(printer, autoSelectNewest: true);
+            }
+            else if (_last3287PdfRevision != printer.PdfGenerationRevision)
+            {
+                // A new 3287 job PDF just finished rendering: refresh list and auto-open if we were on live stream
+                bool wasOnLive = _selected3287PdfIdx < 0;
+                Refresh3287PdfList(printer, autoSelectNewest: wasOnLive, selectPath: wasOnLive ? printer.LastGeneratedPdfPath : null);
+            }
+
             string lu = printer.Resolve3287LuName();
             string host = RoomDeviceManager.Instance?.Config?.GetHerculesHost() ?? "127.0.0.1";
             int port = (RoomDeviceManager.Instance?.LatestSnapshot != null && RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port > 0)
                 ? RoomDeviceManager.Instance.LatestSnapshot.Tn3270Port
                 : (RoomDeviceManager.Instance?.Config?.Tn3270Port ?? 3270);
+            var cfg = RoomDeviceManager.Instance?.Config;
 
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = printer.Is3287Connected ? new Color(0.22f, 0.72f, 0.35f) : new Color(0.28f, 0.55f, 0.85f);
@@ -1702,45 +1765,114 @@ namespace ComputerRoom.UI
                 _actionFeedback = $"Connecting IBM 3287 (LU {lu}) to {host}:{port}...";
             }
             GUI.backgroundColor = Color.white;
-            if (printer.Is3287Connected && GUILayout.Button("Disconnect", GUILayout.Width(95)))
+            if (printer.Is3287Connected && GUILayout.Button("Disconnect", GUILayout.Width(90)))
             {
                 printer.DisconnectBuiltIn3287();
                 _actionFeedback = $"Disconnected IBM 3287 (LU {lu}).";
             }
-            if (GUILayout.Button("Clear Paper", GUILayout.Width(95)))
+            if (GUILayout.Button("Clear Paper", GUILayout.Width(90)))
             {
                 printer.Clear3287Buffer();
                 _actionFeedback = "Cleared 3287 print buffer.";
             }
+            if (GUILayout.Button("Refresh PDFs", GUILayout.Width(100)))
+            {
+                Refresh3287PdfList(printer, autoSelectNewest: false);
+            }
+            DrawPrinterSilenceButton(printer, cfg);
             GUILayout.FlexibleSpace();
-            DrawPrinterSilenceButton(printer, RoomDeviceManager.Instance?.Config);
-            if (GUILayout.Button("Save .txt", GUILayout.Width(80)))
+            if (GUILayout.Button("Save .txt", GUILayout.Width(76)))
             {
                 _actionFeedback = printer.Save3287BufferToDisk();
             }
             GUI.backgroundColor = new Color(0.24f, 0.56f, 0.86f);
-            if (GUILayout.Button("Save PDF", GUILayout.Width(85)))
+            if (GUILayout.Button("Save PDF", GUILayout.Width(82)))
             {
-                _actionFeedback = printer.Save3287BufferAsPdf(out _);
+                _actionFeedback = printer.Save3287BufferAsPdf(out string newPdf);
+                if (!string.IsNullOrEmpty(newPdf))
+                    Refresh3287PdfList(printer, autoSelectNewest: true, selectPath: newPdf);
             }
             GUI.backgroundColor = Color.white;
-            if (!string.IsNullOrEmpty(printer.LastGeneratedPdfPath) && File.Exists(printer.LastGeneratedPdfPath))
+            if (_selected3287PdfIdx >= 0 && _selected3287PdfIdx < _printout3287Files.Count)
             {
                 GUI.backgroundColor = new Color(0.22f, 0.72f, 0.35f);
-                if (GUILayout.Button("Open Last PDF", GUILayout.Width(115)))
+                if (GUILayout.Button("Open PDF in Viewer", GUILayout.Width(145)))
                 {
-                    OpenFileInOsViewer(printer.LastGeneratedPdfPath);
+                    OpenFileInOsViewer(_printout3287Files[_selected3287PdfIdx].FullPath);
                 }
                 GUI.backgroundColor = Color.white;
             }
-            GUILayout.FlexibleSpace();
-            GUILayout.Label($"TN3270E {host}:{port} • LU {lu} • {(printer.Is3287Connected ? "LIVE" : "Offline")} • {printer.Total3287LinesReceived} lines");
             GUILayout.EndHorizontal();
 
+            GUILayout.BeginHorizontal();
+            string statusLine = $"TN3270E {host}:{port} • LU {lu} • {(printer.Is3287Connected ? "LIVE" : "Offline")} • {printer.Total3287LinesReceived:N0} lines";
+            if (printer.Is3287JobReceiving)
+                statusLine += " • Receiving job (auto-PDF on completion)...";
+            else if (cfg != null && cfg.AutoGeneratePrinterPdfs)
+                statusLine += " • Auto-PDF ON";
+            GUILayout.Label(statusLine);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"PDF Dir: {printer.Get3287PdfDirectory()}");
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
+
+            // Left pane: Live Stream (fast capped tail) + generated 3287 PDFs (newest first)
+            _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(270));
+            GUI.backgroundColor = _selected3287PdfIdx < 0 ? new Color(0.24f, 0.56f, 0.86f) : Color.white;
+            string liveLabel = $"{(_selected3287PdfIdx < 0 ? "▶ " : "  ")}Live Stream (Tail)";
+            if (GUILayout.Button(liveLabel, GUILayout.Height(24)))
+            {
+                _selected3287PdfIdx = -1;
+                CloseBuiltInPdfViewer();
+            }
+            GUI.backgroundColor = Color.white;
+
             GUILayout.Space(6);
-            _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandHeight(true));
-            GUILayout.TextArea(printer.Get3287LiveBufferText(), _printerMonoStyle, GUILayout.ExpandHeight(true));
+            GUILayout.Label($"Generated PDFs ({_printout3287Files.Count})");
+            if (_printout3287Files.Count == 0)
+            {
+                GUILayout.Label("(no 3287 PDFs yet — completed jobs auto-render here when Auto-PDF is enabled)");
+            }
+            else
+            {
+                for (int i = 0; i < _printout3287Files.Count; i++)
+                {
+                    var f = _printout3287Files[i];
+                    string label = $"{(i == _selected3287PdfIdx ? "▶ " : "  ")}{f.FileName} ({f.SizeBytes:N0} B)";
+                    if (GUILayout.Button(label, GUI.skin.label))
+                    {
+                        float now = Time.unscaledTime;
+                        bool isDoubleClick = (i == _lastPrintoutClickIdx) && (now - _lastPrintoutClickTime <= 0.42f);
+                        _lastPrintoutClickIdx = i;
+                        _lastPrintoutClickTime = now;
+
+                        _selected3287PdfIdx = i;
+                        OpenPdfInBuiltInViewer(f.FullPath);
+
+                        if (isDoubleClick)
+                            OpenFileInOsViewer(f.FullPath);
+                    }
+                }
+            }
             GUILayout.EndScrollView();
+
+            // Right pane: Built-in PDFium page viewer (when a PDF is selected) or fast capped live tail
+            if (_selected3287PdfIdx >= 0 && _selected3287PdfIdx < _printout3287Files.Count)
+            {
+                var sel = _printout3287Files[_selected3287PdfIdx];
+                string fallback = $"[3287 PDF Printout Selected]\n\nFile: {sel.FullPath}\nSize: {sel.SizeBytes:N0} bytes\n\nDouble-click the filename or click 'Open PDF in Viewer' to open externally.";
+                DrawBuiltInPdfViewerPane(sel.FullPath, fallback);
+            }
+            else
+            {
+                _printerTextScroll = GUILayout.BeginScrollView(_printerTextScroll, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                GUILayout.TextArea(printer.Get3287LiveTailText(120, 12000), _printerMonoStyle, GUILayout.ExpandHeight(true));
+                GUILayout.EndScrollView();
+            }
+
+            GUILayout.EndHorizontal();
         }
 
         private void LoadSelectedPrintout(PrintoutFileInfo file)

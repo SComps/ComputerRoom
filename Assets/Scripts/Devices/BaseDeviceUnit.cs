@@ -82,6 +82,7 @@ namespace ComputerRoom.Devices
                 var owner = r.GetComponentInParent<BaseDeviceUnit>();
                 if (owner != null && owner != this) continue;
                 if (r.name.StartsWith("Chair") || r.name.StartsWith("Dymo") ||
+                    r.name.StartsWith("S370Counter") || r.name.StartsWith("S370Peninsula") ||
                     (r.transform.parent != null && r.transform.parent.name.Contains("Chair")))
                     continue;
 

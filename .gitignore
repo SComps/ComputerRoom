@@ -65,3 +65,6 @@ Thumbs.db
 /Sidecar/*/obj/
 /Sidecar/*/dist/
 /Sidecar/*/agent.config.json
+
+# Personal scratch / mainframe scripts (never committed)
+/scott/

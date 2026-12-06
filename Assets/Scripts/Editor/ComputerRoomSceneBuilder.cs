@@ -237,11 +237,11 @@ namespace ComputerRoom.Editor
             mfGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             deviceMgr.Mainframe = mfGo.GetComponent<MainframeUnit>();
 
-            // Place Operator Console (in front-left of Mainframe — Hercules Syslog Console 0009)
+            // Place Operator Console (docked on the attached L-shaped S/370 Formica peninsula — Hercules Console 0009)
             var conGo = (GameObject)PrefabUtility.InstantiatePrefab(consolePrefab, scene);
             conGo.name = "IBM_HerculesConsole_0009";
-            conGo.transform.position = new Vector3(-2.05f, 0f, 1.05f);
-            conGo.transform.rotation = Quaternion.Euler(0f, 165f, 0f);
+            conGo.transform.position = new Vector3(-1.48f, 0f, 2.45f);
+            conGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
             var conUnit = conGo.GetComponent<OperatorConsoleUnit>();
             conUnit.UnitDisplayName = "Hercules Operator Console";
             conUnit.CuuAddress = "0009";
@@ -250,11 +250,11 @@ namespace ComputerRoom.Editor
             // Populate all 1970s working computer-room props (live clock, Halon, binder rack, carts, Green Card runbook, etc.)
             RoomPropsBuilder.BuildAllWorkingRoomProps(roomScaler.transform, conGo.transform, roomScaler.CurrentWidth, roomScaler.CurrentDepth, palette);
 
-            // Place Dedicated MVS Master Console 3279 (in front-right of Mainframe — Device 0010, LU=CONSOLE)
+            // Place Dedicated MVS Master Console 3279 (docked on right S/370 Formica peninsula — operator faces East tape drives)
             var mvsConGo = (GameObject)PrefabUtility.InstantiatePrefab(termPrefab, scene);
             mvsConGo.name = "IBM_3279_MVS_Console_0010";
-            mvsConGo.transform.position = new Vector3(2.05f, 0f, 1.05f);
-            mvsConGo.transform.rotation = Quaternion.Euler(0f, 195f, 0f);
+            mvsConGo.transform.position = new Vector3(1.48f, 0f, 2.45f);
+            mvsConGo.transform.rotation = Quaternion.Euler(0f, 270f, 0f);
             var mvsConUnit = mvsConGo.GetComponent<Terminal3279Unit>();
             mvsConUnit.UnitId = "MVS-CONSOLE-0010";
             mvsConUnit.UnitDisplayName = "MVS Master Console (3279)";

@@ -47,14 +47,18 @@ namespace ComputerRoom.Devices
         private float _lastPrintDataReceivedTime = -999f;
         private bool _printEffectCappedForJob;
 
-        // Per-job PDF accumulator for system line printers (1403/3211/3203; excludes 3287 ProPrinter XL)
+        // Per-job PDF accumulator for system line printers (1403/3211/3203) and 3287 cluster printers
         private static byte[] _cachedPlexMonoBytes;
         private static bool _plexMonoLoaded;
         private readonly System.Text.StringBuilder _pendingPdfJobBuffer = new System.Text.StringBuilder(8192);
         private float _lastSpoolAppendTime;
         private int _pdfJobCounter;
+        private int _pdfGenerationRevision;
         private const float PdfJobInactivitySeconds = 1.8f;
+        private const float PdfJob3287InactivitySeconds = 2.5f;
         public string LastGeneratedPdfPath { get; private set; } = "";
+        public int PdfGenerationRevision => System.Threading.Volatile.Read(ref _pdfGenerationRevision);
+        public bool Is3287JobReceiving => IsClusterPrinter3287 && _pendingPdfJobBuffer.Length > 0;
 
         // Built-in TN3270 / TN3270E IBM-3287-1 receiver for cluster printers
         private Pr3287Session _pr3287Session;
@@ -63,6 +67,9 @@ namespace ComputerRoom.Devices
         private int _pending3287Lines;
         private readonly System.Text.StringBuilder _live3287Buffer = new System.Text.StringBuilder(4096);
         private readonly System.Text.StringBuilder _pending3287PdfChunk = new System.Text.StringBuilder(4096);
+        private int _live3287BufferVersion;
+        private int _cached3287TailVersion = -1;
+        private string _cached3287TailText = "";
         public int Total3287LinesReceived { get; private set; }
 
         // Built-in raw TCP sockdev receiver (only used when sockdev has NO external client like Flashback connected)
@@ -78,6 +85,15 @@ namespace ComputerRoom.Devices
         public bool Is3287Connected => _pr3287Session != null && _pr3287Session.IsConnected;
         public string Pr3287StatusText => _pr3287Session != null ? _pr3287Session.StatusMessage : "Disconnected";
 
+        public string Get3287PdfDirectory()
+        {
+            var cfg = RoomDeviceManager.Instance?.Config;
+            string outRoot = !string.IsNullOrWhiteSpace(cfg?.PdfOutputDirectory)
+                ? cfg.PdfOutputDirectory
+                : Path.Combine(cfg?.PrinterOutputDirectory ?? Application.persistentDataPath, "PDF");
+            return Path.Combine(outRoot, "3287");
+        }
+
         public string Get3287LiveBufferText()
         {
             lock (_pending3287Lock)
@@ -90,12 +106,74 @@ namespace ComputerRoom.Devices
             }
         }
 
+        /// <summary>
+        /// Cached, bounded tail of the 3287 live buffer so IMGUI never re-layouts 100KB+ every frame.
+        /// Full job output is still captured in full by the automatic PDF pipeline.
+        /// </summary>
+        public string Get3287LiveTailText(int maxLines = 120, int maxChars = 12000)
+        {
+            lock (_pending3287Lock)
+            {
+                if (_live3287Buffer.Length == 0)
+                    return $"[IBM 3287 Cluster Printer — TN3270E LU {Resolve3287LuName()}]\n" +
+                           $"Status: {(Is3287Connected ? "Connected & waiting for host print data" : Pr3287StatusText)}\n\n" +
+                           "Print output sent by MVS / VTAM to this 3287 LU will appear here live.\n" +
+                           "Completed jobs are automatically rendered as PDFs in the list on the left.";
+
+                if (_cached3287TailVersion == _live3287BufferVersion && !string.IsNullOrEmpty(_cached3287TailText))
+                    return _cached3287TailText;
+
+                int totalLen = _live3287Buffer.Length;
+                int start = Math.Max(0, totalLen - maxChars);
+                int nlCount = 0;
+                int lineStart = start;
+                for (int i = totalLen - 1; i >= start; i--)
+                {
+                    if (_live3287Buffer[i] == '\n')
+                    {
+                        nlCount++;
+                        if (nlCount > maxLines)
+                        {
+                            lineStart = i + 1;
+                            break;
+                        }
+                    }
+                }
+
+                // If we jumped into the middle of a line due to maxChars, advance to the next newline
+                if (lineStart > 0 && _live3287Buffer[lineStart - 1] != '\n')
+                {
+                    for (int i = lineStart; i < totalLen; i++)
+                    {
+                        if (_live3287Buffer[i] == '\n')
+                        {
+                            lineStart = i + 1;
+                            break;
+                        }
+                    }
+                }
+
+                string tail = _live3287Buffer.ToString(lineStart, totalLen - lineStart);
+                if (lineStart > 0)
+                {
+                    tail = $"[Showing last {Math.Min(maxLines, Total3287LinesReceived)} of {Total3287LinesReceived:N0} lines — select a generated PDF on the left for full pages]\n\n" + tail;
+                }
+
+                _cached3287TailText = tail;
+                _cached3287TailVersion = _live3287BufferVersion;
+                return _cached3287TailText;
+            }
+        }
+
         public void Clear3287Buffer()
         {
             lock (_pending3287Lock)
             {
                 _live3287Buffer.Clear();
                 Total3287LinesReceived = 0;
+                _live3287BufferVersion++;
+                _cached3287TailVersion = -1;
+                _cached3287TailText = "";
             }
         }
 
@@ -170,6 +248,7 @@ namespace ComputerRoom.Devices
                 if (!string.IsNullOrEmpty(written))
                 {
                     LastGeneratedPdfPath = written;
+                    System.Threading.Interlocked.Increment(ref _pdfGenerationRevision);
                     generatedPdfPath = written;
                     return $"Saved {pages}-page PDF to {written}";
                 }
@@ -643,6 +722,7 @@ namespace ComputerRoom.Devices
                     if (!string.IsNullOrEmpty(written))
                     {
                         LastGeneratedPdfPath = written;
+                        System.Threading.Interlocked.Increment(ref _pdfGenerationRevision);
                         UnityEngine.Debug.Log($"[Printer1403Unit] Generated {pages}-page PDF for {devTag}: {written}");
                     }
                 }
@@ -773,6 +853,7 @@ namespace ComputerRoom.Devices
                     if (!string.IsNullOrEmpty(written))
                     {
                         LastGeneratedPdfPath = written;
+                        System.Threading.Interlocked.Increment(ref _pdfGenerationRevision);
                         UnityEngine.Debug.Log($"[Printer1403Unit] Generated {pages}-page 3287 PDF for LU {lu}: {written}");
                     }
                 }
@@ -790,6 +871,7 @@ namespace ComputerRoom.Devices
                 _live3287Buffer.Append(text);
                 if (_live3287Buffer.Length > 131072)
                     _live3287Buffer.Remove(0, _live3287Buffer.Length - 98304);
+                _live3287BufferVersion++;
                 _pending3287PdfChunk.Append(text);
                 Total3287LinesReceived += Math.Max(1, lineCount);
                 _pending3287Lines += Math.Max(1, lineCount);
@@ -973,7 +1055,8 @@ namespace ComputerRoom.Devices
                 PollSpoolFileGrowth();
             }
 
-            if (_pendingPdfJobBuffer.Length > 0 && (Time.unscaledTime - _lastSpoolAppendTime) >= PdfJobInactivitySeconds)
+            float inactivityThreshold = IsClusterPrinter3287 ? PdfJob3287InactivitySeconds : PdfJobInactivitySeconds;
+            if (_pendingPdfJobBuffer.Length > 0 && (Time.unscaledTime - _lastSpoolAppendTime) >= inactivityThreshold)
             {
                 FlushPendingPdfJob();
             }

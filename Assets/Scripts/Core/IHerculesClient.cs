@@ -182,13 +182,31 @@ namespace ComputerRoom.Core
                     var json = await HttpGetRawAsync($"/cgi-bin/api/v1/syslog?msgcount={maxLines}", ct);
                     var lines = ParseJsonStringArrayField(json, "syslog");
                     if (lines != null)
-                        return string.Join("\n", lines);
+                        return TrimToLastLines(string.Join("\n", lines), maxLines);
                 }
                 catch { }
             }
 
             var body = await HttpGetRawAsync($"/cgi-bin/tasks/syslog?msgcount={maxLines}", ct);
-            return HerculesDevlistParser.ExtractPreText(body);
+            return TrimToLastLines(HerculesDevlistParser.ExtractPreText(body), maxLines);
+        }
+
+        private static string TrimToLastLines(string text, int maxLines)
+        {
+            if (string.IsNullOrEmpty(text) || maxLines <= 0)
+                return text ?? "";
+
+            int count = 0;
+            for (int i = text.Length - 1; i >= 0; i--)
+            {
+                if (text[i] == '\n')
+                {
+                    count++;
+                    if (count > maxLines)
+                        return text.Substring(i + 1);
+                }
+            }
+            return text;
         }
 
         public async Task<HerculesSystemSnapshot> DiscoverConfigurationAsync(CancellationToken ct = default)

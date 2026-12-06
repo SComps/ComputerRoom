@@ -82,6 +82,7 @@ namespace ComputerRoom.Devices
         }
 
         public string VisualStyle { get; private set; } = "3278"; // "3278", "3279", or "3472"
+        public bool DockedOnS370Counter;
 
         public void ApplyVisualStyle(string style)
         {
@@ -94,9 +95,12 @@ namespace ComputerRoom.Devices
             {
                 bool has3279 = VisualRoot.Find("IBM3279_Authentic_v1") != null;
                 bool has3472 = VisualRoot.Find("IBM3472_InfoWindow_v1") != null;
-                visualMatches = (norm == "3279" && has3279) ||
-                                (norm == "3472" && has3472) ||
-                                (norm == "3278" && !has3279 && !has3472);
+                bool hasDesk = VisualRoot.Find("DeskTop") != null;
+                bool deskMatches = DockedOnS370Counter ? !hasDesk : hasDesk;
+                visualMatches = deskMatches &&
+                                ((norm == "3279" && has3279) ||
+                                 (norm == "3472" && has3472) ||
+                                 (norm == "3278" && !has3279 && !has3472));
             }
 
             VisualStyle = norm;
