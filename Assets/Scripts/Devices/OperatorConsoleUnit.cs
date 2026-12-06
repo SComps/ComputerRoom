@@ -267,7 +267,8 @@ namespace ComputerRoom.Devices
             {
                 // Fetch only the visible terminal screen (24 lines) so long-running Hercules sessions never bog down
                 var syslog = await RoomDeviceManager.Instance.Client.GetSyslogAsync(24);
-                RenderSyslogToCrt(syslog);
+                if (_crtRenderer == null || !string.Equals(syslog ?? "", _cachedSyslog, System.StringComparison.Ordinal))
+                    RenderSyslogToCrt(syslog);
             }
             catch
             {

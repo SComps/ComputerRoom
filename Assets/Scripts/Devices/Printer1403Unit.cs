@@ -29,6 +29,7 @@ namespace ComputerRoom.Devices
         private float _readyBulbGlow;
         private float _notReadyBulbGlow;
         private float _printBulbGlow;
+        private bool _printerLensesDirty = true;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
@@ -434,6 +435,7 @@ namespace ComputerRoom.Devices
             _readyBulbGlow = 0f;
             _notReadyBulbGlow = 0f;
             _printBulbGlow = 0f;
+            _printerLensesDirty = true;
 
             if (VisualRoot != null)
             {
@@ -1189,34 +1191,46 @@ namespace ComputerRoom.Devices
                 float printTarget = ledState == 3 ? (printPulse ? 1f : 0.45f) : 0f;
                 float notReadyTarget = ledState == 0 ? 1f : 0f;
 
+                float prevReady = _readyBulbGlow;
+                float prevPrint = _printBulbGlow;
+                float prevNotReady = _notReadyBulbGlow;
+
                 _readyBulbGlow    = Mathf.MoveTowards(_readyBulbGlow,    readyTarget,    (readyTarget    > _readyBulbGlow    ? 18f : 5.5f) * dt);
                 _printBulbGlow    = Mathf.MoveTowards(_printBulbGlow,    printTarget,    (printTarget    > _printBulbGlow    ? 20f : 6.0f) * dt);
                 _notReadyBulbGlow = Mathf.MoveTowards(_notReadyBulbGlow, notReadyTarget, (notReadyTarget > _notReadyBulbGlow ? 18f : 5.5f) * dt);
 
-                Color readyOff = IsClusterPrinter3287 ? new Color(0.20f, 0.07f, 0.06f) : new Color(0.10f, 0.16f, 0.09f);
-                Color readyLit = ledState == 1
-                    ? new Color(1.00f, 0.72f, 0.20f) // Warm golden-amber while connecting
-                    : Color.Lerp(new Color(0.52f, 0.90f, 0.30f), new Color(1.00f, 0.78f, 0.24f), _printBulbGlow * 0.65f);
-                float readyGlow = Mathf.Max(_readyBulbGlow, _printBulbGlow);
-                ApplyPanelLensGlow(ReadyLedRenderer, Color.Lerp(readyOff, readyLit, readyGlow), readyGlow * readyGlow * (1.75f + _printBulbGlow * 0.75f));
-
-                // IBM 1403 / 3211 backlit incandescent NOT READY, START, and STOP lenses
-                if (_notReadyLedRenderer != null)
+                bool lensesChanged = _printerLensesDirty || ledState == 1 || ledState == 3 ||
+                                     Mathf.Abs(_readyBulbGlow - prevReady) > 0.0001f ||
+                                     Mathf.Abs(_printBulbGlow - prevPrint) > 0.0001f ||
+                                     Mathf.Abs(_notReadyBulbGlow - prevNotReady) > 0.0001f;
+                if (lensesChanged)
                 {
-                    Color nrLit = new Color(1.00f, 0.68f, 0.18f);
-                    ApplyPanelLensGlow(_notReadyLedRenderer, Color.Lerp(new Color(0.22f, 0.19f, 0.15f), nrLit, _notReadyBulbGlow), _notReadyBulbGlow * _notReadyBulbGlow * 1.75f);
-                }
+                    _printerLensesDirty = false;
+                    Color readyOff = IsClusterPrinter3287 ? new Color(0.20f, 0.07f, 0.06f) : new Color(0.10f, 0.16f, 0.09f);
+                    Color readyLit = ledState == 1
+                        ? new Color(1.00f, 0.72f, 0.20f) // Warm golden-amber while connecting
+                        : Color.Lerp(new Color(0.52f, 0.90f, 0.30f), new Color(1.00f, 0.78f, 0.24f), _printBulbGlow * 0.65f);
+                    float readyGlow = Mathf.Max(_readyBulbGlow, _printBulbGlow);
+                    ApplyPanelLensGlow(ReadyLedRenderer, Color.Lerp(readyOff, readyLit, readyGlow), readyGlow * readyGlow * (1.75f + _printBulbGlow * 0.75f));
 
-                if (_startButtonRenderer != null)
-                {
-                    Color stLit = new Color(0.46f, 0.86f, 0.28f);
-                    ApplyPanelLensGlow(_startButtonRenderer, Color.Lerp(new Color(0.11f, 0.24f, 0.11f), stLit, _readyBulbGlow), _readyBulbGlow * _readyBulbGlow * (0.95f + _printBulbGlow * 0.65f));
-                }
+                    // IBM 1403 / 3211 backlit incandescent NOT READY, START, and STOP lenses
+                    if (_notReadyLedRenderer != null)
+                    {
+                        Color nrLit = new Color(1.00f, 0.68f, 0.18f);
+                        ApplyPanelLensGlow(_notReadyLedRenderer, Color.Lerp(new Color(0.22f, 0.19f, 0.15f), nrLit, _notReadyBulbGlow), _notReadyBulbGlow * _notReadyBulbGlow * 1.75f);
+                    }
 
-                if (_stopButtonRenderer != null)
-                {
-                    Color spLit = new Color(1.00f, 0.30f, 0.16f);
-                    ApplyPanelLensGlow(_stopButtonRenderer, Color.Lerp(new Color(0.28f, 0.09f, 0.08f), spLit, _notReadyBulbGlow), _notReadyBulbGlow * _notReadyBulbGlow * 1.65f);
+                    if (_startButtonRenderer != null)
+                    {
+                        Color stLit = new Color(0.46f, 0.86f, 0.28f);
+                        ApplyPanelLensGlow(_startButtonRenderer, Color.Lerp(new Color(0.11f, 0.24f, 0.11f), stLit, _readyBulbGlow), _readyBulbGlow * _readyBulbGlow * (0.95f + _printBulbGlow * 0.65f));
+                    }
+
+                    if (_stopButtonRenderer != null)
+                    {
+                        Color spLit = new Color(1.00f, 0.30f, 0.16f);
+                        ApplyPanelLensGlow(_stopButtonRenderer, Color.Lerp(new Color(0.28f, 0.09f, 0.08f), spLit, _notReadyBulbGlow), _notReadyBulbGlow * _notReadyBulbGlow * 1.65f);
+                    }
                 }
             }
         }

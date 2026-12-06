@@ -41,6 +41,7 @@ namespace ComputerRoom.Devices
         private readonly float[] _bankActivityTimers = new float[4];
         private readonly float[] _bankActGlow = new float[4];
         private readonly float[] _bankReadyGlow = new float[4];
+        private bool _classicBulbsDirty = true;
         private readonly bool[] _bankHasVolume = new bool[4];
         private int _activeBankCount = 2;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -288,6 +289,7 @@ namespace ComputerRoom.Devices
 
         private void RebuildClassicStatusBulbs(string modelKey)
         {
+            _classicBulbsDirty = true;
             if (ActivityLedRenderer == null)
                 return;
 
@@ -455,6 +457,7 @@ namespace ComputerRoom.Devices
             // Classic 1970s/80s IBM 3350/3380/3390 warm incandescent backlit status indicators
             // Each drive/actuator bank flashes its SELECT lamp ONLY when that specific bank's volume is active!
             float tNow = Time.time;
+            bool anyBulbChanged = _classicBulbsDirty;
             for (int b = 0; b < _bankActivityTimers.Length; b++)
             {
                 if (_bankActivityTimers[b] > 0f)
@@ -462,9 +465,17 @@ namespace ComputerRoom.Devices
 
                 float actTarget = _bankActivityTimers[b] > 0f ? 1f : 0f;
                 float readyTarget = _bankHasVolume[b] ? 1f : 0f;
+                float prevAct = _bankActGlow[b];
+                float prevReady = _bankReadyGlow[b];
                 _bankActGlow[b] = Mathf.MoveTowards(_bankActGlow[b], actTarget, (actTarget > _bankActGlow[b] ? 18f : 5.5f) * dt);
                 _bankReadyGlow[b] = Mathf.MoveTowards(_bankReadyGlow[b], readyTarget, (readyTarget > _bankReadyGlow[b] ? 18f : 5.5f) * dt);
+                if (_bankActGlow[b] > 0.0005f || Mathf.Abs(_bankActGlow[b] - prevAct) > 0.0001f || Mathf.Abs(_bankReadyGlow[b] - prevReady) > 0.0001f)
+                    anyBulbChanged = true;
             }
+
+            if (!anyBulbChanged)
+                return;
+            _classicBulbsDirty = false;
 
             for (int i = 0; i < _classicBulbs.Count; i++)
             {
