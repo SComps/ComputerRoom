@@ -187,15 +187,16 @@ namespace ComputerRoom.Devices
                     float marginZ = Mathf.Min(0.14f, b.extents.z * 0.40f);
                     float px = Mathf.Clamp(downHit.point.x, b.min.x + marginX, b.max.x - marginX);
                     float pz = Mathf.Clamp(downHit.point.z, b.min.z + marginZ, b.max.z - marginZ);
-                    float surfaceY = ResolveVisualSurfaceTopY(downHit.collider, px, pz, downHit.point.y);
-                    Vector3 topPos = new Vector3(px, surfaceY, pz);
-
-                    if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
-                        return;
+                    if (TryResolveVisualSurfaceTopY(downHit.collider, px, pz, out float surfaceY))
+                    {
+                        Vector3 topPos = new Vector3(px, surfaceY, pz);
+                        if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
+                            return;
+                    }
                 }
             }
 
-            // 2) Secondary check: if standing right next to a taller cabinet/desk and aiming at it, hop onto its top (never inside)
+            // 2) Secondary check: if standing right next to a taller cabinet/desk and aiming at it, hop onto its top (never inside or in mid-air)
             if (userTriggered && cam != null &&
                 Physics.Raycast(cam.transform.position, cam.transform.forward, out RaycastHit aimHit, 1.85f, ~0, QueryTriggerInteraction.Ignore))
             {
@@ -210,11 +211,12 @@ namespace ComputerRoom.Devices
                     float marginZ = Mathf.Min(0.18f, b.extents.z * 0.45f);
                     float px = Mathf.Clamp(aimHit.point.x, b.min.x + marginX, b.max.x - marginX);
                     float pz = Mathf.Clamp(aimHit.point.z, b.min.z + marginZ, b.max.z - marginZ);
-                    float surfaceY = ResolveVisualSurfaceTopY(aimHit.collider, px, pz, b.max.y);
-                    Vector3 topPos = new Vector3(px, surfaceY, pz);
-
-                    if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
-                        return;
+                    if (TryResolveVisualSurfaceTopY(aimHit.collider, px, pz, out float surfaceY))
+                    {
+                        Vector3 topPos = new Vector3(px, surfaceY, pz);
+                        if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
+                            return;
+                    }
                 }
             }
 
@@ -228,30 +230,65 @@ namespace ComputerRoom.Devices
             _purrTimer = 2.5f;
         }
 
-        private static float ResolveVisualSurfaceTopY(Collider col, float px, float pz, float fallbackY)
+        private static bool IsNonSupportiveVisualName(string name)
         {
-            if (col == null)
-                return fallbackY;
+            if (string.IsNullOrEmpty(name))
+                return false;
+            const System.StringComparison ic = System.StringComparison.OrdinalIgnoreCase;
+            return name.IndexOf("Highlight", ic) >= 0 ||
+                   name.IndexOf("Dymo", ic) >= 0 ||
+                   name.IndexOf("Label", ic) >= 0 ||
+                   name.IndexOf("Sign", ic) >= 0 ||
+                   name.IndexOf("Glass", ic) >= 0 ||
+                   name.IndexOf("Led", ic) >= 0 ||
+                   name.IndexOf("Bulb", ic) >= 0 ||
+                   name.IndexOf("Indicator", ic) >= 0 ||
+                   name.IndexOf("ChairBack", ic) >= 0 ||
+                   name.IndexOf("TapeReel", ic) >= 0 ||
+                   name.IndexOf("TapeCanister", ic) >= 0;
+        }
 
-            // Many devices (like 3279/3472 terminals) use one outer BoxCollider taller than the desk/monitor.
-            // Sample the actual child mesh Renderers overlapping (px, pz) so Patch sits flush with zero floating.
-            var renderers = col.GetComponentsInChildren<Renderer>(false);
+        private static bool TryResolveVisualSurfaceTopY(Collider col, float px, float pz, out float surfaceY)
+        {
+            surfaceY = 0f;
+            if (col == null)
+                return false;
+
+            // Many devices (like 3279/3472 terminals, 0009 console, 1403 printers) use one large outer BoxCollider
+            // that includes empty air above the desk or around the monitor. Strictly require an actual solid,
+            // wide-enough visual mesh directly underneath (px, pz) — NEVER fall back to BoxCollider.bounds.max.y.
+            var deviceRoot = col.GetComponentInParent<BaseDeviceUnit>();
+            var renderers = deviceRoot != null
+                ? deviceRoot.GetComponentsInChildren<Renderer>(false)
+                : col.GetComponentsInChildren<Renderer>(false);
+
             float bestY = -1f;
-            const float pad = 0.06f;
+            const float inset = 0.02f;
             for (int i = 0; i < renderers.Length; i++)
             {
                 var r = renderers[i];
                 if (r == null || !r.enabled) continue;
+                if (IsNonSupportiveVisualName(r.gameObject.name)) continue;
+
                 var rb = r.bounds;
-                if (rb.size.y < 0.015f || rb.max.y > 2.30f) continue;
-                if (px >= rb.min.x - pad && px <= rb.max.x + pad &&
-                    pz >= rb.min.z - pad && pz <= rb.max.z + pad)
+                if (rb.size.y < 0.015f || rb.max.y < 0.20f || rb.max.y > 2.25f) continue;
+                // Require a real horizontal surface wide enough for Patch to sit on (excludes thin frames, trims, poles, wires)
+                if (rb.size.x < 0.18f || rb.size.z < 0.18f) continue;
+
+                if (px >= rb.min.x + inset && px <= rb.max.x - inset &&
+                    pz >= rb.min.z + inset && pz <= rb.max.z - inset)
                 {
                     if (rb.max.y > bestY)
                         bestY = rb.max.y;
                 }
             }
-            return bestY >= 0.15f ? bestY : fallbackY;
+
+            if (bestY >= 0.20f)
+            {
+                surfaceY = bestY;
+                return true;
+            }
+            return false;
         }
 
         private bool TryPlacePatchOnObjectTop(Vector3 topPos, Vector3 landingFloorHint, Camera cam)
