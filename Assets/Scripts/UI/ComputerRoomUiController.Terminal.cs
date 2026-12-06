@@ -116,6 +116,35 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndHorizontal();
 
+            // Detect IND$FILE transfer completion: auto-hide drawer, clear Host DSN on successful PUT (prevents accidental overwrites), and toast!
+            if (isUserTerm && session?.FileTransfer != null)
+            {
+                var ftDone = session.FileTransfer;
+                if (!ReferenceEquals(_lastTrackedFt, ftDone))
+                {
+                    _lastTrackedFt = ftDone;
+                    _lastHandledFtRevision = ftDone.CompletedTransferRevision;
+                }
+                else if (ftDone.CompletedTransferRevision != _lastHandledFtRevision)
+                {
+                    _lastHandledFtRevision = ftDone.CompletedTransferRevision;
+                    if (ftDone.LastTransferSucceeded)
+                    {
+                        _showIndFilePanel = false;
+                        GUI.FocusControl(null);
+                        if (ftDone.LastTransferWasSend)
+                            _ftHostDataset = "";
+                        _actionFeedback = ftDone.StatusMessage;
+                        ShowHudTransferToast(ftDone.StatusMessage, isError: false);
+                    }
+                    else
+                    {
+                        _actionFeedback = ftDone.StatusMessage;
+                        ShowHudTransferToast(ftDone.StatusMessage, isError: true);
+                    }
+                }
+            }
+
             if (isUserTerm && _showIndFilePanel && session != null)
             {
                 DrawIndFileTransferDrawer(session);
@@ -471,20 +500,47 @@ namespace ComputerRoom.UI
             GUI.backgroundColor = Color.white;
         }
 
+        private object _lastTrackedFt;
+        private int _lastHandledFtRevision;
+
         private void DrawIndFileTransferDrawer(J3270Session session)
         {
             var ft = session.FileTransfer;
             GUILayout.Space(3);
+
+            // Tint drawer border/background subtly by direction: Warm Amber = Send (PUT), Cool Blue = Receive (GET)
+            var prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = _ftIsSend
+                ? new Color(1.00f, 0.78f, 0.48f)
+                : new Color(0.55f, 0.82f, 1.00f);
             GUILayout.BeginVertical(_hudBadgeStyle);
+            GUI.backgroundColor = prevBg;
 
-            // Row 1: Direction, Host OS, Transfer Mode, Exist Action, Start/Cancel
+            // Direction Banner (unmistakable visual distinction between Send PUT and Receive GET)
             GUILayout.BeginHorizontal();
-            GUILayout.Label("IND$FILE:", _subHeaderStyle, GUILayout.Width(68));
+            GUI.contentColor = _ftIsSend ? new Color(1.00f, 0.78f, 0.36f) : new Color(0.48f, 0.85f, 1.00f);
+            GUILayout.Label(_ftIsSend
+                ? "▲  SEND TO HOST (PUT)   —   PC Local File  →  Mainframe Host Dataset"
+                : "▼  RECEIVE FROM HOST (GET)   —   Mainframe Host Dataset  →  PC Local File",
+                _subHeaderStyle);
+            GUI.contentColor = Color.white;
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Hide", GUILayout.Width(48), GUILayout.Height(20)))
+            {
+                _showIndFilePanel = false;
+                GUI.FocusControl(null);
+                GUILayout.EndHorizontal();
+                GUILayout.EndVertical();
+                return;
+            }
+            GUILayout.EndHorizontal();
 
-            GUI.backgroundColor = !_ftIsSend ? new Color(0.25f, 0.65f, 0.95f) : Color.white;
-            if (GUILayout.Button("Receive (GET)", GUILayout.Width(96))) _ftIsSend = false;
-            GUI.backgroundColor = _ftIsSend ? new Color(0.92f, 0.58f, 0.22f) : Color.white;
-            if (GUILayout.Button("Send (PUT)", GUILayout.Width(86))) _ftIsSend = true;
+            // Row 1: Direction toggle, Host OS, Transfer Mode, Exist Action, Start/Cancel
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = !_ftIsSend ? new Color(0.22f, 0.60f, 0.96f) : new Color(0.55f, 0.55f, 0.58f);
+            if (GUILayout.Button("▼ Receive (GET)", GUILayout.Width(114))) _ftIsSend = false;
+            GUI.backgroundColor = _ftIsSend ? new Color(0.92f, 0.54f, 0.16f) : new Color(0.55f, 0.55f, 0.58f);
+            if (GUILayout.Button("▲ Send (PUT)", GUILayout.Width(104))) _ftIsSend = true;
             GUI.backgroundColor = Color.white;
 
             GUILayout.Space(8);
@@ -510,7 +566,7 @@ namespace ComputerRoom.UI
             if (ft != null && ft.IsTransferActive)
             {
                 GUI.backgroundColor = new Color(0.90f, 0.28f, 0.25f);
-                if (GUILayout.Button("Cancel Transfer", GUILayout.Width(120), GUILayout.Height(24)))
+                if (GUILayout.Button("Cancel Transfer", GUILayout.Width(124), GUILayout.Height(24)))
                 {
                     ft.Cancel();
                     _actionFeedback = "Cancelling IND$FILE transfer...";
@@ -519,8 +575,8 @@ namespace ComputerRoom.UI
             }
             else
             {
-                GUI.backgroundColor = new Color(0.22f, 0.78f, 0.38f);
-                if (GUILayout.Button(_ftIsSend ? "Upload to Host" : "Download to PC", GUILayout.Width(126), GUILayout.Height(24)))
+                GUI.backgroundColor = _ftIsSend ? new Color(0.92f, 0.54f, 0.16f) : new Color(0.22f, 0.62f, 0.95f);
+                if (GUILayout.Button(_ftIsSend ? "▲ Upload to Host" : "▼ Download to PC", GUILayout.Width(138), GUILayout.Height(24)))
                 {
                     GUI.FocusControl(null);
                     var ftCfg = new FTConfig
@@ -543,17 +599,53 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndHorizontal();
 
-            // Row 2: Host Dataset & Local File Path
+            // Row 2: Source -> Destination order matches direction!
+            // Send (PUT):    Local Source File  ->  Host Dest DSN
+            // Receive (GET): Host Source DSN    ->  Save Local As
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Host DSN:", GUILayout.Width(68));
-            GUI.SetNextControlName("FtHostField");
-            _ftHostDataset = GUILayout.TextField(_ftHostDataset ?? "", GUILayout.Width(250));
+            if (_ftIsSend)
+            {
+                GUILayout.Label("From PC File:", GUILayout.Width(86));
+                GUI.SetNextControlName("FtLocalField");
+                _ftLocalPath = GUILayout.TextField(_ftLocalPath ?? "", GUILayout.ExpandWidth(true));
+                DrawIndFileBrowseButton(isSend: true);
 
-            GUILayout.Space(8);
-            GUILayout.Label("Local File:", GUILayout.Width(64));
-            GUI.SetNextControlName("FtLocalField");
-            _ftLocalPath = GUILayout.TextField(_ftLocalPath ?? "", GUILayout.ExpandWidth(true));
+                GUILayout.Space(8);
+                GUILayout.Label("→ Host DSN:", GUILayout.Width(78));
+                GUI.SetNextControlName("FtHostField");
+                _ftHostDataset = GUILayout.TextField(_ftHostDataset ?? "", GUILayout.Width(240));
+            }
+            else
+            {
+                GUILayout.Label("From Host DSN:", GUILayout.Width(96));
+                GUI.SetNextControlName("FtHostField");
+                _ftHostDataset = GUILayout.TextField(_ftHostDataset ?? "", GUILayout.Width(240));
 
+                GUILayout.Space(8);
+                GUILayout.Label("→ Save PC File:", GUILayout.Width(96));
+                GUI.SetNextControlName("FtLocalField");
+                _ftLocalPath = GUILayout.TextField(_ftLocalPath ?? "", GUILayout.ExpandWidth(true));
+                DrawIndFileBrowseButton(isSend: false);
+            }
+            GUILayout.EndHorizontal();
+
+            // Row 3: Upload DCB/SPACE options (only when Send PUT is selected) + live status
+            GUILayout.BeginHorizontal();
+            if (_ftIsSend)
+            {
+                GUILayout.Label("PUT Opts:", GUILayout.Width(68));
+                GUI.SetNextControlName("FtOptsField");
+                _ftExtraOptions = GUILayout.TextField(_ftExtraOptions ?? "", GUILayout.Width(350));
+                GUILayout.Space(8);
+            }
+            GUILayout.Label($"Transfer Status: {(ft != null ? ft.StatusMessage : "Idle")}");
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawIndFileBrowseButton(bool isSend)
+        {
             if (GUILayout.Button("Browse...", GUILayout.Width(72)))
             {
                 GUI.FocusControl(null);
@@ -576,33 +668,18 @@ namespace ComputerRoom.UI
                 }
                 catch { }
 
-                string picked = _ftIsSend
+                string picked = isSend
                     ? NativeFileBrowser.PickFile("Select Local File to Send (IND$FILE PUT)", startDir)
                     : NativeFileBrowser.SaveFile("Save Received File As (IND$FILE GET)", startDir, defaultName);
 
                 if (!string.IsNullOrWhiteSpace(picked))
                 {
                     _ftLocalPath = picked;
-                    _actionFeedback = _ftIsSend
+                    _actionFeedback = isSend
                         ? $"Selected file to send: {Path.GetFileName(picked)}"
                         : $"Will save received file to: {picked}";
                 }
             }
-            GUILayout.EndHorizontal();
-
-            // Row 3: Upload DCB/SPACE options (only when Send PUT is selected) + live status
-            GUILayout.BeginHorizontal();
-            if (_ftIsSend)
-            {
-                GUILayout.Label("PUT Opts:", GUILayout.Width(68));
-                GUI.SetNextControlName("FtOptsField");
-                _ftExtraOptions = GUILayout.TextField(_ftExtraOptions ?? "", GUILayout.Width(350));
-                GUILayout.Space(8);
-            }
-            GUILayout.Label($"Transfer Status: {(ft != null ? ft.StatusMessage : "Idle")}");
-            GUILayout.EndHorizontal();
-
-            GUILayout.EndVertical();
         }
 
         private static void HandleCrtPointerClick(Rect crtRect, Terminal3279Unit term)

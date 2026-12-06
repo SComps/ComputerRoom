@@ -1645,6 +1645,9 @@ namespace j3270
         public long BytesTransferred { get; private set; }
         public string StatusMessage { get; private set; } = "Idle";
         public bool IsTransferActive => CurrentState != FTState.None;
+        public int CompletedTransferRevision { get; private set; }
+        public bool LastTransferSucceeded { get; private set; }
+        public bool LastTransferWasSend { get; private set; }
 
         public FileTransferCoordinator(J3270Session session)
         {
@@ -1834,6 +1837,9 @@ namespace j3270
             Config = null;
             _session.Screen.ResetKeyboardLock();
             StatusMessage = message;
+            LastTransferSucceeded = success;
+            LastTransferWasSend = cfg != null && !cfg.IsReceive;
+            CompletedTransferRevision++;
         }
 
         public void Dispose()
