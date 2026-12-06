@@ -937,6 +937,21 @@ namespace ComputerRoom.Core
 #endif
         }
 
+        public static string SaveFile(string title, string initialDirectory = "", string defaultFileName = "")
+        {
+#if UNITY_EDITOR
+            string startDir = ResolveInitialDirectory(initialDirectory);
+            string chosen = UnityEditor.EditorUtility.SaveFilePanel(title ?? "Save File As", startDir, defaultFileName ?? "", "");
+            return string.IsNullOrWhiteSpace(chosen) ? null : Path.GetFullPath(chosen);
+#elif UNITY_STANDALONE_WIN
+            return ShowWinFileSaveDialog(title ?? "Save File As", ResolveInitialDirectory(initialDirectory), defaultFileName ?? "");
+#elif UNITY_STANDALONE_LINUX
+            return ShowLinuxSaveDialog(title ?? "Save File As", ResolveInitialDirectory(initialDirectory), defaultFileName ?? "");
+#else
+            return null;
+#endif
+        }
+
         private static string ResolveInitialDirectory(string pathOrFile)
         {
             if (string.IsNullOrWhiteSpace(pathOrFile))
@@ -945,8 +960,9 @@ namespace ComputerRoom.Core
             {
                 if (Directory.Exists(pathOrFile))
                     return Path.GetFullPath(pathOrFile);
-                if (File.Exists(pathOrFile))
-                    return Path.GetDirectoryName(Path.GetFullPath(pathOrFile)) ?? "";
+                string parent = Path.GetDirectoryName(Path.GetFullPath(pathOrFile));
+                if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                    return parent;
             }
             catch { }
             return "";
@@ -966,6 +982,42 @@ namespace ComputerRoom.Core
         [System.Runtime.InteropServices.ComImport]
         [System.Runtime.InteropServices.Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
         private class FileOpenDialogCom { }
+
+        [System.Runtime.InteropServices.ComImport]
+        [System.Runtime.InteropServices.Guid("C0B4E2F3-BA21-4773-8DBA-335EC946EB8B")]
+        private class FileSaveDialogCom { }
+
+        [System.Runtime.InteropServices.ComImport]
+        [System.Runtime.InteropServices.Guid("84BCCD23-5FDE-4CDB-AEA4-AF64B83D78AB")]
+        [System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IFileSaveDialog
+        {
+            [System.Runtime.InteropServices.PreserveSig]
+            int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+            void AddPlace(IShellItem psi, int alignment);
+            void SetDefaultExtension([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+        }
 
         [System.Runtime.InteropServices.ComImport]
         [System.Runtime.InteropServices.Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
@@ -1070,6 +1122,65 @@ namespace ComputerRoom.Core
                     System.Runtime.InteropServices.Marshal.ReleaseComObject(dialog);
             }
         }
+
+        private static string ShowWinFileSaveDialog(string title, string initialDirectory, string defaultFileName)
+        {
+            const uint FOS_OVERWRITEPROMPT = 0x00000002u;
+            const uint FOS_NOCHANGEDIR = 0x00000008u;
+            const uint FOS_FORCEFILESYSTEM = 0x00000040u;
+            const uint SIGDN_FILESYSPATH = 0x80058000u;
+
+            IFileSaveDialog dialog = null;
+            try
+            {
+                dialog = (IFileSaveDialog)new FileSaveDialogCom();
+                dialog.GetOptions(out uint options);
+                options |= FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+                dialog.SetOptions(options);
+                if (!string.IsNullOrWhiteSpace(title))
+                    dialog.SetTitle(title);
+                if (!string.IsNullOrWhiteSpace(defaultFileName))
+                    dialog.SetFileName(defaultFileName);
+
+                if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+                {
+                    var iidShellItem = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+                    if (SHCreateItemFromParsingName(Path.GetFullPath(initialDirectory), IntPtr.Zero, ref iidShellItem, out IShellItem folderItem) == 0 && folderItem != null)
+                    {
+                        dialog.SetFolder(folderItem);
+                        System.Runtime.InteropServices.Marshal.ReleaseComObject(folderItem);
+                    }
+                }
+
+                int hr = dialog.Show(GetActiveWindow());
+                if (hr != 0)
+                    return null;
+
+                dialog.GetResult(out IShellItem resultItem);
+                if (resultItem == null)
+                    return null;
+
+                try
+                {
+                    resultItem.GetDisplayName(SIGDN_FILESYSPATH, out string path);
+                    return string.IsNullOrWhiteSpace(path) ? null : path;
+                }
+                finally
+                {
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(resultItem);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NativeFileBrowser] Save dialog failed: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                if (dialog != null)
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(dialog);
+            }
+        }
 #elif UNITY_STANDALONE_LINUX && !UNITY_EDITOR
         private static string ShowLinuxFileDialog(string title, string initialDirectory, bool pickFolder)
         {
@@ -1092,6 +1203,25 @@ namespace ComputerRoom.Core
                 ? $"--getexistingdirectory \"{(string.IsNullOrEmpty(safeStart) ? "." : safeStart.Replace("\"", "\\\""))}\" --title \"{safeTitle}\""
                 : $"--getopenfilename \"{(string.IsNullOrEmpty(safeStart) ? "." : safeStart.Replace("\"", "\\\""))}\" --title \"{safeTitle}\"";
 
+            if (TryRunLinuxDialog("kdialog", kdialogArgs, out string kdialogResult))
+                return kdialogResult;
+
+            return null;
+        }
+
+        private static string ShowLinuxSaveDialog(string title, string initialDirectory, string defaultFileName)
+        {
+            string safeTitle = (title ?? "Save File As").Replace("\"", "\\\"");
+            string startDir = ResolveInitialDirectory(initialDirectory);
+            string suggested = !string.IsNullOrEmpty(startDir)
+                ? Path.Combine(startDir, string.IsNullOrWhiteSpace(defaultFileName) ? "host_file.txt" : defaultFileName)
+                : (defaultFileName ?? "host_file.txt");
+
+            string zenityArgs = $"--file-selection --save --confirm-overwrite --title=\"{safeTitle}\" --filename=\"{suggested.Replace("\"", "\\\"")}\"";
+            if (TryRunLinuxDialog("zenity", zenityArgs, out string zenityResult))
+                return zenityResult;
+
+            string kdialogArgs = $"--getsavefilename \"{suggested.Replace("\"", "\\\"")}\" --title \"{safeTitle}\"";
             if (TryRunLinuxDialog("kdialog", kdialogArgs, out string kdialogResult))
                 return kdialogResult;
 

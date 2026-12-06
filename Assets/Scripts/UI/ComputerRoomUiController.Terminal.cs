@@ -554,17 +554,39 @@ namespace ComputerRoom.UI
             GUI.SetNextControlName("FtLocalField");
             _ftLocalPath = GUILayout.TextField(_ftLocalPath ?? "", GUILayout.ExpandWidth(true));
 
-            if (GUILayout.Button("Folder", GUILayout.Width(56)))
+            if (GUILayout.Button("Browse...", GUILayout.Width(72)))
             {
+                GUI.FocusControl(null);
+                string defaultDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Transfers"));
+                string startDir = defaultDir;
+                string defaultName = "host_file.txt";
                 try
                 {
-                    string dir = Path.GetDirectoryName(_ftLocalPath);
-                    if (string.IsNullOrEmpty(dir))
-                        dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Transfers"));
-                    Directory.CreateDirectory(dir);
-                    System.Diagnostics.Process.Start("explorer.exe", $"\"{dir}\"");
+                    if (!string.IsNullOrWhiteSpace(_ftLocalPath))
+                    {
+                        string d = Path.GetDirectoryName(_ftLocalPath);
+                        if (!string.IsNullOrEmpty(d) && Directory.Exists(d))
+                            startDir = d;
+                        string fn = Path.GetFileName(_ftLocalPath);
+                        if (!string.IsNullOrWhiteSpace(fn))
+                            defaultName = fn;
+                    }
+                    if (!Directory.Exists(startDir))
+                        Directory.CreateDirectory(startDir);
                 }
                 catch { }
+
+                string picked = _ftIsSend
+                    ? NativeFileBrowser.PickFile("Select Local File to Send (IND$FILE PUT)", startDir)
+                    : NativeFileBrowser.SaveFile("Save Received File As (IND$FILE GET)", startDir, defaultName);
+
+                if (!string.IsNullOrWhiteSpace(picked))
+                {
+                    _ftLocalPath = picked;
+                    _actionFeedback = _ftIsSend
+                        ? $"Selected file to send: {Path.GetFileName(picked)}"
+                        : $"Will save received file to: {picked}";
+                }
             }
             GUILayout.EndHorizontal();
 
