@@ -170,10 +170,18 @@ namespace ComputerRoom.Devices
                 bbW.localScale = new Vector3(0.03f, 0.14f, depth);
             }
 
+            // Stretch the suspended ceiling T-bar grid cleanly edge-to-edge with the expanded ceiling
+            var ceilingGrid = transform.Find("CeilingTBarGrid");
+            if (ceilingGrid != null)
+                ceilingGrid.localScale = new Vector3(width / 22f, 1f, depth / 19f);
+
             // Keep perimeter wall-mounted props flush against walls whenever room expands dynamically
             float southScaleX = width / 22f;
             MoveIfFound("RoomLightingSwitch", new Vector3(-0.85f * southScaleX, 1.32f, -halfD + 0.065f));
             MoveIfFound("AnalogWallClock", new Vector3(0f, 2.60f, halfD - 0.04f));
+            MoveIfFound("IplUptimeDigitalSign", new Vector3(-2.35f, 2.60f, halfD - 0.06f));
+            MoveIfFound("OperatorAlertAnnunciator", new Vector3(2.35f, 2.60f, halfD - 0.06f));
+            MoveIfFound("S370ArchitectureWallChart", new Vector3(5.6f, 2.02f, halfD - 0.025f));
             MoveIfFound("Halon1301_WarningStation", new Vector3(1.38f * southScaleX, 1.72f, -halfD + 0.065f));
             MoveIfFound("NoSmokingSign", new Vector3(-halfW + 0.04f, 1.68f, 2.75f));
             MoveIfFound("IBM_029_Keypunch_Prop", new Vector3(2.65f, 0f, -halfD + 0.95f));
