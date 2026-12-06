@@ -183,6 +183,11 @@ namespace ComputerRoom.Devices
                         unit.transform.rotation = Quaternion.Euler(e.x, ov.Yaw, e.z);
                     }
                 }
+                else if (_defaultPoses.TryGetValue(key, out var defPose))
+                {
+                    unit.transform.position = defPose.Position;
+                    unit.transform.rotation = defPose.Rotation;
+                }
             }
 
             // 3. Apply overrides (position, yaw, visibility) to built-in room props
@@ -208,6 +213,13 @@ namespace ComputerRoom.Devices
                     }
                     if (go.activeSelf == ov.Hidden)
                         go.SetActive(!ov.Hidden);
+                }
+                else if (_defaultPoses.TryGetValue(key, out var defPose))
+                {
+                    go.transform.position = defPose.Position;
+                    go.transform.rotation = defPose.Rotation;
+                    if (go.activeSelf != defPose.WasActive)
+                        go.SetActive(defPose.WasActive);
                 }
             }
 
@@ -288,6 +300,15 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private void SaveFloorPlanToActiveProfile()
+        {
+            if (Config == null)
+                return;
+            RoomConfigService.Save(Config);
+            string profileName = string.IsNullOrWhiteSpace(Config.ProfileName) ? "Default" : Config.ProfileName;
+            RoomProfileService.SaveProfile(profileName, Config);
+        }
+
         public void SetLayoutItemPosition(string key, GameObject go, float worldX, float worldZ, bool saveConfig = true)
         {
             if (Config == null || string.IsNullOrEmpty(key) || go == null)
@@ -299,7 +320,7 @@ namespace ComputerRoom.Devices
             ov.PosZ = worldZ;
             go.transform.position = new Vector3(worldX, go.transform.position.y, worldZ);
             if (saveConfig)
-                RoomConfigService.Save(Config);
+                SaveFloorPlanToActiveProfile();
         }
 
         public void RotateLayoutItem90(string key, GameObject go)
@@ -313,7 +334,7 @@ namespace ComputerRoom.Devices
             ov.Yaw = nextYaw;
             var e = go.transform.eulerAngles;
             go.transform.rotation = Quaternion.Euler(e.x, nextYaw, e.z);
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
         }
 
         public void SetBuiltInPropHidden(string propObjectName, bool hidden)
@@ -328,7 +349,7 @@ namespace ComputerRoom.Devices
             ov.Hidden = hidden;
             if (go != null)
                 go.SetActive(!hidden);
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
         }
 
         public bool IsBuiltInPropHidden(string propObjectName)
@@ -355,7 +376,7 @@ namespace ComputerRoom.Devices
             };
             Config.SavedCustomProps.Add(item);
             SyncSpawnedCustomProps();
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
 
             for (int i = 0; i < _spawnedCustomProps.Count; i++)
             {
@@ -388,7 +409,7 @@ namespace ComputerRoom.Devices
                 }
             }
             if (saveConfig)
-                RoomConfigService.Save(Config);
+                SaveFloorPlanToActiveProfile();
         }
 
         public void RotateCustomCatalogProp90(string placementId)
@@ -414,7 +435,7 @@ namespace ComputerRoom.Devices
                     break;
                 }
             }
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
         }
 
         public void RemoveCustomCatalogProp(string placementId)
@@ -430,7 +451,7 @@ namespace ComputerRoom.Devices
                 }
             }
             SyncSpawnedCustomProps();
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
         }
 
         public void SetCustomRoomSize(float width, float depth)
@@ -455,7 +476,7 @@ namespace ComputerRoom.Devices
                 // Re-apply any custom floor-prop positions so they stay where the user placed them
                 ApplyCustomFloorPlan();
             }
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
         }
 
         public void ResetCustomFloorPlan()
@@ -500,7 +521,7 @@ namespace ComputerRoom.Devices
             if (LatestSnapshot != null)
                 ApplySnapshotToRoom(LatestSnapshot);
 
-            RoomConfigService.Save(Config);
+            SaveFloorPlanToActiveProfile();
         }
     }
 }
