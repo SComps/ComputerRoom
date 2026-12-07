@@ -16,20 +16,13 @@ namespace ComputerRoom.Devices
         private struct NapSpot
         {
             public string DeviceTag;
+            public GameObject TargetObject;
             public Vector3 FloorTakeoff;
             public Vector3 CabinetTop;
             public float NapYaw;
         }
 
-        // Warm cabinet tops paired with their adjacent open-aisle takeoff/landing positions
-        private static readonly NapSpot[] CabinetNapSpots =
-        {
-            new NapSpot { DeviceTag = "PRINTER_1403", FloorTakeoff = new Vector3(-1.6f, 0f, -3.0f), CabinetTop = new Vector3(-1.12f, 1.37f, -1.70f), NapYaw = 165f }, // IBM 1403 Printer right drive hood
-            new NapSpot { DeviceTag = "CARD_2540",    FloorTakeoff = new Vector3( 2.6f, 0f, -2.9f), CabinetTop = new Vector3( 2.62f, 1.22f, -1.62f), NapYaw = 195f }, // IBM 3525 Card Punch flat top hood
-            new NapSpot { DeviceTag = "MAINFRAME",    FloorTakeoff = new Vector3( 0.0f, 0f,  2.5f), CabinetTop = new Vector3( 0.8f, 1.92f,  3.80f), NapYaw = 175f }, // IBM System/370 warm top
-            new NapSpot { DeviceTag = "DASD",         FloorTakeoff = new Vector3(-2.6f, 0f,  5.1f), CabinetTop = new Vector3(-2.6f, 1.36f,  6.40f), NapYaw = 180f }, // IBM 3350 DASD cabinet top
-            new NapSpot { DeviceTag = "TERMINAL",     FloorTakeoff = new Vector3(-3.8f, 0f,  0.1f), CabinetTop = new Vector3(-5.1f, 0.77f,  0.10f), NapYaw =  95f }  // IBM 3279 Workstation desk
-        };
+        private float _napSupportCheckTimer;
 
         // Connected open-aisle perimeter loop around the raised-floor walkways
         // (adjacent nodes have clear line-of-sight with no cabinets in between)
@@ -190,7 +183,9 @@ namespace ComputerRoom.Devices
                     if (TryResolveVisualSurfaceTopY(downHit.collider, px, pz, out float surfaceY))
                     {
                         Vector3 topPos = new Vector3(px, surfaceY, pz);
-                        if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
+                        var dev = downHit.collider.GetComponentInParent<BaseDeviceUnit>();
+                        GameObject targetGo = dev != null ? dev.gameObject : downHit.collider.gameObject;
+                        if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam, targetGo))
                             return;
                     }
                 }
@@ -214,7 +209,9 @@ namespace ComputerRoom.Devices
                     if (TryResolveVisualSurfaceTopY(aimHit.collider, px, pz, out float surfaceY))
                     {
                         Vector3 topPos = new Vector3(px, surfaceY, pz);
-                        if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam))
+                        var dev = aimHit.collider.GetComponentInParent<BaseDeviceUnit>();
+                        GameObject targetGo = dev != null ? dev.gameObject : aimHit.collider.gameObject;
+                        if (TryPlacePatchOnObjectTop(topPos, landingFloorHint, cam, targetGo))
                             return;
                     }
                 }
@@ -291,7 +288,7 @@ namespace ComputerRoom.Devices
             return false;
         }
 
-        private bool TryPlacePatchOnObjectTop(Vector3 topPos, Vector3 landingFloorHint, Camera cam)
+        private bool TryPlacePatchOnObjectTop(Vector3 topPos, Vector3 landingFloorHint, Camera cam, GameObject targetObject = null)
         {
             // Make sure space above the top surface is open so Patch never clips inside an object or shelf
             if (Physics.CheckSphere(topPos + Vector3.up * 0.26f, 0.14f, ~0, QueryTriggerInteraction.Ignore))
@@ -311,10 +308,12 @@ namespace ComputerRoom.Devices
             _activeNapSpot = new NapSpot
             {
                 DeviceTag = "CUSTOM_PERCH",
+                TargetObject = targetObject,
                 FloorTakeoff = FindNearestClearFloorPoint(landingFloorHint),
                 CabinetTop = topPos,
                 NapYaw = transform.eulerAngles.y
             };
+            _napSupportCheckTimer = 0.25f;
             _state = CatState.Napping;
             _stateTimer = Random.Range(8.0f, 15.0f);
             _purrTimer = 3.5f;
@@ -680,87 +679,201 @@ namespace ComputerRoom.Devices
             _reverseCooldown = 3.0f;
         }
 
+        private readonly List<(GameObject go, string tag)> _napCandidateScratch = new List<(GameObject, string)>(32);
+
         private bool TryFindNearbyNapSpot(out NapSpot chosen)
         {
-            for (int i = 0; i < CabinetNapSpots.Length; i++)
+            chosen = default;
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null)
+                return false;
+
+            _napCandidateScratch.Clear();
+            if (mgr.Mainframe != null && mgr.Mainframe.gameObject.activeInHierarchy)
+                _napCandidateScratch.Add((mgr.Mainframe.gameObject, "MAINFRAME"));
+            if (mgr.CardPunchUnit != null && mgr.CardPunchUnit.gameObject.activeInHierarchy)
+                _napCandidateScratch.Add((mgr.CardPunchUnit.gameObject, "CARD_2540"));
+            if (mgr.Printers != null)
             {
-                if (!TryResolveActiveNapSpot(CabinetNapSpots[i], out var resolved))
-                    continue;
-                if (Vector3.Distance(transform.position, resolved.FloorTakeoff) < 3.6f && Random.value < 0.55f)
+                for (int i = 0; i < mgr.Printers.Count; i++)
                 {
-                    chosen = resolved;
+                    var p = mgr.Printers[i];
+                    if (p != null && p.gameObject.activeInHierarchy && !p.IsTabletopDotMatrixVisual)
+                        _napCandidateScratch.Add((p.gameObject, "PRINTER_1403"));
+                }
+            }
+            if (mgr.DasdUnits != null)
+            {
+                for (int i = 0; i < mgr.DasdUnits.Count; i++)
+                {
+                    var d = mgr.DasdUnits[i];
+                    if (d != null && d.gameObject.activeInHierarchy)
+                        _napCandidateScratch.Add((d.gameObject, "DASD"));
+                }
+            }
+            if (mgr.Terminals != null)
+            {
+                for (int i = 0; i < mgr.Terminals.Count; i++)
+                {
+                    var t = mgr.Terminals[i];
+                    if (t != null && t.gameObject.activeInHierarchy)
+                        _napCandidateScratch.Add((t.gameObject, "TERMINAL"));
+                }
+            }
+            var customProps = mgr.SpawnedCustomProps;
+            if (customProps != null)
+            {
+                for (int i = 0; i < customProps.Count; i++)
+                {
+                    var cp = customProps[i];
+                    if (cp != null && cp.gameObject.activeInHierarchy)
+                        _napCandidateScratch.Add((cp.gameObject, "CUSTOM_PROP"));
+                }
+            }
+
+            // Pick a nearby live object whose actual solid visual mesh top is open and reachable
+            for (int i = 0; i < _napCandidateScratch.Count; i++)
+            {
+                var cand = _napCandidateScratch[i];
+                Vector3 toObj = cand.go.transform.position - transform.position;
+                toObj.y = 0f;
+                if (toObj.sqrMagnitude > 16.0f) // > 4.0m away
+                    continue;
+                if (Random.value >= 0.45f)
+                    continue;
+
+                if (TryBuildLiveNapSpotForObject(cand.go, cand.tag, out var spot))
+                {
+                    chosen = spot;
                     return true;
                 }
             }
-            chosen = default;
+
             return false;
         }
 
-        private static bool TryResolveActiveNapSpot(NapSpot baseSpot, out NapSpot resolved)
+        private bool TryBuildLiveNapSpotForObject(GameObject targetGo, string deviceTag, out NapSpot spot)
         {
-            resolved = baseSpot;
-            var mgr = RoomDeviceManager.Instance;
-            if (mgr == null)
-                return true;
+            spot = default;
+            if (targetGo == null || !targetGo.activeInHierarchy)
+                return false;
 
-            switch (baseSpot.DeviceTag)
+            var renderers = targetGo.GetComponentsInChildren<Renderer>(false);
+            if (renderers == null || renderers.Length == 0)
+                return false;
+
+            // Find the highest solid, wide-enough horizontal visual mesh with clear headroom directly above it
+            float bestY = -1f;
+            Bounds bestBounds = default;
+            bool found = false;
+
+            for (int i = 0; i < renderers.Length; i++)
             {
-                case "CARD_2540":
-                    if (mgr.CardPunchUnit == null || !mgr.CardPunchUnit.gameObject.activeInHierarchy)
-                        return false;
-                    return true;
+                var r = renderers[i];
+                if (r == null || !r.enabled) continue;
+                if (IsNonSupportiveVisualName(r.gameObject.name)) continue;
 
-                case "PRINTER_1403":
-                    if (mgr.Printer1403 == null || !mgr.Printer1403.gameObject.activeInHierarchy || mgr.Printer1403.IsTabletopDotMatrixVisual)
-                        return false;
-                    return true;
+                var rb = r.bounds;
+                if (rb.size.y < 0.02f || rb.max.y < 0.35f || rb.max.y > 2.15f) continue;
+                if (rb.size.x < 0.28f || rb.size.z < 0.28f) continue;
 
-                case "MAINFRAME":
-                    if (mgr.Mainframe == null || !mgr.Mainframe.gameObject.activeInHierarchy)
-                        return false;
-                    var mfPos = mgr.Mainframe.transform.position;
-                    float mfTopY = mgr.IsModernZMode ? 1.97f : 1.92f;
-                    resolved.CabinetTop = new Vector3(mfPos.x + (mgr.IsModernZMode ? 0.35f : 0.80f), mfTopY, mfPos.z);
-                    resolved.FloorTakeoff = new Vector3(mfPos.x, 0f, mfPos.z - 1.45f);
-                    return true;
+                float cx = rb.center.x;
+                float cz = rb.center.z;
 
-                case "DASD":
-                    if (mgr.DasdUnits == null)
-                        return false;
-                    DasdUnit activeDasd = null;
-                    for (int i = 0; i < mgr.DasdUnits.Count; i++)
+                // Ensure no taller child mesh (like a CRT monitor sitting on a desk) occupies the headroom above (cx, cz)
+                bool obstructedAbove = false;
+                for (int j = 0; j < renderers.Length; j++)
+                {
+                    if (j == i) continue;
+                    var other = renderers[j];
+                    if (other == null || !other.enabled) continue;
+                    var ob = other.bounds;
+                    if (ob.max.y <= rb.max.y + 0.04f) continue;
+                    if (ob.min.y >= rb.max.y + 0.38f) continue;
+                    if (cx >= ob.min.x - 0.10f && cx <= ob.max.x + 0.10f &&
+                        cz >= ob.min.z - 0.10f && cz <= ob.max.z + 0.10f)
                     {
-                        var d = mgr.DasdUnits[i];
-                        if (d != null && d.gameObject.activeInHierarchy)
-                        {
-                            activeDasd = d;
-                            if (Mathf.Abs(d.transform.position.x - baseSpot.CabinetTop.x) < 1.2f)
-                                break;
-                        }
+                        obstructedAbove = true;
+                        break;
                     }
-                    if (activeDasd == null)
-                        return false;
-                    var dp = activeDasd.transform.position;
-                    float dasdTopY = mgr.IsModernZMode ? 1.94f : 1.36f;
-                    resolved.CabinetTop = new Vector3(dp.x, dasdTopY, dp.z);
-                    resolved.FloorTakeoff = new Vector3(dp.x, 0f, dp.z - 1.30f);
-                    return true;
+                }
+                if (obstructedAbove)
+                    continue;
 
-                case "TERMINAL":
-                    if (mgr.Terminals == null)
-                        return false;
-                    for (int i = 0; i < mgr.Terminals.Count; i++)
-                    {
-                        var t = mgr.Terminals[i];
-                        if (t != null && t.gameObject.activeInHierarchy &&
-                            Mathf.Abs(t.transform.position.z - baseSpot.CabinetTop.z) < 1.0f)
-                            return true;
-                    }
+                if (!found || rb.max.y > bestY)
+                {
+                    bestY = rb.max.y;
+                    bestBounds = rb;
+                    found = true;
+                }
+            }
+
+            if (!found)
+                return false;
+
+            Vector3 topPos = new Vector3(bestBounds.center.x, bestBounds.max.y, bestBounds.center.z);
+            Vector3 fwd = targetGo.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.back;
+            fwd.Normalize();
+
+            float standOff = Mathf.Max(bestBounds.extents.x, bestBounds.extents.z) + 0.65f;
+            Vector3 desiredTakeoff = new Vector3(topPos.x, 0f, topPos.z) + fwd * standOff;
+            Vector3 clearTakeoff = FindNearestClearFloorPoint(desiredTakeoff);
+
+            spot = new NapSpot
+            {
+                DeviceTag = deviceTag,
+                TargetObject = targetGo,
+                CabinetTop = topPos,
+                FloorTakeoff = clearTakeoff,
+                NapYaw = targetGo.transform.eulerAngles.y + Random.Range(-20f, 20f)
+            };
+            return true;
+        }
+
+        private static bool HasSolidVisualSupportBeneath(Vector3 worldPos, GameObject expectedTarget)
+        {
+            const float inset = 0.02f;
+            const float maxHeightDelta = 0.10f;
+
+            if (expectedTarget != null)
+            {
+                if (!expectedTarget.activeInHierarchy)
                     return false;
 
-                default:
-                    return true;
+                var renderers = expectedTarget.GetComponentsInChildren<Renderer>(false);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null || !r.enabled) continue;
+                    if (IsNonSupportiveVisualName(r.gameObject.name)) continue;
+
+                    var rb = r.bounds;
+                    if (rb.size.y < 0.015f || rb.size.x < 0.18f || rb.size.z < 0.18f) continue;
+                    if (Mathf.Abs(rb.max.y - worldPos.y) > maxHeightDelta) continue;
+
+                    if (worldPos.x >= rb.min.x + inset && worldPos.x <= rb.max.x - inset &&
+                        worldPos.z >= rb.min.z + inset && worldPos.z <= rb.max.z - inset)
+                    {
+                        return true;
+                    }
+                }
+                return false;
             }
+
+            // Fallback when TargetObject wasn't tracked: verify live collider + visual mesh directly underneath
+            var hits = Physics.OverlapSphere(worldPos - Vector3.up * 0.10f, 0.22f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i] == null) continue;
+                if (TryResolveVisualSurfaceTopY(hits[i], worldPos.x, worldPos.z, out float surfY) &&
+                    Mathf.Abs(surfY - worldPos.y) <= maxHeightDelta)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void TryStartle(string deviceTag)
@@ -853,13 +966,20 @@ namespace ComputerRoom.Devices
 
         private void UpdateNapping()
         {
-            // If the cabinet Patch is napping on was hidden (e.g., switching to Modern Z mode), hop down immediately
-            if (!TryResolveActiveNapSpot(_activeNapSpot, out _))
+            // Periodically verify a real solid visual mesh is STILL directly beneath Patch
+            // (so moving/hiding equipment in the Floor Plan Editor or switching eras makes Patch hop down immediately)
+            _napSupportCheckTimer -= Time.deltaTime;
+            if (_napSupportCheckTimer <= 0f)
             {
-                if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
-                ResetLimbs();
-                StartJump(transform.position, _activeNapSpot.FloorTakeoff, CatState.JumpingDown, false);
-                return;
+                _napSupportCheckTimer = 0.25f;
+                if (!HasSolidVisualSupportBeneath(transform.position, _activeNapSpot.TargetObject))
+                {
+                    if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
+                    ResetLimbs();
+                    Vector3 landing = FindNearestClearFloorPoint(new Vector3(transform.position.x, 0f, transform.position.z));
+                    StartJump(transform.position, landing, CatState.JumpingDown, false);
+                    return;
+                }
             }
 
             _stateTimer -= Time.deltaTime;
