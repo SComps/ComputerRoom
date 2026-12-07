@@ -30,10 +30,11 @@ Three editions are published for **Windows (x64)** and **Linux (x64)**:
 ## 2. Where Files Are Stored
 
 ### Application Folder (`{install_dir}`)
-- **Windows default folders**:
-  - TK5 edition: `%LOCALAPPDATA%\Programs\ComputerRoom-TK5` *(or `C:\Program Files\ComputerRoom-TK5` if installed for all users)*
-  - VM/370-CE edition: `%LOCALAPPDATA%\Programs\ComputerRoom-VM370`
-  - Viewer-Only edition: `%LOCALAPPDATA%\Programs\ComputerRoom`
+- **Windows default folders** *(space-free and outside `Program Files` so Hercules DASD, logs, tapes, and JCL never hit Windows write-protection)*:
+  - TK5 edition: `C:\ComputerRoom-TK5`
+  - VM/370-CE edition: `C:\ComputerRoom-VM370`
+  - Viewer-Only edition: `C:\ComputerRoom`
+  - *(If you have an older installation inside `Program Files`, Setup automatically offers to migrate your `mvs-tk5`, `VM370CE.V1.R1.2`, custom folders, and saved config paths out of `Program Files` cleanly.)*
 - **Key subfolders inside `{install_dir}`**:
   - `ComputerRoom.exe` / `ComputerRoom.x86_64` — main 3D application
   - `mvs-tk5/` *(TK5 bundle)* or `VM370CE.V1.R1.2/` *(VM/370-CE bundle)* — bundled Hercules OS, DASD, `tape/`, `jcl/`, `prt/`, `pch/`, and `log/`

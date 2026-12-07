@@ -35,17 +35,17 @@
 #if BundleEdition == "Vm370Ce"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}
 AppName=VM-370CE Computer Room
-DefaultDirName={autopf}\ComputerRoom-VM370
+DefaultDirName={sd}\ComputerRoom-VM370
 DefaultGroupName=VM-370CE Computer Room
 #elif Str(IncludeTk5) != "0"
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
 AppName=TK5 Computer Room
-DefaultDirName={autopf}\ComputerRoom-TK5
+DefaultDirName={sd}\ComputerRoom-TK5
 DefaultGroupName=TK5 Computer Room
 #else
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}
 AppName=Computer Room
-DefaultDirName={autopf}\ComputerRoom
+DefaultDirName={sd}\ComputerRoom
 DefaultGroupName=Computer Room
 #endif
 AppVersion={#AppVersion}
@@ -173,6 +173,7 @@ var
   ExistingInstallRegKeys: array of String;
   ExistingInstallCount: Integer;
   ConvertPerUserRegKey: String;
+  MigrateFromOldDir: String;
   DefaultNewInstallDir: String;
   KeepExistingTk5: Boolean;
   LastPromptedTk5Dir: String;
@@ -260,11 +261,84 @@ function InitializeSetup: Boolean;
 begin
   ExistingInstallCount := 0;
   ConvertPerUserRegKey := '';
+  MigrateFromOldDir := '';
   KeepExistingTk5 := False;
   LastPromptedTk5Dir := '';
   KeepExistingVm370 := False;
   LastPromptedVm370Dir := '';
   Result := True;
+end;
+
+function IsInsideProgramFiles(const DirPath: String): Boolean;
+var
+  LowPath: String;
+begin
+  LowPath := LowerCase(DirPath);
+  Result := (Pos('\program files\', LowPath) > 0) or (Pos('\program files (x86)\', LowPath) > 0);
+end;
+
+function IsHerculesProcessRunning: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+  if Exec('powershell.exe',
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "if (Get-Process -Name ''hercules'',''hercules64'' -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Result := (ResultCode <> 0);
+  end;
+end;
+
+function MigrateOldInstallData(const OldDir, NewDir: String; var ErrorMsg: String): Boolean;
+var
+  SafeOld, SafeNew, PsCmd: String;
+  ResultCode: Integer;
+begin
+  Result := True;
+  ErrorMsg := '';
+  if (OldDir = '') or (NewDir = '') or (CompareText(RemoveBackslashUnlessRoot(OldDir), RemoveBackslashUnlessRoot(NewDir)) = 0) then
+    Exit;
+
+  if IsHerculesProcessRunning then
+  begin
+    ErrorMsg := 'Hercules is still running. Please shut down Hercules cleanly before migrating your mainframe installation, then run Setup again.';
+    Result := False;
+    Exit;
+  end;
+
+  SafeOld := RemoveBackslashUnlessRoot(OldDir);
+  SafeNew := RemoveBackslashUnlessRoot(NewDir);
+  StringChangeEx(SafeOld, '''', '''''', True);
+  StringChangeEx(SafeNew, '''', '''''', True);
+
+  // 1) Copy user/mainframe data (mvs-tk5, VM370CE.V1.R1.2, and any custom folders) from OldDir to NewDir
+  //    using robocopy, skipping Computer Room's own binaries which Setup is about to install fresh.
+  PsCmd :=
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' +
+    '$old = ''' + SafeOld + '''; $new = ''' + SafeNew + '''; ' +
+    'New-Item -ItemType Directory -Force -Path $new | Out-Null; ' +
+    '& robocopy $old $new /E /R:2 /W:1 /XD ''ComputerRoom_Data'' ''agent'' /XF ''ComputerRoom.exe'' ''UnityPlayer.dll'' ''UnityCrashHandler64.exe'' ''dstorage.dll'' ''dstoragecore.dll'' ''USER_GUIDE.md'' ''USER_GUIDE.pdf'' ''unins*.*'' | Out-Null; ' +
+    'if ($LASTEXITCODE -ge 8) { exit 10 }; ' +
+    '$appData = Join-Path $env:USERPROFILE ''AppData\LocalLow\ComputerRoom\ComputerRoom''; ' +
+    'if (Test-Path $appData) { ' +
+      '$oldJson = $old.Replace(''\'', ''\\''); $newJson = $new.Replace(''\'', ''\\''); ' +
+      'Get-ChildItem -Path $appData -Recurse -Filter ''*.json'' -ErrorAction SilentlyContinue | ForEach-Object { ' +
+        'try { ' +
+          '$txt = [System.IO.File]::ReadAllText($_.FullName); ' +
+          '$upd = $txt.Replace($oldJson, $newJson).Replace($old, $new); ' +
+          'if ($upd -ne $txt) { [System.IO.File]::WriteAllText($_.FullName, $upd, [System.Text.UTF8Encoding]::new($false)); } ' +
+        '} catch {} ' +
+      '}; ' +
+    '}; ' +
+    'Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue; ' +
+    'exit 0"';
+
+  if (not Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
+  begin
+    ErrorMsg := 'Could not complete migration from ' + OldDir + ' to ' + NewDir + ' (code ' + IntToStr(ResultCode) + '). Your original files in ' + OldDir + ' were left untouched.';
+    Result := False;
+  end;
 end;
 
 procedure InitializeWizard;
@@ -273,11 +347,11 @@ var
   I, DefaultIdx: Integer;
 begin
 #if BundleEdition == "Vm370Ce"
-  DefaultNewInstallDir := ExpandConstant('{autopf}\ComputerRoom-VM370');
+  DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom-VM370');
 #elif Str(IncludeTk5) != "0"
-  DefaultNewInstallDir := ExpandConstant('{autopf}\ComputerRoom-TK5');
+  DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom-TK5');
 #else
-  DefaultNewInstallDir := ExpandConstant('{autopf}\ComputerRoom');
+  DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom');
 #endif
 
   ExistingInstallsPage := CreateInputOptionPage(
@@ -348,13 +422,30 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  AppDir: String;
+  AppDir, MigErr: String;
 begin
   Result := '';
   AppDir := ExpandConstant('{app}');
 
-  // Force-close any hung ComputerRoom.exe or UnityCrashHandler64.exe running out of the target folder
+  // Force-close any hung ComputerRoom.exe or UnityCrashHandler64.exe running out of the target or old folder
   TerminateRunningAppInDir(AppDir);
+  if MigrateFromOldDir <> '' then
+    TerminateRunningAppInDir(MigrateFromOldDir);
+
+  // If migrating out of Program Files, copy mvs-tk5 / VM370CE.V1.R1.2 / custom folders safely before installing
+  if (MigrateFromOldDir <> '') and (CompareText(RemoveBackslashUnlessRoot(MigrateFromOldDir), RemoveBackslashUnlessRoot(AppDir)) <> 0) then
+  begin
+    if not MigrateOldInstallData(MigrateFromOldDir, AppDir, MigErr) then
+    begin
+      Result := MigErr;
+      Exit;
+    end;
+    // Preserve the freshly migrated mainframe OS folders so Setup does not overwrite them with blank copies
+    if HasExistingTk5(AppDir) then
+      KeepExistingTk5 := True;
+    if HasExistingVm370(AppDir) then
+      KeepExistingVm370 := True;
+  end;
 
 #if BundleEdition == "Vm370Ce"
   if WizardSilent and WizardIsComponentSelected('vm370') and HasExistingVm370(AppDir) then
@@ -379,6 +470,7 @@ begin
   if (ExistingInstallsPage <> nil) and (CurPageID = ExistingInstallsPage.ID) then
   begin
     ConvertPerUserRegKey := '';
+    MigrateFromOldDir := '';
     SelIdx := ExistingInstallsPage.SelectedValueIndex;
     if (SelIdx >= 0) and (SelIdx < ExistingInstallCount) then
     begin
@@ -399,7 +491,44 @@ begin
       end;
       if ExistingInstallIsPerUser[SelIdx] then
         ConvertPerUserRegKey := ExistingInstallRegKeys[SelIdx];
-      WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+
+      // If the existing install is inside Program Files, offer to migrate it cleanly to C:\ComputerRoom*
+      if IsInsideProgramFiles(ExistingInstallDirs[SelIdx]) and (not WizardSilent) then
+      begin
+        if MsgBox(
+          'Your existing installation is inside Program Files:' + #13#10 +
+          ExistingInstallDirs[SelIdx] + #13#10#13#10 +
+          'Windows write-protects Program Files, which can cause issues with Hercules DASD, logs, and custom folders.' + #13#10#13#10 +
+          'Would you like Setup to migrate your installation (including any mvs-tk5, VM370CE.V1.R1.2, and custom folders) to:' + #13#10 +
+          DefaultNewInstallDir + ' ?' + #13#10#13#10 +
+          'Click YES to migrate cleanly (Recommended). Click NO to keep it in Program Files.',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then
+        begin
+          while IsHerculesProcessRunning do
+          begin
+            if MsgBox(
+              'Hercules is currently running!' + #13#10#13#10 +
+              'Please shut down Hercules cleanly before migrating your mainframe DASD and files, then click RETRY.' + #13#10 +
+              '(Or click CANCEL to keep your installation in Program Files for now.)',
+              mbError, MB_RETRYCANCEL) <> IDRETRY then
+            begin
+              MigrateFromOldDir := '';
+              WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+              Exit;
+            end;
+          end;
+          MigrateFromOldDir := ExistingInstallDirs[SelIdx];
+          WizardForm.DirEdit.Text := DefaultNewInstallDir;
+        end
+        else
+        begin
+          WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+        end;
+      end
+      else
+      begin
+        WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+      end;
     end
     else
     begin
@@ -488,6 +617,8 @@ begin
     S := S + MemoDirInfo + NewLine + NewLine
   else
     S := S + 'Destination location:' + NewLine + Space + AppDir + NewLine + NewLine;
+  if MigrateFromOldDir <> '' then
+    S := S + 'Migration:' + NewLine + Space + 'Migrating mainframe & custom data from ' + MigrateFromOldDir + ' to ' + AppDir + NewLine + NewLine;
   if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
   if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;
 #if BundleEdition == "Vm370Ce"
