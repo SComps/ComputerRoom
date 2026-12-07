@@ -1,158 +1,248 @@
-# IBM System/370 Computer Room — User Guide
+# IBM Mainframe Computer Room — New User Manual (v1.2)
 
-Welcome to the **IBM System/370 Computer Room** interactive raised-floor data center simulator. Walk around the computer center, inspect classic mainframe hardware, and interact directly with a live **Hercules** mainframe instance (or explore in Offline Simulation mode).
-
----
-
-## 0. Quick Start (Bundled MVS TK5 & First-Time Setup)
-
-On first launch, Computer Room opens the **First-Time Setup Wizard**:
-- **Bundled MVS 3.8j TK5 (Zero-Config Recommended)**: If an `mvs-tk5` folder is present alongside Computer Room (containing `mvs.bat` / `mvs` and `conf/tk5.cnf`), click **Start Bundled MVS TK5 & Enter Room**. Computer Room will automatically:
-  1. Check whether Hercules is already running (via both HTTP port `8038` and process check so it never launches a duplicate instance).
-  2. Launch `mvs.bat` (Windows, minimized console window) or `./mvs` (Linux/macOS) if not already running, and wait until Hercules HTTP is ready while MVS 3.8j TK5 IPLs on `0390`.
-  3. Configure Hercules HTTP (`http://127.0.0.1:8038`), TN3270 (`:3270`), and the local `tape`, `jcl`, `pch`, and `prt` folders.
-  4. Sync all discovered TK5 DASD, 3420 tape, 3505/3525 card, 1403 printer, `0009` console, `0010` MVS Master Console (`LU=CONSOLE` via `local_conf/01`), and `00C0`–`00C6` VTAM 3279 terminals.
-  - On future launches, if Bundled MVS TK5 is configured and not yet running, Computer Room starts it automatically.
-  - You can also switch live between external Hercules and Bundled MVS TK5 anytime via **`F10` Settings** without restarting Computer Room.
-- **Custom / External Hercules**: Enter your existing Hercules HTTP URL (e.g., `http://10.10.10.101:8038`), optional HTTP auth, and optional Flashback URL, then click **Connect to Custom Hercules**.
-- **Offline Simulation**: Click **Run Without Hercules (Offline)** to explore the computer room without a Hercules backend.
-- **Note**: Exiting Computer Room (via the **Exit Door** or `F10`) closes only the 3D viewer — your Hercules instance remains running.
+Welcome to **IBM Mainframe Computer Room**, an interactive 3D raised-floor data center simulator for **Hercules** (MVS 3.8j TK5, VM/370 Community Edition, z/OS ADCD, and custom System/370 or IBM Z setups). Walk the floor, operate live 3270 terminals, mount 9-track tapes, submit JCL card decks, view greenbar PDF printouts, and design your own custom computer room layout.
 
 ---
 
-## 1. Controls & Navigation
+## 1. Choosing an Edition & Installing
 
-### Walking & Looking
-| Action | Keyboard & Mouse | Xbox Controller |
+Three editions are published for **Windows (x64)** and **Linux (x64)**:
+
+| Edition | Includes | Best For |
 | :--- | :--- | :--- |
-| **Walk / Strafe** | `W`, `A`, `S`, `D` or Arrow Keys | **Left Stick** |
-| **Sprint** | Hold `Left Shift` | Press **Left Stick (L3)** |
-| **Look Around** | Move **Mouse** | **Right Stick** |
-| **Interact with Device** | `E` or **Left Mouse Click** | **`A` Button** |
-| **Close Open Panel** | `Esc` | **`B` Button** |
-| **Open / Close Settings & Exit Menu** | `F10` | **`Start` Button** |
-| **Exit Computer Room** *(Hercules stays running)* | Walk to the **South Wall Entry/Exit Door** (`E`/Click) → **Leave**, or `F10` → **Exit** | **`A`** at the **Exit Door**, or **`Start`** → **Exit** |
-| **Free / Re-lock Mouse Cursor** | `Esc` (to free) / Left-Click viewport (to re-lock) | *(Not required)* |
+| **Full MVS TK5** | 3D Viewer + bundled **MVS 3.8j TK5** + Sidecar Agent | First-time users wanting a zero-config MVS mainframe |
+| **VM/370-CE** | 3D Viewer + bundled **VM/370 Community Edition** + Sidecar Agent | VM/370 & CMS users |
+| **Viewer-Only** | 3D Viewer + Sidecar Agent *(no mainframe OS)* | Connecting to an existing local or remote Hercules server, or upgrading an existing install without a large download |
 
-### Quick-Teleport Station Hotkeys
-Jump directly to any hardware station without walking:
+### Windows Installation
+- **Setup Installer (`ComputerRoom-Setup-*.exe`)**:
+  - Run the installer. If any previous Computer Room installation (any edition) is detected, Setup displays **Existing Computer Room Installations Detected** so you can upgrade it in place or choose a new folder.
+  - Setup always displays the **Select Destination Location** screen.
+  - When upgrading over an existing `mvs-tk5` or `VM370CE.V1.R1.2` installation, Setup prompts you to **keep your existing mainframe folder untouched** (preserving your DASD volumes, tapes, JCL, and configs).
+  - Any custom folders you place inside the install directory (such as your own Hercules distributions, tapes, or JCL) are **preserved on install, upgrade, and uninstall**.
+- **Portable ZIP (`ComputerRoom-Windows-Portable-*.zip`)**: Extract anywhere user-writable (for example `C:\Games\ComputerRoom` or `D:\ComputerRoom`) and run `ComputerRoom.exe`.
 
-| Key / Button | Destination Station |
-| :--- | :--- |
-| **`1`** or **D-Pad Up** | **IBM System/370 Mainframe** |
-| **`2`** | **System Operator Console (`3215` / `3270`)** |
-| **`3`** or **D-Pad Right** | **IBM 3420 Magnetic Tape Drive Bank** |
-| **`4`** or **D-Pad Down** | **IBM 2540 / 3505+3525 Card Reader / Punch** |
-| **`5`** or **D-Pad Left** | **IBM 3279 Color Display Terminals** |
-| **`6`** | **IBM 1403 Model N1 Line Printer** |
-| **`7`** | **IBM 3350 / 3380 / 3390 / 2314 DASD Storage Wing** |
-| **`8`** | **MVS Master Console 3279 (`0010`, LU=`CONSOLE`)** |
+### Linux Installation
+- Extract `ComputerRoom-Linux-x64-*.tar.gz` to a folder in your home directory (for example `~/ComputerRoom`) and run `./ComputerRoom.x86_64` (or the included launcher script).
 
 ---
 
-## 2. How to Interact with Devices
+## 2. Where Files Are Stored
 
-Aim the small center-screen reticle at any cabinet or workstation within reach (about 4 meters). The unit's highlight trim illuminates and a bottom-center prompt appears showing its CUU address and live status. Press **`E`** (or **Left-Click** / Xbox **`A`**) to open its control panel.
+### Application Folder (`{install_dir}`)
+- **Windows default folders**:
+  - TK5 edition: `%LOCALAPPDATA%\Programs\ComputerRoom-TK5` *(or `C:\Program Files\ComputerRoom-TK5` if installed for all users)*
+  - VM/370-CE edition: `%LOCALAPPDATA%\Programs\ComputerRoom-VM370`
+  - Viewer-Only edition: `%LOCALAPPDATA%\Programs\ComputerRoom`
+- **Key subfolders inside `{install_dir}`**:
+  - `ComputerRoom.exe` / `ComputerRoom.x86_64` — main 3D application
+  - `mvs-tk5/` *(TK5 bundle)* or `VM370CE.V1.R1.2/` *(VM/370-CE bundle)* — bundled Hercules OS, DASD, `tape/`, `jcl/`, `prt/`, `pch/`, and `log/`
+  - `agent/` — local copy of `ComputerRoom.Agent` (the remote Sidecar Agent)
+  - `USER_GUIDE.md` — this manual
 
-### IBM System/370 Mainframe
-- **System/370 Control Panel Tab**:
-  - Displays the active Era Profile, live Hercules architecture mode (`S/370`, `ESA/390`, or `z/Arch`), live PSW wait/active state, and running state.
-  - Enter an IPL CUU address (e.g., `0390` for TK5 or `0150` for MVS/CE) and click **IPL**, or use **Start CPU**, **Stop CPU**, and **Discover & Sync Devices**.
-  - **System Shutdown (MVS TK5 / Hercules)**: Click **Shutdown MVS (TK5)...** and confirm to run either TK5's full graceful MVS shutdown (`script scripts/shutdown`, ~30–60s) or an immediate Hercules `exit` without leaving the room.
-- **Discovered Hercules Device Inventory Tab**:
-  - Lists **every** device returned by Hercules `devlist` (Consoles, Tape Drives, Card Readers/Punches, Printers, Terminals, DASD) with a real-time filter box by CUU, device type, category, or attached filename.
+### User Settings, Profiles & Logs
+Your settings, profiles, saved terminal connections, and custom floor plans are stored **outside** the application folder so upgrades never erase them:
 
-### System Operator Console (`3215-C` / `3270`)
-- Displays all configured Hercules console devices (e.g., `0009 3215-C` and `0010 3270 GROUP=CONSOLE`).
-- **Live Hercules Syslog**: Automatically refreshes every 2 seconds while the panel is open (toggleable via **Live Auto-Refresh (2s)** or manual **Refresh Syslog**).
-- **Command Entry**:
-  - Type any Hercules command (e.g., `devlist`, `archmode`, `cpu`, `version`) or MVS operator command prefixed with `/` (e.g., `/d a,l`, `/d u,tape`, `/d t`).
-  - Press **`Enter`** or click **Send** to execute.
-  - Use the **`▲` / `▼`** buttons beside the input box to cycle through your command history.
-
-### IBM 3420 Magnetic Tape Drives (`0100`–`0103`, `0310`–`0313`)
-- Lists all `.aws` and `.het` tape image files found in your configured **Tape Directory** (automatically reading and displaying the `VOL1` tape volume label when present).
-- Select a tape file and click **Mount Selected Tape** to issue `devinit <cuu> "<filepath>"` to Hercules. Mounted drives illuminate their green **Ready LED** and spin their 3D tape reels.
-- Click **Dismount / Unload** to issue `devinit <cuu> *`.
-
-### IBM 2540 / 3505+3525 Card Reader & Punch (`000C`, `001A`, `001C`, `000D`, `001D`)
-- **Card Reader Tab**:
-  - Choose any discovered Hercules reader (automatically detects `sockdev` TCP socket readers like `000C` on port `3505` ASCII or `001A` on port `3506` EBCDIC, as well as file-based readers like `001C`).
-  - Browse `.jcl`, `.txt`, `.crd`, `.ebcdic`, and `.deck` files in your **Card Reader Directory**.
-  - Preview 80-column card images with **Preview/Send as EBCDIC CP037** toggle, then click **Submit Selected Deck**.
-- **Card Punch Tab**:
-  - Browse punched output files in your **Card Punch Directory** and inspect them in 80-column ASCII or EBCDIC CP037 format.
-
-### IBM 1403 Model N1 Line Printer (`000E`, `000F`, `0015`)
-- **Flashback Web Printer**: Click **Open Flashback PDF Portal** to launch your configured Flashback URL (default `https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1`) in your web browser.
-- **Local Printer Output Fallback**: Browse local `.txt`, `.prt`, `.log`, `.out`, or `.pdf` files in your **Printer Output Directory**, tail 132-column listings in-app, or click **Open PDF in Viewer** for local PDF printouts.
-
-### IBM 3350 / 3380 / 3390 / 2314 DASD Storage Wing
-- Each dual-spindle cabinet displays its bound Hercules DASD volumes (CUU address, model, backing image path, online status, and total I/O count) plus a `/d u,dasd,online` quick button.
-- When syncing with a Hercules instance that has more DASD volumes than the default 6 cabinets, the room **automatically spawns additional cabinets and enlarges the raised floor, walls, and ceiling** to fit.
-
-### IBM 3279 Color Display Terminals (`0400`+) — Built-in `j3270`
-- **Live on Startup**: When connected to Hercules, each 3279 workstation automatically starts its built-in `j3270` session (connecting to Hercules' IP and auto-discovered `cnslport` / device port, e.g., `10.10.10.101:3270`) and displays the live 24×80 7-color MVS/CE screen directly on the 3D CRT monitors as soon as you enter the room.
-- **Instant Terminal Interaction**: Press **`E`** / **Left-Click** / Xbox **`A`** on any 3279 workstation to open directly into the live `j3270` terminal window (auto-connecting immediately if not already connected).
-- **Keyboard & 3270 AID Keys**: Type directly on your keyboard (`Tab`, `Backspace`, Arrow Keys, `Enter` or `Right Ctrl` for 3270 ENTER, `F1`–`F12`) or click the on-screen **`Enter`**, **`Clear`**, **`Tab`**, **`PA1`**, **`PA2`**, and **`PF1`–`PF12`** buttons. *(Ported from `j3270` / `lib3270j` under the Unlicense.)*
+- **Windows**: `%USERPROFILE%\AppData\LocalLow\ComputerRoom\ComputerRoom\`
+  - Active config: `computer_room_config.json` *(or `tk5\`, `vm370\` edition subfolders)*
+  - Saved profiles: `profiles\<ProfileName>.json`
+  - Unity log (for troubleshooting): `Player.log`
+- **Linux**: `~/.config/unity3d/ComputerRoom/ComputerRoom/`
 
 ---
 
-## 3. Settings & Hercules Configuration (`F10` / Xbox `Start`)
+## 3. Hercules & Your System `PATH`
 
-Press **`F10`** (or **`Start`** on an Xbox controller) at any time to configure:
-- **Hercules HTTP URL**: Default `http://10.10.10.101:8038` (change to any local or remote Hercules HTTP server).
-- **HTTP Auth User / Pass**: Optional HTTP Basic Auth credentials if enabled in `hercules.cnf`.
-- **Tape Dir (`.aws`/`.het`)**: Default `E:\ComputerRoom\ExternalData\Tapes`.
-- **Card Reader Dir / Card Punch Dir**: Default `E:\ComputerRoom\ExternalData\Cards\Reader` & `...\Punch`.
-- **Printer Output Dir**: Default `E:\ComputerRoom\ExternalData\Printers`.
-- **Flashback Web URL**: Default `https://zospi.nmare.net/printer/?printer=MVS&subuser=PRINTER1` (clear this field if you do not use Flashback).
-- **Auto-connect built-in `j3270` terminals on startup**: Automatically connects 3279 workstations to Hercules' IP and discovered 3270 port when the room opens so their 3D CRT monitors display live MVS/CE screens right away.
-- **Optional External Terminal**: Leave blank to use built-in `j3270`, or specify an optional `.exe` / `.jar` path if you also want an external terminal launcher button.
-- **Force Offline Simulation Mode**: Explore and test all device panels without connecting to a live Hercules server.
-- **Keep showcase cabinets visible**: Keeps empty showcase cabinets visible even when Hercules reports fewer devices.
+### When Hercules Needs to Be in Your `PATH`
+- **Bundled MVS TK5 (Windows)**: Includes its own Hercules binary inside `mvs-tk5\hercules\windows\`, so no `PATH` setup is needed.
+- **Bundled VM/370-CE, Linux, or Custom Local Hercules Installs**: Startup scripts such as `vm370ce.cmd`, `vm370ce`, or custom `./mvs` scripts often invoke `hercules` directly without a full path. **If `hercules` is not on your system `PATH`, those scripts will fail to launch Hercules.**
 
-Click **Save & Discover Devices from Hercules** to persist changes and immediately re-sync the room. Settings are saved to:
-`%USERPROFILE%\AppData\LocalLow\<CompanyName>\ComputerRoom\computer_room_config.json`
+### How to Check & Add `hercules` to `PATH`
+1. Open a terminal / PowerShell and run:
+   ```text
+   hercules --version
+   ```
+   If a Hercules version prints, `hercules` is already in your `PATH`.
+2. **Windows (add to User `PATH`)**:
+   - Open **Start** → search **"Edit environment variables for your account"**.
+   - Select **`Path`** under *User variables* → **Edit** → **New** → add the folder containing `hercules.exe` (for example `C:\hercules\bin` or `C:\Program Files\Hercules`).
+   - Click **OK** and restart Computer Room.
+3. **Linux (add to `~/.bashrc` or `~/.profile`)**:
+   ```bash
+   export PATH="/usr/local/bin:/opt/hercules/bin:$PATH"
+   ```
+   *(Or install Hercules via your package manager / SDL-Hyperion `.deb`/`.rpm` so it is installed directly into `/usr/bin/hercules`.)*
 
-### Room Details, Cabinet Labels, Audio & Patch the Computer Room Cat
-- **Dymo Embossed Cabinet Labels**: Every mainframe and peripheral cabinet carries a 3D Dymo embossed labeler tape strip on its front bezel that dynamically displays its live Hercules CUU address and model (crimson red for the `0010` MVS Master Console, IBM blue for DASD cabinets, and classic black for consoles, terminals, tape drives, card units, and printers).
-- **Spatialized Hardware Audio**: Listen for the low S/370 mainframe hum, 1403 line printer chain clatter, 2540 card reader feed, whisper-quiet 3420 tape reels, and DASD seek rattle when devices perform real Hercules I/O.
-- **Patch (Resident Computer Room Cat)**: Keep an eye out for Patch roaming the aisles, meowing politely when he stops in front of you, or hopping onto warm cabinets (like the 1403 printer or 2540 card unit) for a nap — if the printer or card reader activates while he's sleeping on it, he'll jump up, yowl in surprise, and sprint away!
-
----
-
-## 4. Building & Packaging (Windows Installer & Linux)
-
-### Automatic Post-Build Packaging
-Whenever you build in Unity (**File → Build Profiles → Build**), `Tk5BuildPostProcessor` automatically copies `mvs-tk5/` (incrementally, skipping unchanged DASD files) and `USER_GUIDE.md` into the build output folder so every build is a complete, ready-to-run package. You can toggle this via **Tools → Computer Room → Include Bundled MVS TK5 in Builds**.
-
-### One-Command Windows Build & Installer (`Packaging/`)
-The project includes a complete Windows build and **Inno Setup 6** installer pipeline in `Packaging/`:
-- `Packaging/ComputerRoom.iss` — Inno Setup 6 installer script producing `Releases/ComputerRoom-Setup.exe` (installs `ComputerRoom.exe`, `USER_GUIDE.md`, optional/default **Bundled MVS 3.8j TK5** with user-writable permissions on `mvs-tk5/`, Start Menu & Desktop shortcuts, and clean uninstaller).
-- `Packaging/Build-And-Package-Windows.ps1` — PowerShell automation script that builds Windows x64 via Unity (or reuses your latest build with `-SkipUnityBuild`), verifies `mvs-tk5/`, creates `Releases/ComputerRoom-Windows-Portable.zip`, and compiles `Releases/ComputerRoom-Setup.exe`.
-
-**To install Inno Setup 6 (one-time prerequisite on Windows):**
-```powershell
-winget install --id JRSoftware.InnoSetup -e
+### Required Hercules HTTP Configuration
+Computer Room discovers live devices and telemetry through Hercules' built-in HTTP server (default port **`8038`**). Make sure your Hercules `.cnf` file contains:
+```text
+HTTPPORT 8038 NOAUTH
 ```
+*(If you enable HTTP Basic Auth in Hercules, enter the username and password in **`F10` → Hercules & Dirs**.)*
 
-**To build & package from PowerShell:**
-```powershell
-# Full automated build (close Unity Editor first if running batchmode):
-.\Packaging\Build-And-Package-Windows.ps1
+---
 
-# Or package your already-built Unity output in Builds\Windows\:
-.\Packaging\Build-And-Package-Windows.ps1 -SkipUnityBuild
+## 4. First-Time Setup & Multi-System Profiles (`F10`)
+
+On first launch, the **First-Time Setup Wizard** lets you:
+1. **Start Bundled MVS TK5 / VM/370-CE** *(recommended if bundled)* — automatically checks if Hercules is already running on port `8038`, starts it if needed, configures directories, and populates the room.
+2. **Connect to a Custom / Remote Hercules** — enter your Hercules HTTP URL (e.g., `http://192.168.1.10:8038`), directories (or Sidecar Agent details), and click **Save & Discover**.
+3. **Continue Offline** — explore the room in Offline Simulation mode without Hercules.
+
+### Switching Between Multiple Mainframes (`F10` → Profiles)
+Press **`F10`** anytime to open Settings:
+- **Profiles Tab**: Create, clone, switch, or delete separate profiles (for example **MVS TK5**, **VM/370-CE**, and **Remote z/OS ADCD**). Each profile saves its own Hercules URL, directories, Sidecar credentials, SCP prefix (`/` for TK5/VM or `.` for z/OS), hardware era (`Auto`, `System/370`, or `IBM Z`), and **its own custom floor plan**.
+- **Audio & Room Tab**: Adjust Master, Printer, Fan, and Cat volumes, toggle the **Operator Alert Beacons**, or **enable/disable Patch the Cat** (disabling Patch hides him completely with zero CPU/GPU overhead).
+
+> **Note:** Leaving Computer Room (via the **South Exit Door** or **`F12`**) closes only the 3D viewer—your Hercules mainframe continues running unless you explicitly shut it down from the Mainframe CPU panel.
+
+---
+
+## 5. Controls & Navigation
+
+| Action | Keyboard & Mouse | Gamepad (Xbox / PS) |
+| :--- | :--- | :--- |
+| **Walk / Strafe** | `W`, `A`, `S`, `D` or Arrow Keys | Left Stick |
+| **Sprint** | Hold `Left Shift` | Press Left Stick (`L3`) |
+| **Look Around / Zoom** | Mouse Move / Mouse Wheel *(Middle-Click resets zoom)* | Right Stick |
+| **Interact (2D Panel)** | `E` or Left-Click | `A` / `Cross` |
+| **Focus 3D Screen (Direct Type)** | `T` or Right-Click *(on 3279/3472 or `0009` Console)* | `Y` / `Triangle` |
+| **Open / Close Floor Plan Map** | `M` | — |
+| **Toggle Night-Shift (Lights-Out)** | `L` | — |
+| **Quick-Teleport Stations** | Keys `1`–`8` | D-Pad |
+| **Settings Menu** | `F10` | `Start` / `Options` |
+| **Exit Prompt** | `F12` | `View` / `Select` |
+| **Close Panel / Step Back** | `Esc` | `B` / `Circle` |
+
+---
+
+## 6. Interacting with Mainframe Devices
+
+Aim the center reticle at any unit (within ~4 meters) and press **`E`** (2D control panel) or **`T` / Right-Click** (3D direct-type focus on terminals and the `0009` console).
+
+### Mainframe CPU (`S/370` or `IBM Z`)
+- View live architecture mode (`S/370`, `ESA/390`, `z/Arch`), MIPS, SIO/s, PSW state, and full discovered Hercules device inventory.
+- Enter an IPL address (e.g., `0390` for TK5, `0141` for VM/370-CE) and click **IPL**, or use **Start CPU**, **Stop CPU**, and **Shutdown**.
+
+### Operator Console (`0009`) & Master Console (`0010` / `0700` / `0060`)
+- **`0009` Hercules Console**: Type Hercules commands (`devlist`, `archmode`, `cpu`) or OS commands prefixed with `/` or `.` directly on the live 24-line CRT screen (both in 3D Focus and 2D Window). Use **Up/Down Arrows** for command history.
+- **Right-Hand S/370 Formica Counter**: Hosts the Master Console (`0010`) when defined, or automatically seats your first user 3270 terminal on systems like VM/370-CE.
+
+### 3279 / 3472 Terminals (Built-in `j3270`)
+- Connect to your local Hercules TN3270 port or any external mainframe host (`[lu@]host[:port]`). Save favorite connections and switch terminal models (`Mod 2`–`Mod 5`) or visual cabinet styles (`3278`, `3279`, `3472`).
+- **3270 Keyboard Shortcuts (work in both 3D Focus and 2D Window)**:
+
+| Key | 3270 Function | Key | 3270 Function |
+| :--- | :--- | :--- | :--- |
+| `Enter` / `Right Ctrl` | **ENTER** | **`Alt+C`** or `Pause` | **CLEAR** *(clears VM/370 `MORE...` / `HOLDING`)* |
+| `Tab` / `Shift+Tab` | Next / Previous Field | **`Alt+1` / `Alt+2` / `Alt+3`** | **PA1 / PA2 / PA3** *(VM CP break, attention)* |
+| `F1`–`F12` | **PF1–PF12** | **`Alt+R`** | **RESET** *(unlock keyboard)* |
+| `Shift+F1`–`F12` | **PF13–PF24** | **`Alt+S`** | **SYSREQ** |
+| `PageUp` / `PageDown` | **PF7 / PF8** | **`Alt+A`** | **ATTN** |
+| `Home` / `End` | Home / Erase EOF | **`Alt+E`** / **`Alt+I`** | **Erase EOF** / **Erase Input** |
+| `Insert` / `Delete` | Insert Mode / Delete | `Esc` | Step back out of 3D Focus |
+
+- **IND$FILE File Transfer** (2D Terminal Window): Click **IND$FILE** to **Send (PUT)** *(amber)* or **Receive (GET)** *(blue)* files with TSO/CMS. After a successful transfer, the drawer auto-hides with a HUD confirmation toast, and the host dataset/member field clears after a Send to help prevent accidental overwrites.
+
+### 3420 Tape Drives & 3494 Automated Tape Library
+- Browse `.aws` / `.het` images in your Tape Directory (or remote Sidecar `tapes` root), inspect `VOL1` labels, **Mount** (`devinit`), or **Dismount / Unload**.
+
+### 3505 Card Reader & 3525 Card Punch
+- Submit `.jcl` / `.crd` / `.deck` files to either `sockdev` TCP readers (e.g., port `3505`/`3506`) or file-based readers with optional EBCDIC CP037 preview. Inspect punched card output on the 3525 Card Punch.
+
+### 1403 / 3211 Line Printers & 3287 Cluster Printers
+- Completed print jobs automatically render to **greenbar PDFs** (1403/3211) or **plain tractor-paper PDFs** (3287) and can be read in-app using the built-in **PDFium PDF Viewer** (with page jump, zoom, and external open).
+- Continuous log printers (such as `hardcopy.log`) automatically keep a lightweight **4-page (264-line) rolling buffer** in the viewer without modifying the log file on disk or generating fragment PDFs.
+
+### DASD Storage Wing & Patch the Cat
+- **DASD Cabinets**: Inspect bound volumes, CUU addresses, online status, and I/O counts.
+- **Patch the Cat**: Press **`E`** to pet Patch, **`T` / Right-Click** to pick him up, and **`T` / Right-Click** again to set him down on a desk, cabinet top, or floor. You can disable Patch anytime in **`F10` → Audio & Room**.
+
+---
+
+## 7. Floor Plan Map & Custom Room Editor (`M` Key)
+
+Press **`M`** while roaming to open the live **Computer Room Floor Plan** (press **`M`** or **`Esc`** again to close).
+
+### View Mode (Default)
+- Displays a live top-down blueprint of your room's exact dimensions, every active Hercules device (color-coded by category with CUU labels), your **`YOU`** position and facing direction, and **`Patch`**.
+- **Click-to-Teleport**: Hover over any device to read its live status; **left-click** it to teleport directly in front of it.
+
+### Edit Layout Mode (`Edit Layout` Button)
+Click **`Edit Layout`** in the top-right of the Floor Plan window to customize the room for the **currently active profile**:
+- **Move Devices & Floor Props**: **Left-drag** any device or floor prop (`0.5m` raised-floor tile snap; hold **`Shift`** for `0.1m` fine positioning). Objects automatically prevent overlapping each other.
+- **Rotate 90°**: **Right-click** any rotatable item (or select it and press **`R`**). A **bright cyan bar + pointer nub** (gold when selected) marks the **front face** of every unit so you can orient cabinets accurately.
+- **S/370 Formica Counter Anchoring**: In System/370 mode, the `0009` Console and right-counter terminal are anchored to the S/370's twin Formica counters—drag or rotate the **S/370 CPU** to move the entire mainframe + counters + terminals together.
+- **Move Wall-Hanging Props**: Left-drag any of the 7 wall-hanging props (`Pin-up Poster`, `Dartboard`, `Schedule Board`, `No Smoking Sign`, `S/370 Architecture Chart`, `Temp/Humidity Recorder`, `Tile Puller`)—they automatically snap flush to the nearest **North, West, or East** wall and face cleanly into the room.
+- **Resize the Room**: Use **`Width - / +`**, **`Depth - / +`**, or **`Auto`** in the right sidebar (`16m–44m` × `14m–38m`).
+- **Show / Hide Built-in Props**: Uncheck any of the 14 built-in props in the sidebar checklist (or select a prop and press **`Delete`**) to declutter your room.
+- **Add Atmospheric IBM Props (`+ Add Atmospheric IBM Prop`)**: Spawn extra classic IBM hardware cabinets (**IBM 3272 Control Unit**, **IBM 3174 Establishment Controller**, **IBM 3803 Tape Control Unit**, **IBM 3705 Comm Controller**). Select an added prop and click **Remove** (or press **`Delete`**) to delete it.
+- **Per-Profile Persistence & Reset**: Every edit saves automatically to the active profile so each mainframe profile can have its own unique layout. Click **Reset to Default Layout** (twice to confirm) to restore the default layout anytime.
+
+---
+
+## 8. Installing & Using the Remote Sidecar Agent (`ComputerRoom.Agent`)
+
+If Hercules runs on a **different machine** (for example a Linux server, Raspberry Pi / DietPi, or another Windows PC), **`ComputerRoom.Agent`** lets Computer Room securely browse, upload, create, and tail remote `tapes`, `cards`, `punch`, and `printouts` files **without** setting up SMB/NFS file shares.
+
+All session traffic uses **X25519 ECDH + HKDF-SHA256** authentication and **AES-256-CBC Encrypt-then-MAC (`CRENC1`)** encryption. Live **`dasd/` directories are intentionally blocked by design**.
+
+### Security Checklist (Before Starting the Agent)
+1. **Use a dedicated, least-privilege OS account** (never `root` on Linux, never `Administrator`/`SYSTEM` on Windows) with permissions **only** on `tapes`, `cards`, `punch`, and read-only on `printouts` (never `dasd`).
+2. **Restrict `AllowedClientIps`** in `agent.config.json` to your Computer Room PC's IP/CIDR.
+3. **Generate a strong random `ApiToken`** (32+ characters; the agent refuses requests if left at the placeholder).
+4. **Never expose port `8039` to the public internet**—keep it on a trusted LAN, WireGuard/Tailscale VPN, or SSH tunnel (`ssh -L 8039:127.0.0.1:8039 user@hercules-host`).
+
+### Step 1 — Get the Agent Binary
+Download **`ComputerRoom-Agent-<version>.zip`** from the GitHub release (contains self-contained `win-x64`, `linux-x64`, and `linux-arm64` builds—no `.NET` runtime required), or use the local copy in `{install_dir}/agent/`.
+
+### Step 2 — Configure `agent.config.json`
+Copy `agent.config.example.json` to `agent.config.json` and edit it for your Hercules host:
+```json
+{
+  "BindAddress": "192.168.1.10",
+  "Port": 8039,
+  "ApiToken": "REPLACE-WITH-48-HEX-CHAR-RANDOM-TOKEN",
+  "AllowedClientIps": [ "127.0.0.1", "::1", "192.168.1.50" ],
+  "MaxUploadBytes": 536870912,
+  "AllowSymlinks": false,
+  "Roots": {
+    "tapes": "/opt/hercules/tape",
+    "cards": "/opt/hercules/jcl",
+    "punch": "/opt/hercules/pch",
+    "printouts": "/opt/hercules/prt"
+  }
+}
 ```
+Generate a random token:
+- **Linux**: `openssl rand -hex 24`
+- **Windows (PowerShell)**: `-join ((1..24) | ForEach-Object { '{0:x2}' -f (Get-Random -Max 256) })`
 
-### Manual Windows Build (`x86_64`)
-1. In Unity Editor, run **Tools → Computer Room → Rebuild All Prefabs & Scene** if scene/prefabs changed.
-2. Open **File → Build Profiles** (`Ctrl+Shift+B`), select **Windows (Intel 64-bit / x86_64)**, and click **Build** into `E:\ComputerRoom\Builds\Windows`.
-3. Launch `ComputerRoom.exe` (or run `.\Packaging\Build-And-Package-Windows.ps1 -SkipUnityBuild` to generate the installer).
+### Step 3 — Install & Start the Service
+- **Linux (`linux-x64` or `linux-arm64`, check with `uname -m`)**:
+  ```bash
+  sudo mkdir -p /opt/computerroom-agent
+  sudo cp ComputerRoom.Agent agent.config.json /opt/computerroom-agent/
+  sudo cp computerroom-agent.service /etc/systemd/system/
+  sudo chmod +x /opt/computerroom-agent/ComputerRoom.Agent
+  sudo useradd --system --no-create-home --shell /usr/sbin/nologin cragent
+  sudo chown -R cragent:cragent /opt/computerroom-agent
+  sudo chmod 600 /opt/computerroom-agent/agent.config.json
+  sudo systemctl daemon-reload && sudo systemctl enable --now computerroom-agent
+  ```
+- **Windows (`win-x64`)**:
+  - Extract `win-x64\` and `agent.config.json` to a folder such as `C:\ProgramData\ComputerRoomAgent\`, edit `agent.config.json`, then run `.\install-windows-service.ps1` from an elevated PowerShell window (or run `ComputerRoom.Agent.exe` directly in a terminal for testing).
 
-### Linux (`x86_64`)
-1. In **Unity Hub**, install **Linux Build Support (Mono)** under **Installs → `6000.6.10f1` → Add modules**.
-2. Open **File → Build Profiles → Linux (`x86_64`)** and click **Build** into `E:\ComputerRoom\Builds\Linux`.
-3. On the target Linux machine (Vulkan or OpenGL 4.5+ GPU drivers), run `chmod +x ComputerRoom.x86_64 mvs-tk5/mvs mvs-tk5/mvs_ipl` and launch `./ComputerRoom.x86_64`.
-4. Config and default `ExternalData/` folders are automatically created under `~/.config/unity3d/ComputerRoom/ComputerRoom/` (customizable anytime via **`F10` Settings**).
+### Step 4 — Connect Computer Room to the Agent
+1. In Computer Room, press **`F10` → Hercules & Dirs** and scroll to **Remote Sidecar Agent**.
+2. Enter **Sidecar Host** (leave blank if same IP as your Hercules HTTP URL), **Sidecar Port** (`8039`), and **Sidecar API Token** (matching `ApiToken` in `agent.config.json`).
+3. Click **Save & Discover Devices**—a green Sidecar status confirms connection. You can now browse remote files and upload local tapes/JCL decks directly from the 3420 Tape Drive and 3505 Card Reader panels (with HUD completion toasts).
+
+---
+
+## 9. Quick Troubleshooting
+
+- **Bundled VM/370-CE or custom script fails to start Hercules**: Verify `hercules --version` works in a terminal and that Hercules' `bin` folder is on your system `PATH`.
+- **Cannot connect to Hercules (`http://...:8038`)**: Confirm `HTTPPORT 8038 NOAUTH` is present in your Hercules `.cnf` file and that your firewall allows port `8038` (and `3270` for terminals).
+- **Windows Desktop shortcut pauses and doesn't open**: Right-click `ComputerRoom.exe` directly in your install folder (or check Windows Defender / SmartScreen and `%USERPROFILE%\AppData\LocalLow\ComputerRoom\ComputerRoom\Player.log`).
+- **Upgrading without losing DASD/configs**: Run the Setup installer over your existing install folder and click **Yes** when prompted to keep your existing `mvs-tk5` or `VM370CE.V1.R1.2` directory.
