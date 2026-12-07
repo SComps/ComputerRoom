@@ -257,7 +257,7 @@ namespace ComputerRoom.UI
             DrawMapLandmark("EXIT", 0f, -halfD + 0.35f, 1.4f, 0.5f, halfW, halfD, roomRect, scale, new Color(0.75f, 0.22f, 0.22f, 0.85f));
 
             _mapHoverInfo = _mapEditMode
-                ? "Edit Mode: Left-drag any item to move (0.5m snap; hold Shift for fine) • Right-click or R to rotate 90°."
+                ? "Edit Mode: Left-drag to move (0.5m snap; Shift=fine) • Right-click or R to rotate 90° • Bright cyan edge/nub = Front face."
                 : "Click any device on the floor plan to teleport directly in front of it.";
 
             if (mgr != null)
@@ -629,6 +629,8 @@ namespace ComputerRoom.UI
 
             DrawMapSolidRect(r, fill);
             DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.90f));
+            if (_mapEditMode)
+                DrawMapFrontMarker(r, go.transform, selected);
             GUI.Label(r, info.ShortLabel, _mapSmallLabelStyle);
 
             if (hovered && _mapEditMode)
@@ -689,6 +691,8 @@ namespace ComputerRoom.UI
 
             DrawMapSolidRect(r, fill);
             DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.95f));
+            if (_mapEditMode)
+                DrawMapFrontMarker(r, tag.transform, selected);
             GUI.Label(r, tag.ShortLabel, _mapLabelStyle);
 
             if (hovered)
@@ -720,6 +724,8 @@ namespace ComputerRoom.UI
 
             DrawMapSolidRect(r, fillColor);
             DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.95f));
+            if (_mapEditMode)
+                DrawMapFrontMarker(r, unit.transform, selected);
 
             // Dark text on bright silver printer blocks for crisp contrast
             bool lightFill = (fillColor.r * 0.3f + fillColor.g * 0.6f + fillColor.b * 0.1f) > 0.65f;
@@ -843,6 +849,55 @@ namespace ComputerRoom.UI
             GUI.color = c;
             GUI.DrawTexture(r, _whiteTex);
             GUI.color = prev;
+        }
+
+        private void DrawMapFrontMarker(Rect r, Transform t, bool selected)
+        {
+            if (t == null)
+                return;
+
+            Vector3 fwd = t.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.001f)
+                return;
+            fwd.Normalize();
+
+            Color barCol = selected
+                ? new Color(1.0f, 0.88f, 0.22f, 1.0f)
+                : new Color(0.22f, 0.96f, 1.0f, 0.95f);
+
+            const float thick = 3.5f;
+            const float nub = 4.5f;
+            if (Mathf.Abs(fwd.z) >= Mathf.Abs(fwd.x))
+            {
+                if (fwd.z >= 0f)
+                {
+                    // Facing North (top edge of map rect)
+                    DrawMapSolidRect(new Rect(r.x + 1f, r.y, r.width - 2f, thick), barCol);
+                    DrawMapSolidRect(new Rect(r.center.x - 3f, r.y - nub, 6f, nub), barCol);
+                }
+                else
+                {
+                    // Facing South (bottom edge of map rect)
+                    DrawMapSolidRect(new Rect(r.x + 1f, r.yMax - thick, r.width - 2f, thick), barCol);
+                    DrawMapSolidRect(new Rect(r.center.x - 3f, r.yMax, 6f, nub), barCol);
+                }
+            }
+            else
+            {
+                if (fwd.x >= 0f)
+                {
+                    // Facing East (right edge of map rect)
+                    DrawMapSolidRect(new Rect(r.xMax - thick, r.y + 1f, thick, r.height - 2f), barCol);
+                    DrawMapSolidRect(new Rect(r.xMax, r.center.y - 3f, nub, 6f), barCol);
+                }
+                else
+                {
+                    // Facing West (left edge of map rect)
+                    DrawMapSolidRect(new Rect(r.x, r.y + 1f, thick, r.height - 2f), barCol);
+                    DrawMapSolidRect(new Rect(r.x - nub, r.center.y - 3f, nub, 6f), barCol);
+                }
+            }
         }
 
         private void DrawMapBorder(Rect r, float thickness, Color c)
