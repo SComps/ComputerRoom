@@ -219,6 +219,18 @@ namespace ComputerRoom.Editor
         public static void BuildWindows64()
         {
             ApplyAppIcon();
+
+            // Prefer Direct3D 11 first on Windows (with Direct3D 12 as automatic fallback) to avoid
+            // D3D12 / d3d11on12 swapchain hangs on certain Windows 11 GPU drivers.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(
+                BuildTarget.StandaloneWindows64,
+                new[]
+                {
+                    UnityEngine.Rendering.GraphicsDeviceType.Direct3D11,
+                    UnityEngine.Rendering.GraphicsDeviceType.Direct3D12
+                });
+
             string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? ".";
             string outputDir = Path.Combine(projectRoot, "Builds", "Windows");
             Directory.CreateDirectory(outputDir);

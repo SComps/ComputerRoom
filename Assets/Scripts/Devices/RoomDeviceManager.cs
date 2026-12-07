@@ -96,8 +96,9 @@ namespace ComputerRoom.Devices
             Application.runInBackground = true;
 
             Debug.Log(
-                $"[ComputerRoom] Startup v{Application.version} | OS={SystemInfo.operatingSystem} | GPU={SystemInfo.graphicsDeviceName} | " +
+                $"[ComputerRoom] Startup v{Application.version} | OS={SystemInfo.operatingSystem} | GPU={SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | " +
                 $"DataPath={Application.dataPath} | CWD={Environment.CurrentDirectory} | Config={RoomConfigService.ConfigFilePath}");
+            EnsureMainWindowVisible();
 
             UpgradeLegacySceneVisualsIfNeeded();
             ApplySpaciousCoreLayout();
@@ -492,6 +493,7 @@ namespace ComputerRoom.Devices
 
         private async void Start()
         {
+            EnsureMainWindowVisible();
             ApplyRoomCatPreference();
             ApplyRoomCePreference();
             ApplyCustomFloorPlan();
@@ -1972,6 +1974,82 @@ namespace ComputerRoom.Devices
         private void OnApplicationQuit()
         {
             ShutdownAllSessions();
+        }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint GetCurrentProcessId();
+#endif
+
+        /// <summary>
+        /// Guards against Windows shortcut launches that pass a hidden/minimized nCmdShow into WinMain,
+        /// ensuring Unity's UnityWndClass main window is always visible and brought to the foreground.
+        /// </summary>
+        private static void EnsureMainWindowVisible()
+        {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            try
+            {
+                uint myPid = GetCurrentProcessId();
+                IntPtr foundHwnd = IntPtr.Zero;
+                var clsBuf = new System.Text.StringBuilder(64);
+
+                EnumWindows((hWnd, lParam) =>
+                {
+                    GetWindowThreadProcessId(hWnd, out uint pid);
+                    if (pid != myPid) return true;
+                    clsBuf.Clear();
+                    if (GetClassName(hWnd, clsBuf, clsBuf.Capacity) > 0 &&
+                        string.Equals(clsBuf.ToString(), "UnityWndClass", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foundHwnd = hWnd;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+
+                if (foundHwnd != IntPtr.Zero)
+                {
+                    bool visible = IsWindowVisible(foundHwnd);
+                    bool iconic = IsIconic(foundHwnd);
+                    if (!visible || iconic)
+                    {
+                        const int SW_SHOWNORMAL = 1;
+                        const int SW_RESTORE = 9;
+                        ShowWindow(foundHwnd, iconic ? SW_RESTORE : SW_SHOWNORMAL);
+                        SetForegroundWindow(foundHwnd);
+                        Debug.Log($"[ComputerRoom] EnsureMainWindowVisible forced UnityWndClass visible (was visible={visible}, iconic={iconic}).");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ComputerRoom] EnsureMainWindowVisible notice: {ex.Message}");
+            }
+#endif
         }
     }
 }
