@@ -13,8 +13,10 @@ namespace ComputerRoom.Devices
         public readonly bool IsFloorMovable;
         public readonly float WidthMeters;
         public readonly float DepthMeters;
+        public readonly float WallOffset;
+        public readonly bool FacesNegativeZ;
 
-        public BuiltInRoomPropInfo(string objectName, string displayName, string shortLabel, bool isFloorMovable, float w, float d)
+        public BuiltInRoomPropInfo(string objectName, string displayName, string shortLabel, bool isFloorMovable, float w, float d, float wallOffset = 0.04f, bool facesNegativeZ = false)
         {
             ObjectName = objectName;
             DisplayName = displayName;
@@ -22,6 +24,8 @@ namespace ComputerRoom.Devices
             IsFloorMovable = isFloorMovable;
             WidthMeters = w;
             DepthMeters = d;
+            WallOffset = wallOffset;
+            FacesNegativeZ = facesNegativeZ;
         }
     }
 
@@ -38,14 +42,14 @@ namespace ComputerRoom.Devices
             new BuiltInRoomPropInfo("RollingTapeReelTruck",        "Rolling Tape Truck",      "TRUCK",  true,  1.05f, 0.60f),
             new BuiltInRoomPropInfo("IBM_ReferenceManualRack",     "IBM Manual Binder Rack",  "DOCS",   true,  1.15f, 0.48f),
 
-            // Wall-mounted decorative props (hideable / showable)
-            new BuiltInRoomPropInfo("GreenbarPinupPoster",         "Greenbar Pin-up Poster",  "PINUP",  false, 0.65f, 0.25f),
-            new BuiltInRoomPropInfo("MainframeShopDartboard",      "Shop Dartboard",          "DARTS",  false, 0.55f, 0.25f),
-            new BuiltInRoomPropInfo("ShiftScheduleBoard",          "Shift Schedule Board",    "SCHED",  false, 1.25f, 0.25f),
-            new BuiltInRoomPropInfo("NoSmokingSign",               "No Smoking Sign",         "SIGN",   false, 0.50f, 0.25f),
-            new BuiltInRoomPropInfo("S370ArchitectureWallChart",   "S/370 Architecture Chart","CHART",  false, 1.62f, 0.25f),
-            new BuiltInRoomPropInfo("TempHumidityRecorder",        "Temp/Humidity Recorder",  "TEMP",   false, 0.50f, 0.25f),
-            new BuiltInRoomPropInfo("RaisedFloorTilePuller",       "Raised Floor Tile Puller","PULLER", false, 0.45f, 0.25f),
+            // Wall-mounted decorative props (snap-draggable across North/East/West walls & hideable)
+            new BuiltInRoomPropInfo("GreenbarPinupPoster",         "Greenbar Pin-up Poster",  "PINUP",  false, 0.65f, 0.25f, 0.015f, false),
+            new BuiltInRoomPropInfo("MainframeShopDartboard",      "Shop Dartboard",          "DARTS",  false, 0.55f, 0.25f, 0.030f, false),
+            new BuiltInRoomPropInfo("ShiftScheduleBoard",          "Shift Schedule Board",    "SCHED",  false, 1.25f, 0.25f, 0.040f, false),
+            new BuiltInRoomPropInfo("NoSmokingSign",               "No Smoking Sign",         "SIGN",   false, 0.50f, 0.25f, 0.040f, false),
+            new BuiltInRoomPropInfo("S370ArchitectureWallChart",   "S/370 Architecture Chart","CHART",  false, 1.62f, 0.25f, 0.025f, true),
+            new BuiltInRoomPropInfo("TempHumidityRecorder",        "Temp/Humidity Recorder",  "TEMP",   false, 0.50f, 0.25f, 0.050f, false),
+            new BuiltInRoomPropInfo("RaisedFloorTilePuller",       "Raised Floor Tile Puller","PULLER", false, 0.45f, 0.25f, 0.070f, false),
         };
 
         private struct DefaultLayoutPose
@@ -198,12 +202,12 @@ namespace ComputerRoom.Devices
 
                 if (Config.TryGetLayoutOverride(key, out var ov))
                 {
-                    if (info.IsFloorMovable && ov.HasPosition)
+                    if (ov.HasPosition)
                     {
                         var p = go.transform.position;
                         go.transform.position = new Vector3(ov.PosX, p.y, ov.PosZ);
                     }
-                    if (info.IsFloorMovable && ov.HasYaw)
+                    if (ov.HasYaw)
                     {
                         var e = go.transform.eulerAngles;
                         go.transform.rotation = Quaternion.Euler(e.x, ov.Yaw, e.z);
@@ -297,6 +301,60 @@ namespace ComputerRoom.Devices
             RoomConfigService.Save(Config);
             string profileName = string.IsNullOrWhiteSpace(Config.ProfileName) ? "Default" : Config.ProfileName;
             RoomProfileService.SaveProfile(profileName, Config);
+        }
+
+        public void SetWallPropSnappedPosition(BuiltInRoomPropInfo info, GameObject go, float rawWorldX, float rawWorldZ, float halfW, float halfD, bool fineSnap, bool saveConfig = true)
+        {
+            if (Config == null || go == null)
+                return;
+
+            string key = "PROP:" + info.ObjectName;
+            RecordDefaultPoseIfNeeded(key, go);
+
+            float snap = fineSnap ? 0.1f : 0.5f;
+            float margin = Mathf.Max(0.6f, info.WidthMeters * 0.5f + 0.2f);
+
+            // Distance to the 3 solid walls (North +Z, West -X, East +X; South is observation glass)
+            float dNorth = Mathf.Abs(halfD - rawWorldZ);
+            float dWest  = Mathf.Abs(rawWorldX - (-halfW));
+            float dEast  = Mathf.Abs(halfW - rawWorldX);
+
+            float snappedX, snappedZ, yaw;
+            if (dNorth <= dWest && dNorth <= dEast)
+            {
+                // North wall (+Z)
+                snappedX = Mathf.Clamp(Mathf.Round(rawWorldX / snap) * snap, -halfW + margin, halfW - margin);
+                snappedZ = halfD - info.WallOffset;
+                yaw = info.FacesNegativeZ ? 0f : 180f;
+            }
+            else if (dWest <= dEast)
+            {
+                // West wall (-X)
+                snappedX = -halfW + info.WallOffset;
+                snappedZ = Mathf.Clamp(Mathf.Round(rawWorldZ / snap) * snap, -halfD + margin, halfD - margin);
+                yaw = info.FacesNegativeZ ? 270f : 90f;
+            }
+            else
+            {
+                // East wall (+X)
+                snappedX = halfW - info.WallOffset;
+                snappedZ = Mathf.Clamp(Mathf.Round(rawWorldZ / snap) * snap, -halfD + margin, halfD - margin);
+                yaw = info.FacesNegativeZ ? 90f : 270f;
+            }
+
+            var ov = Config.GetOrCreateLayoutOverride(key);
+            ov.HasPosition = true;
+            ov.PosX = snappedX;
+            ov.PosZ = snappedZ;
+            ov.HasYaw = true;
+            ov.Yaw = yaw;
+
+            go.transform.position = new Vector3(snappedX, go.transform.position.y, snappedZ);
+            var e = go.transform.eulerAngles;
+            go.transform.rotation = Quaternion.Euler(e.x, yaw, e.z);
+
+            if (saveConfig)
+                SaveFloorPlanToActiveProfile();
         }
 
         public void SetLayoutItemPosition(string key, GameObject go, float worldX, float worldZ, bool saveConfig = true)

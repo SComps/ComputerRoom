@@ -18,11 +18,12 @@ namespace ComputerRoom.UI
         private bool _mapConfirmReset;
         private Vector2 _mapPropsScroll;
 
-        private enum MapSelectionKind { None, Device, BuiltInProp, CustomProp }
+        private enum MapSelectionKind { None, Device, BuiltInProp, WallProp, CustomProp }
         private MapSelectionKind _mapSelKind = MapSelectionKind.None;
         private string _mapSelKey = "";        // DEV:..., PROP:..., or custom PlacementId
         private string _mapSelLabel = "";
         private string _mapSelPropObjName = "";
+        private BuiltInRoomPropInfo _mapSelWallPropInfo;
         private GameObject _mapSelGo;
         private bool _mapDragging;
 
@@ -124,7 +125,7 @@ namespace ComputerRoom.UI
                         ClearMapSelection();
                         ev.Use();
                     }
-                    else if (_mapSelKind == MapSelectionKind.BuiltInProp && !string.IsNullOrEmpty(_mapSelPropObjName))
+                    else if ((_mapSelKind == MapSelectionKind.BuiltInProp || _mapSelKind == MapSelectionKind.WallProp) && !string.IsNullOrEmpty(_mapSelPropObjName))
                     {
                         mgr.SetBuiltInPropHidden(_mapSelPropObjName, true);
                         ClearMapSelection();
@@ -204,15 +205,23 @@ namespace ComputerRoom.UI
                 {
                     float wx = MapToWorldX(ev.mousePosition.x, halfW, roomRect);
                     float wz = MapToWorldZ(ev.mousePosition.y, halfD, roomRect);
-                    float snap = ev.shift ? 0.1f : 0.5f;
-                    wx = Mathf.Clamp(Mathf.Round(wx / snap) * snap, -halfW + 0.65f, halfW - 0.65f);
-                    wz = Mathf.Clamp(Mathf.Round(wz / snap) * snap, -halfD + 0.65f, halfD - 0.65f);
                     bool finish = ev.type == EventType.MouseUp;
 
-                    if (_mapSelKind == MapSelectionKind.CustomProp)
-                        mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
-                    else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
-                        mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+                    if (_mapSelKind == MapSelectionKind.WallProp && _mapSelGo != null)
+                    {
+                        mgr.SetWallPropSnappedPosition(_mapSelWallPropInfo, _mapSelGo, wx, wz, halfW, halfD, fineSnap: ev.shift, saveConfig: finish);
+                    }
+                    else
+                    {
+                        float snap = ev.shift ? 0.1f : 0.5f;
+                        wx = Mathf.Clamp(Mathf.Round(wx / snap) * snap, -halfW + 0.65f, halfW - 0.65f);
+                        wz = Mathf.Clamp(Mathf.Round(wz / snap) * snap, -halfD + 0.65f, halfD - 0.65f);
+
+                        if (_mapSelKind == MapSelectionKind.CustomProp)
+                            mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
+                        else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
+                            mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+                    }
 
                     if (finish)
                         _mapDragging = false;
@@ -253,14 +262,16 @@ namespace ComputerRoom.UI
 
             if (mgr != null)
             {
-                // Built-in floor props (movable/hideable in Edit Mode, shown as subtle landmarks in View Mode)
+                // Built-in floor & wall props (wall props snap automatically to North/West/East walls in Edit Mode)
                 for (int i = 0; i < RoomDeviceManager.BuiltInRoomProps.Length; i++)
                 {
                     var pInfo = RoomDeviceManager.BuiltInRoomProps[i];
-                    if (!pInfo.IsFloorMovable) continue;
                     var go = mgr.FindBuiltInPropObject(pInfo.ObjectName);
                     if (go == null || !go.activeInHierarchy) continue;
-                    DrawMapBuiltInFloorProp(mgr, pInfo, go, halfW, halfD, roomRect, scale);
+                    if (pInfo.IsFloorMovable)
+                        DrawMapBuiltInFloorProp(mgr, pInfo, go, halfW, halfD, roomRect, scale);
+                    else if (_mapEditMode)
+                        DrawMapWallProp(mgr, pInfo, go, halfW, halfD, roomRect, scale);
                 }
 
                 // User-added atmospheric catalog props (IBM 3272, 3174, 3803, 3705)
@@ -458,8 +469,15 @@ namespace ComputerRoom.UI
             {
                 GUILayout.Label(_mapSelLabel);
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Rotate 90° (R)", GUILayout.Height(24)))
-                    RotateSelectedMapItem(mgr);
+                if (_mapSelKind != MapSelectionKind.WallProp)
+                {
+                    if (GUILayout.Button("Rotate 90° (R)", GUILayout.Height(24)))
+                        RotateSelectedMapItem(mgr);
+                }
+                else
+                {
+                    GUILayout.Label("Auto-faces room on wall", GUILayout.Height(24));
+                }
                 if (_mapSelKind == MapSelectionKind.CustomProp)
                 {
                     GUI.backgroundColor = new Color(0.84f, 0.28f, 0.24f);
@@ -470,7 +488,7 @@ namespace ComputerRoom.UI
                     }
                     GUI.backgroundColor = Color.white;
                 }
-                else if (_mapSelKind == MapSelectionKind.BuiltInProp && !string.IsNullOrEmpty(_mapSelPropObjName))
+                else if ((_mapSelKind == MapSelectionKind.BuiltInProp || _mapSelKind == MapSelectionKind.WallProp) && !string.IsNullOrEmpty(_mapSelPropObjName))
                 {
                     GUI.backgroundColor = new Color(0.76f, 0.44f, 0.22f);
                     if (GUILayout.Button("Hide", GUILayout.Width(60), GUILayout.Height(24)))
@@ -617,6 +635,42 @@ namespace ComputerRoom.UI
             {
                 _mapHoverInfo = $"{info.DisplayName} (Built-in Prop)  —  Drag to move • Right-click/R to rotate • Delete to hide";
                 HandleEditItemPointer(mgr, MapSelectionKind.BuiltInProp, key, info.DisplayName, info.ObjectName, go);
+            }
+        }
+
+        private void DrawMapWallProp(RoomDeviceManager mgr, BuiltInRoomPropInfo info, GameObject go,
+            float halfW, float halfD, Rect roomRect, float scale)
+        {
+            string key = "PROP:" + info.ObjectName;
+            Color fill = new Color(0.16f, 0.56f, 0.64f, 0.95f);
+            Rect r = ComputeMapFootprintRect(go.transform, info.WidthMeters, info.DepthMeters, halfW, halfD, roomRect, scale);
+            bool selected = _mapSelKind == MapSelectionKind.WallProp && string.Equals(_mapSelKey, key, StringComparison.OrdinalIgnoreCase);
+            bool hovered = r.Contains(Event.current.mousePosition);
+
+            if (selected)
+                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f), new Color(1.0f, 0.78f, 0.18f, 1.0f));
+            else if (hovered)
+                DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.85f));
+
+            DrawMapSolidRect(r, fill);
+            DrawMapBorder(r, 1f, new Color(0.05f, 0.09f, 0.14f, 0.95f));
+            GUI.Label(r, info.ShortLabel, _mapSmallLabelStyle);
+
+            if (hovered)
+            {
+                _mapHoverInfo = $"{info.DisplayName} (Wall Prop)  —  Drag along North, West, or East wall (auto-snaps) • Delete to hide";
+                var e = Event.current;
+                if (e != null && e.type == EventType.MouseDown && e.button == 0)
+                {
+                    _mapSelKind = MapSelectionKind.WallProp;
+                    _mapSelKey = key;
+                    _mapSelLabel = info.DisplayName;
+                    _mapSelPropObjName = info.ObjectName;
+                    _mapSelWallPropInfo = info;
+                    _mapSelGo = go;
+                    _mapDragging = true;
+                    e.Use();
+                }
             }
         }
 
