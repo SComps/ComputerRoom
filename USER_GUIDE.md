@@ -183,7 +183,15 @@ Click **`Edit Layout`** in the top-right of the Floor Plan window to customize t
 
 ## 8. Installing & Using the Remote Sidecar Agent (`ComputerRoom.Agent`)
 
-If Hercules runs on a **different machine** (for example a Linux server, Raspberry Pi / DietPi, or another Windows PC), **`ComputerRoom.Agent`** lets Computer Room securely browse, upload, create, and tail remote `tapes`, `cards`, `punch`, and `printouts` files **without** setting up SMB/NFS file shares.
+### Why It May Be Needed — and When It Is NOT Required
+
+**When you do NOT need the Sidecar Agent:**
+- **Hercules runs on the same PC as Computer Room** (bundled MVS TK5, bundled VM/370-CE, or a local custom Hercules install)—Computer Room accesses your local `tape/`, `jcl/`, `pch/`, and `prt/` folders directly.
+- **Hercules is remote, and you only use 3270 terminals / `0009` console / `sockdev` TCP card readers**, or you already have the remote Hercules folders mounted over **SMB/NFS** and mapped via the Remote Path Prefix fields in `F10`.
+
+**Why you MAY need the Sidecar Agent:**
+- Hercules' built-in HTTP server (`:8038`) can issue commands like `devinit`, but it **cannot** list files on the remote host, upload `.aws`/`.het` tapes or `.jcl` card decks from your PC to the remote host, or tail/download remote printer output files.
+- If Hercules runs on a **different machine** (for example a Linux server, Raspberry Pi / DietPi, or another Windows PC) and you don't want to configure SMB/NFS file shares, **`ComputerRoom.Agent`** runs alongside Hercules and lets Computer Room securely browse, upload, create, and tail remote `tapes`, `cards`, `punch`, and `printouts` files over a single encrypted port (`8039`).
 
 All session traffic uses **X25519 ECDH + HKDF-SHA256** authentication and **AES-256-CBC Encrypt-then-MAC (`CRENC1`)** encryption. Live **`dasd/` directories are intentionally blocked by design**.
 
