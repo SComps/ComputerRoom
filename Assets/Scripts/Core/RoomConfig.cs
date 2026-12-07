@@ -757,7 +757,10 @@ namespace ComputerRoom.Core
                 if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomConfig] Failed to create directory '{dir}': {ex.Message}");
+            }
         }
 
         public string GetHerculesHost()
@@ -1386,7 +1389,10 @@ namespace ComputerRoom.Core
                     SaveProfile(name, currentConfig);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomProfileService] EnsureDefaultProfileExists failed: {ex.Message}");
+            }
         }
 
         public static List<RoomProfileSummary> ListProfiles(RoomConfig currentConfig = null)
@@ -1421,10 +1427,16 @@ namespace ComputerRoom.Core
                             IsRemoteProfile = cfg.IsRemoteProfile || string.IsNullOrWhiteSpace(cfg.BundledHerculesDirectory)
                         });
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[RoomProfileService] Failed to parse profile '{file}': {ex.Message}");
+                    }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomProfileService] ListProfiles failed: {ex.Message}");
+            }
             return list;
         }
 

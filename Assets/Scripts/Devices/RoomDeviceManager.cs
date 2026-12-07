@@ -92,6 +92,10 @@ namespace ComputerRoom.Devices
             Instance = this;
             Application.runInBackground = true;
 
+            Debug.Log(
+                $"[ComputerRoom] Startup v{Application.version} | OS={SystemInfo.operatingSystem} | GPU={SystemInfo.graphicsDeviceName} | " +
+                $"DataPath={Application.dataPath} | CWD={Environment.CurrentDirectory} | Config={RoomConfigService.ConfigFilePath}");
+
             UpgradeLegacySceneVisualsIfNeeded();
             ApplySpaciousCoreLayout();
 
@@ -1707,7 +1711,10 @@ namespace ComputerRoom.Devices
                         UptimeSign.SetSyncedUptime(uptime);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomDeviceManager] SyncHerculesUptimeOnceAsync failed: {ex.Message}");
+            }
         }
 
         public bool IsRemoteHerculesHost { get; private set; }
@@ -1833,7 +1840,10 @@ namespace ComputerRoom.Devices
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomDeviceManager] CheckOrEnableShCmdOptOnceAsync failed: {ex.Message}");
+            }
         }
 
         private async Task VaryMasterConsoleAfterIplAsync()
