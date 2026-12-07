@@ -152,6 +152,63 @@ namespace ComputerRoom.Devices
 
         private readonly List<BaseDeviceUnit> _layoutDeviceScratch = new List<BaseDeviceUnit>(64);
 
+        private bool _s370CounterAnchorsCaptured;
+        private Vector3 _s370LeftConsoleLocalPos;
+        private Quaternion _s370LeftConsoleLocalRot;
+        private Vector3 _s370RightTerminalLocalPos;
+        private Quaternion _s370RightTerminalLocalRot;
+
+        public bool IsAnchoredToS370Counter(BaseDeviceUnit unit)
+        {
+            if (IsModernZMode || unit == null || Mainframe == null)
+                return false;
+            return unit == OperatorConsole || unit == MvsConsoleTerminal;
+        }
+
+        private void EnsureS370CounterAnchorsCaptured()
+        {
+            if (_s370CounterAnchorsCaptured || Mainframe == null)
+                return;
+            // Compute exact local offsets from the canonical S/370 default pose so they rotate & translate cleanly with Mainframe
+            Vector3 mfPos = Mainframe.transform.position;
+            Quaternion mfRot = Mainframe.transform.rotation;
+            Vector3 leftWorldPos = new Vector3(-1.48f, 0f, 2.45f);
+            Quaternion leftWorldRot = Quaternion.Euler(0f, 90f, 0f);
+            Vector3 rightWorldPos = new Vector3(1.48f, 0f, 2.45f);
+            Quaternion rightWorldRot = Quaternion.Euler(0f, 270f, 0f);
+
+            // If Mainframe is already at its default (0,0,4.25), capture relative to it; otherwise use canonical default frame
+            Vector3 canonMfPos = new Vector3(0f, 0f, 4.25f);
+            Quaternion canonMfRot = _defaultPoses.TryGetValue(GetDeviceLayoutKey(Mainframe), out var dp) ? dp.Rotation : mfRot;
+            Quaternion invCanon = Quaternion.Inverse(canonMfRot);
+
+            _s370LeftConsoleLocalPos = invCanon * (leftWorldPos - canonMfPos);
+            _s370LeftConsoleLocalRot = invCanon * leftWorldRot;
+            _s370RightTerminalLocalPos = invCanon * (rightWorldPos - canonMfPos);
+            _s370RightTerminalLocalRot = invCanon * rightWorldRot;
+            _s370CounterAnchorsCaptured = true;
+        }
+
+        public void SyncAnchoredS370CounterTerminals()
+        {
+            if (IsModernZMode || Mainframe == null)
+                return;
+            EnsureS370CounterAnchorsCaptured();
+
+            Transform mf = Mainframe.transform;
+            if (OperatorConsole != null)
+            {
+                OperatorConsole.transform.position = mf.TransformPoint(_s370LeftConsoleLocalPos);
+                OperatorConsole.transform.rotation = mf.rotation * _s370LeftConsoleLocalRot;
+            }
+            if (MvsConsoleTerminal != null)
+            {
+                MvsConsoleTerminal.DockedOnS370Counter = true;
+                MvsConsoleTerminal.transform.position = mf.TransformPoint(_s370RightTerminalLocalPos);
+                MvsConsoleTerminal.transform.rotation = mf.rotation * _s370RightTerminalLocalRot;
+            }
+        }
+
         public void ApplyCustomFloorPlan()
         {
             if (Config == null)
@@ -174,6 +231,10 @@ namespace ComputerRoom.Devices
                 string key = GetDeviceLayoutKey(unit);
                 RecordDefaultPoseIfNeeded(key, unit.gameObject);
 
+                // In S/370 mode, docked counter terminals are anchored to Mainframe and cannot separate from it
+                if (IsAnchoredToS370Counter(unit))
+                    continue;
+
                 if (Config.TryGetLayoutOverride(key, out var ov))
                 {
                     if (ov.HasPosition)
@@ -188,6 +249,9 @@ namespace ComputerRoom.Devices
                     }
                 }
             }
+
+            // Keep S/370 docked counter terminals tightly anchored to the Mainframe's left & right Formica peninsulas
+            SyncAnchoredS370CounterTerminals();
 
             // 3. Apply overrides (position, yaw, visibility) to built-in room props.
             // Never overwrite non-overridden wall/perimeter props with pre-expansion default poses,
@@ -340,6 +404,9 @@ namespace ComputerRoom.Devices
             ComputeWorldAabb2D(candidateX, candidateZ, w, d, yawDeg, out float cMinX, out float cMaxX, out float cMinZ, out float cMaxZ);
 
             // 1. Check against all active devices
+            bool movingS370Mainframe = !IsModernZMode && Mainframe != null &&
+                                       string.Equals(GetDeviceLayoutKey(Mainframe), excludeKey, StringComparison.OrdinalIgnoreCase);
+
             CollectActiveDevicesForLayout(_layoutDeviceScratch);
             for (int i = 0; i < _layoutDeviceScratch.Count; i++)
             {
@@ -347,6 +414,7 @@ namespace ComputerRoom.Devices
                 if (unit == null || !unit.gameObject.activeInHierarchy) continue;
                 string k = GetDeviceLayoutKey(unit);
                 if (string.Equals(k, excludeKey, StringComparison.OrdinalIgnoreCase)) continue;
+                if (movingS370Mainframe && IsAnchoredToS370Counter(unit)) continue;
 
                 GetDeviceFootprintMeters(unit, out float uw, out float ud);
                 var up = unit.transform.position;
@@ -478,12 +546,20 @@ namespace ComputerRoom.Devices
         {
             if (Config == null || string.IsNullOrEmpty(key) || go == null)
                 return;
+            var devUnit = go.GetComponent<BaseDeviceUnit>();
+            if (IsAnchoredToS370Counter(devUnit))
+                return;
+
             RecordDefaultPoseIfNeeded(key, go);
             var ov = Config.GetOrCreateLayoutOverride(key);
             ov.HasPosition = true;
             ov.PosX = worldX;
             ov.PosZ = worldZ;
             go.transform.position = new Vector3(worldX, go.transform.position.y, worldZ);
+
+            if (Mainframe != null && go == Mainframe.gameObject)
+                SyncAnchoredS370CounterTerminals();
+
             if (saveConfig)
                 SaveFloorPlanToActiveProfile();
         }
@@ -492,6 +568,10 @@ namespace ComputerRoom.Devices
         {
             if (Config == null || string.IsNullOrEmpty(key) || go == null)
                 return;
+            var devUnit = go.GetComponent<BaseDeviceUnit>();
+            if (IsAnchoredToS370Counter(devUnit))
+                return;
+
             RecordDefaultPoseIfNeeded(key, go);
             float nextYaw = Mathf.Repeat(Mathf.Round(go.transform.eulerAngles.y / 90f) * 90f + 90f, 360f);
             var ov = Config.GetOrCreateLayoutOverride(key);
@@ -499,6 +579,10 @@ namespace ComputerRoom.Devices
             ov.Yaw = nextYaw;
             var e = go.transform.eulerAngles;
             go.transform.rotation = Quaternion.Euler(e.x, nextYaw, e.z);
+
+            if (Mainframe != null && go == Mainframe.gameObject)
+                SyncAnchoredS370CounterTerminals();
+
             SaveFloorPlanToActiveProfile();
         }
 

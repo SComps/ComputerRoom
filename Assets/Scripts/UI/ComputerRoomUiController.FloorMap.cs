@@ -775,8 +775,22 @@ namespace ComputerRoom.UI
             {
                 if (_mapEditMode)
                 {
-                    _mapHoverInfo = $"{unit.DisplayName}  —  Drag to move • Right-click or R to rotate 90°";
-                    HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject, wMeters, dMeters);
+                    if (mgr.IsAnchoredToS370Counter(unit))
+                    {
+                        _mapHoverInfo = $"{unit.DisplayName} (Anchored to S/370 Counter)  —  Move or rotate the S/370 CPU to move together";
+                        var e = Event.current;
+                        if (e != null && e.type == EventType.MouseDown)
+                        {
+                            _mapOverlapNotice = "Anchored to S/370 Formica counter — move or rotate the S/370 CPU to move the counters & terminals together.";
+                            _mapOverlapNoticeUntil = Time.unscaledTime + 2.5f;
+                            e.Use();
+                        }
+                    }
+                    else
+                    {
+                        _mapHoverInfo = $"{unit.DisplayName}  —  Drag to move • Right-click or R to rotate 90°";
+                        HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject, wMeters, dMeters);
+                    }
                 }
                 else
                 {
