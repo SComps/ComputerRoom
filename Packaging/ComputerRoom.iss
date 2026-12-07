@@ -32,22 +32,12 @@
 #endif
 
 [Setup]
-#if BundleEdition == "Vm370Ce"
-AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}
-AppName=VM-370CE Computer Room
-DefaultDirName={sd}\ComputerRoom-VM370
-DefaultGroupName=VM-370CE Computer Room
-#elif Str(IncludeTk5) != "0"
-AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}
-AppName=TK5 Computer Room
-DefaultDirName={sd}\ComputerRoom-TK5
-DefaultGroupName=TK5 Computer Room
-#else
+; Unified self-contained installation: TK5, VM/370-CE, and Viewer-Only all share one C:\ComputerRoom
+; install root, one Unity runtime, and one Profiles\ folder, with per-profile Desktop shortcuts (-p).
 AppId={{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}
-AppName=Computer Room
+AppName=IBM Mainframe Computer Room
 DefaultDirName={sd}\ComputerRoom
-DefaultGroupName=Computer Room
-#endif
+DefaultGroupName=IBM Mainframe Computer Room
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
 AppPublisher=Computer Room Project
@@ -134,28 +124,29 @@ Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Chec
 #endif
 
 [Icons]
-#if BundleEdition == "Vm370Ce"
-Name: "{group}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\VM-370CE Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
-Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.pdf"; WorkingDir: "{app}"
-Name: "{group}\Uninstall VM-370CE Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
-#elif Str(IncludeTk5) != "0"
-Name: "{group}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
-Name: "{group}\TK5 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
-Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.pdf"; WorkingDir: "{app}"
-Name: "{group}\Uninstall TK5 Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
-#else
-Name: "{group}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
+; Create per-profile shortcuts for each bundled mainframe system present under {app},
+; or a single general Computer Room shortcut for Viewer-Only installs.
+Name: "{group}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-p ""MVS-TK5"""; WorkingDir: "{app}"; Check: HasTk5AfterInstall
+Name: "{group}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-p ""VM370-CE"""; WorkingDir: "{app}"; Check: HasVm370AfterInstall
+Name: "{group}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; Check: HasNoBundledSystemAfterInstall
 Name: "{group}\Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
 Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.pdf"; WorkingDir: "{app}"
-Name: "{group}\Uninstall Computer Room"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
-#endif
+Name: "{group}\Uninstall IBM Mainframe Computer Room"; Filename: "{uninstallexe}"
+
+Name: "{autodesktop}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-p ""MVS-TK5"""; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon; Check: HasTk5AfterInstall
+Name: "{autodesktop}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-p ""VM370-CE"""; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon; Check: HasVm370AfterInstall
+Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon; Check: HasNoBundledSystemAfterInstall
 
 [Run]
+#if BundleEdition == "Vm370Ce"
+Filename: "{app}\ComputerRoom.exe"; Parameters: "-p ""VM370-CE"""; Description: "{cm:LaunchProgram,VM-370CE Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: HasVm370AfterInstall
+Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainframe Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: not HasVm370AfterInstall
+#elif Str(IncludeTk5) != "0"
+Filename: "{app}\ComputerRoom.exe"; Parameters: "-p ""MVS-TK5"""; Description: "{cm:LaunchProgram,TK5 Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: HasTk5AfterInstall
+Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainframe Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: not HasTk5AfterInstall
+#else
 Filename: "{app}\ComputerRoom.exe"; Description: "{cm:LaunchProgram,IBM Mainframe Computer Room}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+#endif
 
 [UninstallDelete]
 ; Only remove Computer Room's own runtime folders/logs and remove {app} ONLY if empty,
@@ -209,6 +200,21 @@ end;
 function ShouldInstallVm370: Boolean;
 begin
   Result := not KeepExistingVm370;
+end;
+
+function HasTk5AfterInstall: Boolean;
+begin
+  Result := HasExistingTk5(ExpandConstant('{app}'));
+end;
+
+function HasVm370AfterInstall: Boolean;
+begin
+  Result := HasExistingVm370(ExpandConstant('{app}'));
+end;
+
+function HasNoBundledSystemAfterInstall: Boolean;
+begin
+  Result := (not HasTk5AfterInstall) and (not HasVm370AfterInstall);
 end;
 
 procedure AddDetectedInstallIfValid(const RootKey: Integer; const AppGuid, FallbackLabel: String);
@@ -350,13 +356,7 @@ var
   CurrentAppDir: String;
   I, DefaultIdx: Integer;
 begin
-#if BundleEdition == "Vm370Ce"
-  DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom-VM370');
-#elif Str(IncludeTk5) != "0"
-  DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom-TK5');
-#else
   DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom');
-#endif
 
   ExistingInstallsPage := CreateInputOptionPage(
     wpWelcome,
@@ -664,20 +664,12 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  UserDesktopDir, PublicDesktopDir, AppExe, LnkName: String;
+  UserDesktopDir, PublicDesktopDir, AppExe: String;
 begin
   if CurStep = ssPostInstall then
   begin
-#if BundleEdition == "Vm370Ce"
-    LnkName := 'VM-370CE Computer Room.lnk';
-#elif Str(IncludeTk5) != "0"
-    LnkName := 'TK5 Computer Room.lnk';
-#else
-    LnkName := 'Computer Room.lnk';
-#endif
-
     // If converting a legacy Per-User install to All-Users, clean up the old HKCU uninstall entry
-    // and stale per-user Desktop shortcut (often OneDrive-synced) so there are no duplicates.
+    // and stale per-user Desktop shortcuts (often OneDrive-synced) so there are no duplicates.
     if ConvertPerUserRegKey <> '' then
     begin
       RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, ConvertPerUserRegKey);
@@ -690,11 +682,13 @@ begin
         DeleteFile(AddBackslash(UserDesktopDir) + 'VM-370CE Computer Room.lnk');
     end;
 
-    // Strip any Mark-of-the-Web Zone.Identifier stream from ComputerRoom.exe and the created shortcut
+    // Strip any Mark-of-the-Web Zone.Identifier stream from ComputerRoom.exe and any created shortcuts
     AppExe := ExpandConstant('{app}\ComputerRoom.exe');
     UnblockFileAds(AppExe);
     PublicDesktopDir := ExpandConstant('{commondesktop}');
-    UnblockFileAds(AddBackslash(PublicDesktopDir) + LnkName);
+    UnblockFileAds(AddBackslash(PublicDesktopDir) + 'Computer Room.lnk');
+    UnblockFileAds(AddBackslash(PublicDesktopDir) + 'TK5 Computer Room.lnk');
+    UnblockFileAds(AddBackslash(PublicDesktopDir) + 'VM-370CE Computer Room.lnk');
   end;
 end;
 

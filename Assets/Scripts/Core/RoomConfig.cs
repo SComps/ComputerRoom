@@ -903,6 +903,7 @@ namespace ComputerRoom.Core
         }
 
         public static string ExplicitConfigPathOverride { get; private set; } = ResolveExplicitConfigCliArg();
+        public static string ExplicitProfileNameOverride { get; private set; } = ResolveExplicitProfileCliArg();
 
         private static string ResolveExplicitConfigCliArg()
         {
@@ -927,10 +928,56 @@ namespace ComputerRoom.Core
             return "";
         }
 
-        public static string ConfigFilePath =>
-            !string.IsNullOrWhiteSpace(ExplicitConfigPathOverride)
-                ? ExplicitConfigPathOverride
-                : Path.Combine(ProfileDirectory, ConfigFileName);
+        private static string ResolveExplicitProfileCliArg()
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                if (args == null) return "";
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string a = (args[i] ?? "").Trim();
+                    if (string.Equals(a, "-p", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "--profile", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "/p", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "/profile", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (i + 1 < args.Length)
+                        {
+                            string val = (args[i + 1] ?? "").Trim().Trim('"');
+                            if (!string.IsNullOrWhiteSpace(val))
+                                return RoomProfileService.SanitizeProfileFileName(val);
+                        }
+                    }
+                    else if (a.StartsWith("-p=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string val = a.Substring(3).Trim().Trim('"');
+                        if (!string.IsNullOrWhiteSpace(val))
+                            return RoomProfileService.SanitizeProfileFileName(val);
+                    }
+                    else if (a.StartsWith("--profile=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string val = a.Substring(10).Trim().Trim('"');
+                        if (!string.IsNullOrWhiteSpace(val))
+                            return RoomProfileService.SanitizeProfileFileName(val);
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static string ConfigFilePath
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(ExplicitConfigPathOverride))
+                    return ExplicitConfigPathOverride;
+                if (!string.IsNullOrWhiteSpace(ExplicitProfileNameOverride))
+                    return RoomProfileService.GetProfilePath(ExplicitProfileNameOverride);
+                return Path.Combine(ProfileDirectory, ConfigFileName);
+            }
+        }
 
         public static RoomConfig LoadFromPath(string jsonPath, out string error)
         {
@@ -978,9 +1025,78 @@ namespace ComputerRoom.Core
             return false;
         }
 
+        private static RoomConfig TryAutoProvisionNamedBundledProfile(string profileName, bool forceFirstRun)
+        {
+            if (string.IsNullOrWhiteSpace(profileName))
+                return null;
+
+            string norm = profileName.Trim().ToUpperInvariant().Replace("_", "-").Replace(" ", "-");
+            bool wantsVm370 = norm == "VM370-CE" || norm == "VM370" || norm == "VM-370CE" || norm == "VM-370";
+            bool wantsTk5 = norm == "MVS-TK5" || norm == "TK5" || norm == "MVS38J";
+
+            if (wantsVm370)
+            {
+                string vmDir = BundledTk5Launcher.DetectBundledVm370Directory();
+                if (!string.IsNullOrWhiteSpace(vmDir))
+                {
+                    var cfg = RoomProfileService.CreateFromTemplate(profileName, "LocalVm370", null, vmDir);
+                    cfg.FirstRunCompleted = !forceFirstRun;
+                    RoomProfileService.SaveProfile(profileName, cfg);
+                    Debug.Log($"[RoomConfigService] Auto-provisioned profile '{profileName}' for bundled VM/370-CE at '{vmDir}'.");
+                    return cfg;
+                }
+            }
+            else if (wantsTk5)
+            {
+                string tk5Dir = BundledTk5Launcher.DetectBundledTk5OnlyDirectory();
+                if (!string.IsNullOrWhiteSpace(tk5Dir))
+                {
+                    var cfg = RoomProfileService.CreateFromTemplate(profileName, "LocalTk5", null, tk5Dir);
+                    cfg.FirstRunCompleted = !forceFirstRun;
+                    RoomProfileService.SaveProfile(profileName, cfg);
+                    Debug.Log($"[RoomConfigService] Auto-provisioned profile '{profileName}' for bundled MVS TK5 at '{tk5Dir}'.");
+                    return cfg;
+                }
+            }
+
+            return null;
+        }
+
         public static RoomConfig Load()
         {
             bool forceFirstRun = HasFirstRunCommandLineFlag();
+
+            // If launched with -p <ProfileName>, load (or auto-provision) that specific profile
+            if (!string.IsNullOrWhiteSpace(ExplicitProfileNameOverride) && string.IsNullOrWhiteSpace(ExplicitConfigPathOverride))
+            {
+                string profName = ExplicitProfileNameOverride;
+                string profPath = RoomProfileService.GetProfilePath(profName);
+                if (File.Exists(profPath))
+                {
+                    var loaded = LoadFromPath(profPath, out string err);
+                    if (loaded != null)
+                    {
+                        loaded.ProfileName = profName;
+                        if (forceFirstRun)
+                            loaded.FirstRunCompleted = false;
+                        Debug.Log($"[RoomConfigService] Loaded CLI profile '{profName}' from '{profPath}'.");
+                        return loaded;
+                    }
+                    Debug.LogWarning($"[RoomConfigService] Failed to load CLI profile '{profName}': {err}");
+                }
+                else
+                {
+                    var provisioned = TryAutoProvisionNamedBundledProfile(profName, forceFirstRun);
+                    if (provisioned != null)
+                        return provisioned;
+
+                    Debug.LogWarning($"[RoomConfigService] CLI profile '{profName}' not found at '{profPath}'; starting with defaults for '{profName}'.");
+                    var fresh = RoomConfig.CreateFactoryDefaults(firstRunCompleted: false);
+                    fresh.ProfileName = profName;
+                    return fresh;
+                }
+            }
+
             try
             {
                 if (File.Exists(ConfigFilePath))
@@ -1014,6 +1130,14 @@ namespace ComputerRoom.Core
 
                 var json = JsonUtility.ToJson(config, true);
                 File.WriteAllText(ConfigFilePath, json);
+
+                // Also keep computer_room_config.json updated as the last-used config when running with -p
+                if (!string.IsNullOrWhiteSpace(ExplicitProfileNameOverride) && string.IsNullOrWhiteSpace(ExplicitConfigPathOverride))
+                {
+                    string defaultPath = Path.Combine(ProfileDirectory, ConfigFileName);
+                    if (!string.Equals(defaultPath, ConfigFilePath, StringComparison.OrdinalIgnoreCase))
+                        File.WriteAllText(defaultPath, json);
+                }
             }
             catch (Exception ex)
             {
@@ -1494,8 +1618,41 @@ namespace ComputerRoom.Core
             }
         }
 
+        public static void EnsureBundledProfilesExist()
+        {
+            try
+            {
+                string tk5Dir = BundledTk5Launcher.DetectBundledTk5OnlyDirectory();
+                if (!string.IsNullOrWhiteSpace(tk5Dir))
+                {
+                    string tk5ProfPath = GetProfilePath("MVS-TK5");
+                    if (!File.Exists(tk5ProfPath))
+                    {
+                        var cfg = CreateFromTemplate("MVS-TK5", "LocalTk5", null, tk5Dir);
+                        SaveProfile("MVS-TK5", cfg);
+                    }
+                }
+
+                string vmDir = BundledTk5Launcher.DetectBundledVm370Directory();
+                if (!string.IsNullOrWhiteSpace(vmDir))
+                {
+                    string vmProfPath = GetProfilePath("VM370-CE");
+                    if (!File.Exists(vmProfPath))
+                    {
+                        var cfg = CreateFromTemplate("VM370-CE", "LocalVm370", null, vmDir);
+                        SaveProfile("VM370-CE", cfg);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomProfileService] EnsureBundledProfilesExist failed: {ex.Message}");
+            }
+        }
+
         public static List<RoomProfileSummary> ListProfiles(RoomConfig currentConfig = null)
         {
+            EnsureBundledProfilesExist();
             if (currentConfig != null)
                 EnsureDefaultProfileExists(currentConfig);
 

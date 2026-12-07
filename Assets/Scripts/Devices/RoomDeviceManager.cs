@@ -60,6 +60,7 @@ namespace ComputerRoom.Devices
         public bool IsStartingUp { get; private set; }
         public string StartupStatusMessage { get; private set; } = "";
         public bool StartupFailed { get; private set; }
+        public bool StartupConflictDetected { get; private set; }
         public string StartupFailureMessage { get; private set; } = "";
 
         private System.Threading.CancellationTokenSource _startupCts;
@@ -67,6 +68,7 @@ namespace ComputerRoom.Devices
         public void ClearStartupFailure()
         {
             StartupFailed = false;
+            StartupConflictDetected = false;
             StartupFailureMessage = "";
         }
 
@@ -75,6 +77,7 @@ namespace ComputerRoom.Devices
             try { _startupCts?.Cancel(); } catch { }
             IsStartingUp = false;
             StartupFailed = false;
+            StartupConflictDetected = false;
             StartupFailureMessage = "";
         }
 
@@ -476,9 +479,10 @@ namespace ComputerRoom.Devices
             }
         }
 
-        public async Task RunStartupConnectionFlowAsync()
+        public async Task RunStartupConnectionFlowAsync(bool ignoreRunningConflict = false)
         {
             StartupFailed = false;
+            StartupConflictDetected = false;
             StartupFailureMessage = "";
 
             string host = Config.GetHerculesHost();
@@ -507,7 +511,9 @@ namespace ComputerRoom.Devices
                     launchCommand: Config.HerculesLaunchCommand,
                     httpHost: host,
                     httpPort: port,
-                    ct: ct);
+                    ct: ct,
+                    ignoreRunningConflict: ignoreRunningConflict,
+                    targetMainframeOs: Config.MainframeOs);
 
                 if (ct.IsCancellationRequested)
                 {
@@ -519,8 +525,11 @@ namespace ComputerRoom.Devices
                 {
                     IsStartingUp = false;
                     StartupFailed = true;
+                    StartupConflictDetected = launch.ConflictDetected;
                     StartupFailureMessage = launch.Message;
-                    StatusMessageChanged?.Invoke("Hercules startup timed out.");
+                    StatusMessageChanged?.Invoke(launch.ConflictDetected
+                        ? "Another Hercules instance is already running."
+                        : "Hercules startup timed out.");
                     return;
                 }
 

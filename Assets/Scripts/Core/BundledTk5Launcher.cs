@@ -11,8 +11,17 @@ namespace ComputerRoom.Core
     {
         public bool Success;
         public bool AlreadyRunning;
+        public bool ConflictDetected;
         public string Message;
         public string Tk5Directory;
+    }
+
+    public struct HerculesConflictInfo
+    {
+        public bool HasConflict;
+        public string RunningDescription;
+        public string TargetDescription;
+        public string Message;
     }
 
     /// <summary>
@@ -77,25 +86,60 @@ namespace ComputerRoom.Core
             return "Bundled Hercules System";
         }
 
+        private static string[] GetBundleSearchBases()
+        {
+            var dataParent = Directory.GetParent(Application.dataPath)?.FullName;
+#if UNITY_EDITOR
+            var grandParent = dataParent != null ? Directory.GetParent(dataParent)?.FullName : null;
+            var greatGrandParent = grandParent != null ? Directory.GetParent(grandParent)?.FullName : null;
+            return new[] { dataParent, grandParent, greatGrandParent, RoomConfigService.ProfileDirectory };
+#else
+            return new[] { dataParent, RoomConfigService.ProfileDirectory };
+#endif
+        }
+
+        public static string DetectBundledTk5OnlyDirectory(string configuredDirectory = null)
+        {
+            if (IsValidTk5Directory(configuredDirectory))
+                return Path.GetFullPath(configuredDirectory);
+
+            foreach (var baseDir in GetBundleSearchBases())
+            {
+                if (string.IsNullOrWhiteSpace(baseDir)) continue;
+                string candidate = Path.Combine(baseDir, "mvs-tk5");
+                if (IsValidTk5Directory(candidate))
+                    return Path.GetFullPath(candidate);
+            }
+            return null;
+        }
+
+        public static string DetectBundledVm370Directory(string configuredDirectory = null)
+        {
+            if (IsValidVm370Directory(configuredDirectory))
+                return Path.GetFullPath(configuredDirectory);
+
+            string[] vmFolders = { "VM370CE.V1.R1.2", "vm370ce" };
+            foreach (var baseDir in GetBundleSearchBases())
+            {
+                if (string.IsNullOrWhiteSpace(baseDir)) continue;
+                foreach (var folder in vmFolders)
+                {
+                    string candidate = Path.Combine(baseDir, folder);
+                    if (IsValidVm370Directory(candidate))
+                        return Path.GetFullPath(candidate);
+                }
+            }
+            return null;
+        }
+
         public static string DetectBundledTk5Directory(string configuredDirectory = null)
         {
             if (IsValidTk5Directory(configuredDirectory) || IsValidVm370Directory(configuredDirectory))
                 return Path.GetFullPath(configuredDirectory);
 
-            var dataParent = Directory.GetParent(Application.dataPath)?.FullName;
-#if UNITY_EDITOR
-            var grandParent = dataParent != null ? Directory.GetParent(dataParent)?.FullName : null;
-            var greatGrandParent = grandParent != null ? Directory.GetParent(grandParent)?.FullName : null;
-            string[] bases = { dataParent, grandParent, greatGrandParent, RoomConfigService.ProfileDirectory };
-#else
-            // In standalone installs, only inspect this edition's own install directory and profile directory
-            // so ComputerRoom-VM370 and ComputerRoom-TK5 never cross-detect each other.
-            string[] bases = { dataParent, RoomConfigService.ProfileDirectory };
-#endif
-
             string[] folderNames = { "mvs-tk5", "VM370CE.V1.R1.2", "vm370ce" };
 
-            foreach (var baseDir in bases)
+            foreach (var baseDir in GetBundleSearchBases())
             {
                 if (string.IsNullOrWhiteSpace(baseDir)) continue;
                 foreach (var folder in folderNames)
@@ -186,22 +230,209 @@ namespace ComputerRoom.Core
 
         public static bool IsHerculesProcessRunning()
         {
-            try
+            return GetRunningHerculesExecutablePaths().Count > 0;
+        }
+
+        private static System.Collections.Generic.List<string> GetRunningHerculesExecutablePaths()
+        {
+            var results = new System.Collections.Generic.List<string>();
+            string[] names = { "hercules", "hercules64" };
+            foreach (var name in names)
             {
-                var procs = Process.GetProcessesByName("hercules");
-                bool running = procs != null && procs.Length > 0;
-                if (procs != null)
+                try
                 {
+                    var procs = Process.GetProcessesByName(name);
+                    if (procs == null) continue;
                     foreach (var p in procs)
                     {
-                        try { p.Dispose(); } catch { }
+                        try
+                        {
+                            string exePath = "";
+                            try { exePath = p.MainModule?.FileName ?? ""; } catch { }
+#if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+                            // On Linux, also inspect /proc/<pid>/cwd so a system-installed /usr/bin/hercules
+                            // still reveals which mainframe directory it was launched from.
+                            try
+                            {
+                                string cmdlinePath = $"/proc/{p.Id}/cmdline";
+                                if (File.Exists(cmdlinePath))
+                                {
+                                    string cmd = File.ReadAllText(cmdlinePath).Replace('\0', ' ').Trim();
+                                    if (!string.IsNullOrWhiteSpace(cmd))
+                                        exePath = string.IsNullOrEmpty(exePath) ? cmd : $"{exePath} ({cmd})";
+                                }
+                            }
+                            catch { }
+#endif
+                            results.Add(exePath);
+                        }
+                        finally
+                        {
+                            try { p.Dispose(); } catch { }
+                        }
                     }
                 }
-                return running;
+                catch { }
+            }
+            return results;
+        }
+
+        private static string NormalizeDirPrefix(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "";
+            try
+            {
+                return Path.GetFullPath(path).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
             }
             catch
             {
-                return false;
+                return path.Trim().TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            }
+        }
+
+        private static string DescribeRunningHerculesSource(string exeOrCmd)
+        {
+            if (string.IsNullOrWhiteSpace(exeOrCmd))
+                return "another Hercules instance";
+            if (exeOrCmd.IndexOf("mvs-tk5", StringComparison.OrdinalIgnoreCase) >= 0)
+                return $"MVS 3.8j TK5 ({exeOrCmd})";
+            if (exeOrCmd.IndexOf("VM370CE", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                exeOrCmd.IndexOf("vm370", StringComparison.OrdinalIgnoreCase) >= 0)
+                return $"VM/370 Community Edition ({exeOrCmd})";
+            return exeOrCmd;
+        }
+
+        /// <summary>
+        /// Checks whether an already-running local Hercules process belongs to a different mainframe
+        /// installation/profile than <paramref name="targetDir"/> (for example, MVS TK5 is running
+        /// while the user launches the VM/370-CE profile).
+        /// </summary>
+        public static async Task<HerculesConflictInfo> CheckRunningHerculesConflictAsync(
+            string targetDir,
+            string targetMainframeOs = "",
+            string httpHost = "127.0.0.1",
+            int httpPort = DefaultTk5HttpPort)
+        {
+            var none = new HerculesConflictInfo { HasConflict = false };
+            if (string.IsNullOrWhiteSpace(targetDir))
+                return none;
+
+            string targetPrefix = NormalizeDirPrefix(targetDir);
+            string targetLabel = GetBundledSystemDisplayName(targetDir);
+            bool targetIsVm = IsValidVm370Directory(targetDir) ||
+                string.Equals(targetMainframeOs, "VM370", StringComparison.OrdinalIgnoreCase);
+            bool targetIsTk5 = IsValidTk5Directory(targetDir) ||
+                string.Equals(targetMainframeOs, "MVS38J", StringComparison.OrdinalIgnoreCase);
+
+            var runningPaths = GetRunningHerculesExecutablePaths();
+            if (runningPaths.Count == 0)
+                return none;
+
+            // 1) Process executable / command-line directory check
+            bool anyMatchedTarget = false;
+            string mismatchedSource = null;
+            foreach (var rp in runningPaths)
+            {
+                if (string.IsNullOrWhiteSpace(rp))
+                    continue;
+                if (rp.IndexOf(targetPrefix, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rp.IndexOf(targetDir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    anyMatchedTarget = true;
+                    break;
+                }
+                if (mismatchedSource == null)
+                    mismatchedSource = rp;
+            }
+
+            if (anyMatchedTarget)
+                return none;
+
+            if (!string.IsNullOrWhiteSpace(mismatchedSource))
+            {
+                string runningDesc = DescribeRunningHerculesSource(mismatchedSource);
+                return new HerculesConflictInfo
+                {
+                    HasConflict = true,
+                    RunningDescription = runningDesc,
+                    TargetDescription = $"{targetLabel} ({targetDir})",
+                    Message =
+                        $"Hercules is already running for {runningDesc}, which does not match this profile ({targetLabel} at {targetDir}).\n\n" +
+                        $"Running two Hercules instances on port {httpPort} or connecting to the wrong OS will cause conflicts. " +
+                        $"Please shut down the running Hercules first, or click 'Connect Anyway' if you intend to attach to it."
+                };
+            }
+
+            // 2) Fallback: if MainModule was inaccessible (e.g., elevated Hercules process),
+            //    inspect the live HTTP device list for obvious MVS-TK5 vs VM/370-CE DASD signatures.
+            string devListBody = await TryFetchDeviceListBodyAsync(httpHost, httpPort, 1500);
+            if (!string.IsNullOrEmpty(devListBody))
+            {
+                bool runningLooksVm = devListBody.IndexOf("vm3350", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                      devListBody.IndexOf("vm370", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool runningLooksTk5 = devListBody.IndexOf("mvsres", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       devListBody.IndexOf("tk5", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                if ((targetIsVm && runningLooksTk5 && !runningLooksVm) ||
+                    (targetIsTk5 && runningLooksVm && !runningLooksTk5))
+                {
+                    string runningLabel = runningLooksVm ? "VM/370 Community Edition" : "MVS 3.8j TK5";
+                    return new HerculesConflictInfo
+                    {
+                        HasConflict = true,
+                        RunningDescription = runningLabel,
+                        TargetDescription = $"{targetLabel} ({targetDir})",
+                        Message =
+                            $"Hercules on {httpHost}:{httpPort} appears to be running {runningLabel}, " +
+                            $"which does not match this profile ({targetLabel}).\n\n" +
+                            $"Please shut down the running Hercules cleanly before starting {targetLabel}, " +
+                            $"or click 'Connect Anyway' to attach to the running system."
+                    };
+                }
+            }
+
+            return none;
+        }
+
+        private static async Task<string> TryFetchDeviceListBodyAsync(string host, int port, int timeoutMs)
+        {
+            try
+            {
+                using (var tcp = new TcpClient())
+                {
+                    var connectTask = tcp.ConnectAsync(host, port);
+                    if (await Task.WhenAny(connectTask, Task.Delay(timeoutMs)) != connectTask)
+                        return null;
+                    await connectTask;
+
+                    var stream = tcp.GetStream();
+                    var req = System.Text.Encoding.ASCII.GetBytes(
+                        $"GET /cgi-bin/debug/device/list HTTP/1.0\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(req, 0, req.Length);
+
+                    using (var ms = new MemoryStream())
+                    {
+                        var buf = new byte[4096];
+                        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+                        while (DateTime.UtcNow < deadline)
+                        {
+                            int remaining = Math.Max(100, (int)(deadline - DateTime.UtcNow).TotalMilliseconds);
+                            var readTask = stream.ReadAsync(buf, 0, buf.Length);
+                            if (await Task.WhenAny(readTask, Task.Delay(remaining)) != readTask)
+                                break;
+                            int n = await readTask;
+                            if (n <= 0) break;
+                            ms.Write(buf, 0, n);
+                            if (ms.Length >= 512 * 1024) break;
+                        }
+                        try { tcp.Client.Shutdown(SocketShutdown.Both); } catch { }
+                        return ms.Length > 0 ? System.Text.Encoding.ASCII.GetString(ms.ToArray()) : null;
+                    }
+                }
+            }
+            catch
+            {
+                return null;
             }
         }
 
@@ -285,7 +516,9 @@ namespace ComputerRoom.Core
             string launchCommand = null,
             string httpHost = "127.0.0.1",
             int httpPort = DefaultTk5HttpPort,
-            System.Threading.CancellationToken ct = default)
+            System.Threading.CancellationToken ct = default,
+            bool ignoreRunningConflict = false,
+            string targetMainframeOs = "")
         {
             string resolvedCmd = ResolveLaunchCommand(tk5Dir, launchCommand);
             if (string.IsNullOrWhiteSpace(resolvedCmd))
@@ -313,6 +546,23 @@ namespace ComputerRoom.Core
 
             onProgress?.Invoke("Checking if Hercules is already running...");
             bool processAlreadyRunning = IsHerculesProcessRunning();
+
+            if (processAlreadyRunning && !ignoreRunningConflict && !string.IsNullOrWhiteSpace(fullDir))
+            {
+                var conflict = await CheckRunningHerculesConflictAsync(fullDir, targetMainframeOs, host, port);
+                if (conflict.HasConflict)
+                {
+                    UnityEngine.Debug.LogWarning($"[BundledTk5Launcher] Hercules profile conflict detected: {conflict.RunningDescription} vs {conflict.TargetDescription}");
+                    return new Tk5LaunchResult
+                    {
+                        Success = false,
+                        AlreadyRunning = true,
+                        ConflictDetected = true,
+                        Tk5Directory = fullDir,
+                        Message = conflict.Message
+                    };
+                }
+            }
 
             if (processAlreadyRunning)
             {

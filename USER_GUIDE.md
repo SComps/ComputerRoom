@@ -30,16 +30,15 @@ Three editions are published for **Windows (x64)** and **Linux (x64)**:
 ## 2. Where Files Are Stored
 
 ### Application Folder (`{install_dir}`)
-- **Windows default folders** *(space-free and outside `Program Files` so Hercules DASD, logs, tapes, and JCL never hit Windows write-protection)*:
-  - TK5 edition: `C:\ComputerRoom-TK5`
-  - VM/370-CE edition: `C:\ComputerRoom-VM370`
-  - Viewer-Only edition: `C:\ComputerRoom`
-  - *(If you have an older installation inside `Program Files`, Setup automatically offers to migrate your `mvs-tk5`, `VM370CE.V1.R1.2`, custom folders, and saved config paths out of `Program Files` cleanly.)*
+- **Windows default folder**: **`C:\ComputerRoom`** *(unified, self-contained, space-free, and outside `Program Files` so Hercules DASD, logs, tapes, and JCL never hit Windows write-protection)*.
+  - You can install **MVS TK5**, **VM/370-CE**, or **Viewer-Only** into the **same `C:\ComputerRoom` folder** — they share one `ComputerRoom.exe` runtime and `Profiles\` directory (saving ~250+ MB per extra system), and Setup automatically creates separate Desktop shortcuts for each bundled system (`-p "MVS-TK5"`, `-p "VM370-CE"`).
+  - *(If you have an older installation inside `Program Files`, Setup automatically offers to migrate your `mvs-tk5`, `VM370CE.V1.R1.2`, custom folders, and saved config paths cleanly into `C:\ComputerRoom`.)*
 - **Key subfolders inside `{install_dir}`**:
   - `ComputerRoom.exe` / `ComputerRoom.x86_64` — main 3D application
-  - `mvs-tk5/` *(TK5 bundle)* or `VM370CE.V1.R1.2/` *(VM/370-CE bundle)* — bundled Hercules OS, DASD, `tape/`, `jcl/`, `prt/`, `pch/`, and `log/`
+  - `Profiles/` — active configuration (`computer_room_config.json`) and named profile JSON files (`MVS-TK5.json`, `VM370-CE.json`, etc.)
+  - `mvs-tk5/` and/or `VM370CE.V1.R1.2/` — bundled Hercules mainframe distributions (can coexist side by side)
   - `agent/` — local copy of `ComputerRoom.Agent` (the remote Sidecar Agent)
-  - `USER_GUIDE.md` — this manual
+  - `USER_GUIDE.md` / `USER_GUIDE.pdf` — this manual
 
 ### User Settings, Profiles & Logs
 Your active configuration, named profiles, saved terminal connections, and custom floor plans are stored right inside **`{install_dir}\Profiles\`** so you can easily inspect, edit, back up, or delete profiles without hunting inside hidden `AppData` folders:
@@ -89,9 +88,17 @@ On first launch, the **First-Time Setup Wizard** lets you:
 2. **Connect to a Custom / Remote Hercules** — enter your Hercules HTTP URL (e.g., `http://192.168.1.10:8038`), directories (or Sidecar Agent details), and click **Save & Discover**.
 3. **Continue Offline** — explore the room in Offline Simulation mode without Hercules.
 
-### Switching Between Multiple Mainframes (`F10` → Profiles)
+### Switching Between Multiple Mainframes (`F10` → Profiles & `-p` Shortcuts)
 Press **`F10`** anytime to open Settings:
-- **Profiles Tab**: Create, clone, switch, or delete separate profiles (for example **MVS TK5**, **VM/370-CE**, and **Remote z/OS ADCD**). Each profile saves its own Hercules URL, directories, Sidecar credentials, **SCP OS command prefix** (such as `/` or `.` — matching whatever prefix character is configured on your Hercules `3215-C` console line), hardware era (`Auto`, `System/370`, or `IBM Z`), and **its own custom floor plan**.
+- **Profiles Tab**: Create, clone, switch, or delete separate profiles (for example **MVS-TK5**, **VM370-CE**, and **Remote z/OS ADCD**). Each profile saves its own Hercules URL, directories, Sidecar credentials, **SCP OS command prefix** (such as `/` or `.` — matching whatever prefix character is configured on your Hercules `3215-C` console line), hardware era (`Auto`, `System/370`, or `IBM Z`), and **its own custom floor plan**.
+- **Launching a Specific Profile via Command Line (`-p`)**:
+  ```text
+  ComputerRoom.exe -p "MVS-TK5"
+  ComputerRoom.exe -p "VM370-CE"
+  ComputerRoom.exe -p "MyRemoteZos"
+  ```
+  Setup automatically creates per-profile Desktop shortcuts when `mvs-tk5` and/or `VM370CE.V1.R1.2` are present under `C:\ComputerRoom`.
+- **Running-Hercules Conflict Protection**: Before launching or attaching to a local profile, Computer Room checks whether a Hercules process is already running from a *different* mainframe folder (for example, MVS TK5 is still running when you launch `-p VM370-CE`). If a conflict is detected, Computer Room warns you so you can shut down the other Hercules cleanly, switch profiles, or explicitly click **Connect Anyway**.
 - **Audio & Room Tab**: Adjust Master, Printer, Fan, and Cat volumes, toggle the **Operator Alert Beacons**, or **enable/disable Patch the Cat** (disabling Patch hides him completely with zero CPU/GPU overhead).
 
 > **Note:** Leaving Computer Room (via the **South Exit Door** or **`F12`**) closes only the 3D viewer—your Hercules mainframe continues running unless you explicitly shut it down from the Mainframe CPU panel.

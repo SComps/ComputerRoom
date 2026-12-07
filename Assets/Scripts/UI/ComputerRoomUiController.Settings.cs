@@ -53,28 +53,34 @@ namespace ComputerRoom.UI
 
         private void DrawStartupFailedModal()
         {
-            float w = Mathf.Min(650, UiWidth - 60);
-            float h = 250f;
+            bool isConflict = RoomDeviceManager.Instance != null && RoomDeviceManager.Instance.StartupConflictDetected;
+            float w = Mathf.Min(700, UiWidth - 60);
+            float h = isConflict ? 300f : 250f;
             var rect = new Rect((UiWidth - w) * 0.5f, (UiHeight - h) * 0.5f, w, h);
 
             GUILayout.BeginArea(rect, _boxStyle);
-            GUILayout.Label("Hercules Web Interface Did Not Respond", _headerStyle);
+            GUILayout.Label(
+                isConflict ? "Different Hercules Instance Already Running" : "Hercules Web Interface Did Not Respond",
+                _headerStyle);
             GUILayout.Space(8);
             string err = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.StartupFailureMessage : "Timed out waiting for Hercules.";
             GUILayout.Label(err, _subHeaderStyle);
             GUILayout.Space(6);
-            GUILayout.Label("Open Settings to verify your Hercules HTTP URL, System Dir, or Launch Command, or continue offline.");
-            GUILayout.Label($"Config file: {RoomConfigService.ConfigFilePath}");
+            if (!isConflict)
+                GUILayout.Label("Open Settings to verify your Hercules HTTP URL, System Dir, or Launch Command, or continue offline.");
+            GUILayout.Label($"Active config: {RoomConfigService.ConfigFilePath}");
             GUILayout.Space(14);
 
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.18f, 0.72f, 0.38f);
-            if (GUILayout.Button("Open Settings", GUILayout.Height(36)))
+            if (GUILayout.Button(isConflict ? "Switch Profile / Settings" : "Open Settings", GUILayout.Height(36)))
             {
                 RoomDeviceManager.Instance?.ClearStartupFailure();
                 _activeDevice = null;
                 _showSettings = true;
-                _actionFeedback = "Adjust your Hercules URL, System Dir, or Launch Command and click Save & Discover.";
+                _actionFeedback = isConflict
+                    ? "Switch to the matching profile below, or shut down the running Hercules first."
+                    : "Adjust your Hercules URL, System Dir, or Launch Command and click Save & Discover.";
                 var current = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : new RoomConfig();
                 _editConfig = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(current));
                 SyncPdfOffsetInputsFromEditConfig();
@@ -82,23 +88,35 @@ namespace ComputerRoom.UI
                 ComputerRoomUiState.SetPanelOpen(true);
             }
             GUI.backgroundColor = new Color(0.24f, 0.60f, 0.85f);
-            if (GUILayout.Button("Retry (30s)", GUILayout.Width(115), GUILayout.Height(36)))
+            if (GUILayout.Button(isConflict ? "Retry" : "Retry (30s)", GUILayout.Width(isConflict ? 95 : 115), GUILayout.Height(36)))
             {
                 ComputerRoomUiState.SetPanelOpen(false);
-                _ = RoomDeviceManager.Instance.RunStartupConnectionFlowAsync();
+                _ = RoomDeviceManager.Instance.RunStartupConnectionFlowAsync(ignoreRunningConflict: false);
             }
-            GUI.backgroundColor = new Color(0.82f, 0.62f, 0.18f);
-            if (GUILayout.Button("Continue Offline", GUILayout.Width(135), GUILayout.Height(36)))
+            if (isConflict)
             {
-                RoomDeviceManager.Instance?.ClearStartupFailure();
-                if (RoomDeviceManager.Instance != null)
+                GUI.backgroundColor = new Color(0.82f, 0.56f, 0.16f);
+                if (GUILayout.Button("Connect Anyway", GUILayout.Width(135), GUILayout.Height(36)))
                 {
-                    var offlineCfg = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
-                    offlineCfg.UseOfflineSimulation = true;
-                    RoomDeviceManager.Instance.SaveAndApplyConfig(offlineCfg);
-                    _ = SyncHerculesNowAsync();
+                    ComputerRoomUiState.SetPanelOpen(false);
+                    _ = RoomDeviceManager.Instance.RunStartupConnectionFlowAsync(ignoreRunningConflict: true);
                 }
-                ComputerRoomUiState.SetPanelOpen(false);
+            }
+            else
+            {
+                GUI.backgroundColor = new Color(0.82f, 0.62f, 0.18f);
+                if (GUILayout.Button("Continue Offline", GUILayout.Width(135), GUILayout.Height(36)))
+                {
+                    RoomDeviceManager.Instance?.ClearStartupFailure();
+                    if (RoomDeviceManager.Instance != null)
+                    {
+                        var offlineCfg = JsonUtility.FromJson<RoomConfig>(JsonUtility.ToJson(RoomDeviceManager.Instance.Config));
+                        offlineCfg.UseOfflineSimulation = true;
+                        RoomDeviceManager.Instance.SaveAndApplyConfig(offlineCfg);
+                        _ = SyncHerculesNowAsync();
+                    }
+                    ComputerRoomUiState.SetPanelOpen(false);
+                }
             }
             GUI.backgroundColor = new Color(0.85f, 0.28f, 0.25f);
             if (GUILayout.Button("Exit", GUILayout.Width(80), GUILayout.Height(36)))
