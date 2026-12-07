@@ -242,7 +242,15 @@ namespace ComputerRoom.Devices
                    name.IndexOf("Indicator", ic) >= 0 ||
                    name.IndexOf("ChairBack", ic) >= 0 ||
                    name.IndexOf("TapeReel", ic) >= 0 ||
-                   name.IndexOf("TapeCanister", ic) >= 0;
+                   name.IndexOf("TapeCanister", ic) >= 0 ||
+                   name.IndexOf("Screen", ic) >= 0 ||
+                   name.IndexOf("Crt", ic) >= 0 ||
+                   name.IndexOf("Monitor", ic) >= 0 ||
+                   name.IndexOf("Bezel", ic) >= 0 ||
+                   name.IndexOf("Leg", ic) >= 0 ||
+                   name.IndexOf("Wheel", ic) >= 0 ||
+                   name.IndexOf("Caster", ic) >= 0 ||
+                   name.IndexOf("Door", ic) >= 0;
         }
 
         private static bool TryResolveVisualSurfaceTopY(Collider col, float px, float pz, out float surfaceY)
@@ -474,9 +482,25 @@ namespace ComputerRoom.Devices
 
         private float _unstickCheckTimer;
 
+        private static void GetLiveRoomHalfExtents(out float halfW, out float halfD)
+        {
+            var scaler = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.RoomScaler : null;
+            halfW = (scaler != null ? Mathf.Max(12f, scaler.CurrentWidth) : 22f) * 0.5f;
+            halfD = (scaler != null ? Mathf.Max(10f, scaler.CurrentDepth) : 19f) * 0.5f;
+        }
+
+        private static Vector3 ClampInsideLiveRoom(Vector3 pos, float wallMargin = 0.70f)
+        {
+            GetLiveRoomHalfExtents(out float halfW, out float halfD);
+            return new Vector3(
+                Mathf.Clamp(pos.x, -halfW + wallMargin, halfW - wallMargin),
+                pos.y,
+                Mathf.Clamp(pos.z, -halfD + wallMargin, halfD - wallMargin));
+        }
+
         private static Vector3 FindNearestClearFloorPoint(Vector3 desired)
         {
-            Vector3 p = new Vector3(desired.x, 0f, desired.z);
+            Vector3 p = ClampInsideLiveRoom(new Vector3(desired.x, 0f, desired.z));
             if (!Physics.CheckSphere(p + Vector3.up * 0.28f, 0.26f, ~0, QueryTriggerInteraction.Ignore))
                 return p;
 
@@ -487,13 +511,13 @@ namespace ComputerRoom.Devices
                 for (int a = 0; a < 12; a++)
                 {
                     float ang = a * (Mathf.PI * 2f / 12f);
-                    Vector3 cand = new Vector3(p.x + Mathf.Cos(ang) * rad, 0f, p.z + Mathf.Sin(ang) * rad);
+                    Vector3 cand = ClampInsideLiveRoom(new Vector3(p.x + Mathf.Cos(ang) * rad, 0f, p.z + Mathf.Sin(ang) * rad));
                     if (!Physics.CheckSphere(cand + Vector3.up * 0.28f, 0.26f, ~0, QueryTriggerInteraction.Ignore))
                         return cand;
                 }
             }
 
-            return new Vector3(0f, 0f, 2.2f); // Open center aisle fallback
+            return ClampInsideLiveRoom(new Vector3(0f, 0f, 0f)); // Open center aisle fallback
         }
 
         private void AdvanceToNextLoopNode()
@@ -501,7 +525,7 @@ namespace ComputerRoom.Devices
             _currentNodeIdx = (_currentNodeIdx + _loopDirection + AisleLoop.Length) % AisleLoop.Length;
             // Add subtle random lateral offset so Patch doesn't follow an identical rigid track
             Vector2 jitter = Random.insideUnitCircle * 0.45f;
-            _targetPos = FindNearestClearFloorPoint(AisleLoop[_currentNodeIdx] + new Vector3(jitter.x, 0f, jitter.y));
+            _targetPos = FindNearestClearFloorPoint(ClampInsideLiveRoom(AisleLoop[_currentNodeIdx] + new Vector3(jitter.x, 0f, jitter.y), 1.15f));
         }
 
         private void UpdateStrolling()
@@ -812,6 +836,18 @@ namespace ComputerRoom.Devices
                 return false;
 
             Vector3 topPos = new Vector3(bestBounds.center.x, bestBounds.max.y, bestBounds.center.z);
+
+            // Also verify no OTHER nearby device/prop/wall overhangs this landing point
+            var overheadHits = Physics.OverlapSphere(topPos + Vector3.up * 0.24f, 0.14f, ~0, QueryTriggerInteraction.Ignore);
+            for (int h = 0; h < overheadHits.Length; h++)
+            {
+                var oh = overheadHits[h];
+                if (oh == null) continue;
+                if (oh.transform.IsChildOf(targetGo.transform)) continue;
+                if (oh.bounds.min.y > topPos.y + 0.04f)
+                    return false;
+            }
+
             Vector3 fwd = targetGo.transform.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.back;
@@ -943,7 +979,16 @@ namespace ComputerRoom.Devices
                 ResetLimbs();
                 if (nextState == CatState.Napping)
                 {
+                    // Final live check at touchdown in case the target moved or was hidden mid-jump
+                    if (!HasSolidVisualSupportBeneath(_jumpEnd, _activeNapSpot.TargetObject))
+                    {
+                        transform.position = FindNearestClearFloorPoint(new Vector3(_jumpEnd.x, 0f, _jumpEnd.z));
+                        AdvanceToNextLoopNode();
+                        _state = CatState.Strolling;
+                        return;
+                    }
                     transform.rotation = Quaternion.Euler(0f, _activeNapSpot.NapYaw, 0f);
+                    _napSupportCheckTimer = 0.25f;
                     _stateTimer = Random.Range(12f, 25f);
                     _state = CatState.Napping;
                 }
@@ -1227,9 +1272,14 @@ namespace ComputerRoom.Devices
             if (mgr.AlertSystem != null && mgr.AlertSystem.AlertsEnabled &&
                 mgr.AlertSystem.ActiveSeverity != OperatorAlertSeverity.Normal)
             {
-                // Pick an open floor area in front of the mainframe / beacon sweep zone
-                Vector3 mf = mgr.Mainframe != null ? mgr.Mainframe.transform.position : new Vector3(0f, 0f, 4.25f);
-                Vector3 playZone = new Vector3(Mathf.Clamp(mf.x, -2.5f, 2.5f), 0f, mf.z - 2.35f);
+                // Pick an open floor area in front of the live mainframe / beacon sweep zone
+                Transform mfTr = mgr.Mainframe != null ? mgr.Mainframe.transform : null;
+                Vector3 mfFwd = mfTr != null ? mfTr.forward : Vector3.back;
+                mfFwd.y = 0f;
+                if (mfFwd.sqrMagnitude < 0.01f) mfFwd = Vector3.back;
+                mfFwd.Normalize();
+                Vector3 mfBase = mfTr != null ? mfTr.position : new Vector3(0f, 0f, 4.25f);
+                Vector3 playZone = FindNearestClearFloorPoint(mfBase + mfFwd * 2.35f);
                 if (Vector3.Distance(transform.position, playZone) < 7.5f)
                 {
                     StartLightChase(playZone, isBeacon: true, duration: Random.Range(9f, 14f));
@@ -1245,7 +1295,11 @@ namespace ComputerRoom.Devices
                     var p = mgr.Printers[i];
                     if (p != null && p.gameObject.activeInHierarchy && p.IsPrinting)
                     {
-                        Vector3 pFloor = new Vector3(p.transform.position.x, 0f, p.transform.position.z - 1.35f);
+                        Vector3 pFwd = p.transform.forward;
+                        pFwd.y = 0f;
+                        if (pFwd.sqrMagnitude < 0.01f) pFwd = Vector3.back;
+                        pFwd.Normalize();
+                        Vector3 pFloor = FindNearestClearFloorPoint(p.transform.position + pFwd * 1.35f);
                         if (Vector3.Distance(transform.position, pFloor) < 4.5f && Random.value < 0.015f)
                         {
                             StartLightChase(pFloor, isBeacon: false, duration: Random.Range(5f, 8f));
