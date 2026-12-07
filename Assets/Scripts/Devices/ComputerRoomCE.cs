@@ -171,9 +171,9 @@ namespace ComputerRoom.Devices
         public void SetHighlighted(bool highlighted)
         {
             if (_spriteMat == null) return;
-            Color tint = highlighted ? new Color(1.12f, 1.12f, 1.04f, 1f) : Color.white;
+            Color tint = highlighted ? new Color(1.0f, 1.0f, 0.92f, 1f) : new Color(0.88f, 0.88f, 0.88f, 1f);
             if (_spriteMat.HasProperty(BaseColorId)) _spriteMat.SetColor(BaseColorId, tint);
-            else _spriteMat.color = tint;
+            _spriteMat.color = tint;
         }
 
         public void OnInteract()
@@ -421,60 +421,36 @@ namespace ComputerRoom.Devices
 
         private static Material CreateTransparentLitSpriteMaterial(Texture2D tex)
         {
-            // Use URP Lit Alpha Cutout (_AlphaClip = 1 / _ALPHATEST_ON) so transparent background
-            // pixels are hard-discarded in the fragment shader (zero black square, proper depth sorting).
-            var mat = new Material(SafeShaderCache.LitShader);
-            mat.SetFloat("_Surface", 0f);
-            mat.SetFloat("_AlphaClip", 1f);
-            mat.SetFloat("_Cutoff", 0.45f);
-            mat.SetInt("_SrcBlend", (int)BlendMode.One);
-            mat.SetInt("_DstBlend", (int)BlendMode.Zero);
-            mat.SetInt("_ZWrite", 1);
-            mat.SetInt("_Cull", (int)CullMode.Off);
-            mat.EnableKeyword("_ALPHATEST_ON");
-            mat.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetOverrideTag("RenderType", "TransparentCutout");
-            mat.renderQueue = (int)RenderQueue.AlphaTest;
-
-            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.05f);
-            if (mat.HasProperty(MetallicId)) mat.SetFloat(MetallicId, 0f);
+            // Sprites/Default is guaranteed in GraphicsSettings.m_AlwaysIncludedShaders (fileID 10753)
+            // and natively supports per-pixel alpha blending + Cull Off without URP keyword stripping!
+            Shader spriteShader = Shader.Find("Sprites/Default") ?? SafeShaderCache.UnlitTransparentShader;
+            var mat = new Material(spriteShader);
+            // Slightly softened tint so the CE blends naturally with the computer room's fluorescent lighting
+            Color baseTint = new Color(0.88f, 0.88f, 0.88f, 1f);
+            mat.color = baseTint;
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, baseTint);
+            mat.renderQueue = 3000;
 
             if (tex != null)
             {
+                mat.mainTexture = tex;
                 if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
-                else mat.mainTexture = tex;
-
-                // Mild emission lift so the CE remains clearly readable in dimmer aisles
-                mat.EnableKeyword("_EMISSION");
-                if (mat.HasProperty(EmissionMapId)) mat.SetTexture(EmissionMapId, tex);
-                if (mat.HasProperty(EmissionColorId)) mat.SetColor(EmissionColorId, new Color(0.28f, 0.28f, 0.28f));
             }
             return mat;
         }
 
         private static Material CreateTransparentUnlitMaterial(Texture2D tex)
         {
-            var mat = new Material(SafeShaderCache.UnlitTransparentShader);
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
-            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetInt("_SrcBlendAlpha", (int)BlendMode.One);
-            if (mat.HasProperty("_DstBlendAlpha")) mat.SetInt("_DstBlendAlpha", (int)BlendMode.OneMinusSrcAlpha);
-            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
-            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.renderQueue = 3050;
-
+            Shader spriteShader = Shader.Find("Sprites/Default") ?? SafeShaderCache.UnlitTransparentShader;
+            var mat = new Material(spriteShader);
+            mat.color = Color.white;
             if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-            else mat.color = Color.white;
+            mat.renderQueue = 3050;
 
             if (tex != null)
             {
+                mat.mainTexture = tex;
                 if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
-                else mat.mainTexture = tex;
             }
             return mat;
         }
