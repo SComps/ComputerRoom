@@ -699,7 +699,7 @@ MonoBehaviour:
   LowerReel: {fileID: 0}
   ReadyLedRenderer: {fileID: 7229949954258099437}
   IdleReelSpinSpeed: 0
-  ActiveReelSpinSpeed: 360
+  ActiveReelSpinSpeed: 420
 --- !u!65 &2598316940589581223
 BoxCollider:
   m_ObjectHideFlags: 0
