@@ -842,6 +842,24 @@ namespace ComputerRoom.UI
                 ShowHudTransferToast(catPopup, isError: !_editConfig.EnableRoomCat, durationSeconds: 4.0f);
             }
 
+            GUILayout.Space(10);
+            GUILayout.Label("IBM Customer Engineer (CE)", _subHeaderStyle);
+            bool prevCeEnabled = _editConfig.EnableRoomCe;
+            _editConfig.EnableRoomCe = GUILayout.Toggle(_editConfig.EnableRoomCe, " Enable IBM Customer Engineer (roaming CE with cabinet inspections & thought bubbles)");
+            if (_editConfig.EnableRoomCe != prevCeEnabled)
+            {
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    RoomDeviceManager.Instance.Config.EnableRoomCe = _editConfig.EnableRoomCe;
+                    RoomDeviceManager.Instance.ApplyRoomCePreference();
+                }
+                string cePopup = _editConfig.EnableRoomCe
+                    ? "Field Service dispatched! CE is on the floor."
+                    : "CE sent back to the branch office.";
+                _actionFeedback = cePopup;
+                ShowHudTransferToast(cePopup, isError: false, durationSeconds: 4.0f);
+            }
+
             GUILayout.Space(12);
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.22f, 0.68f, 0.42f);
@@ -856,11 +874,13 @@ namespace ComputerRoom.UI
                     liveCfg.AudioAmbientFansVolume = _editConfig.AudioAmbientFansVolume;
                     liveCfg.AudioCatVolume = _editConfig.AudioCatVolume;
                     liveCfg.EnableRoomCat = _editConfig.EnableRoomCat;
+                    liveCfg.EnableRoomCe = _editConfig.EnableRoomCe;
                     liveCfg.EnableAlertBeacons = _editConfig.EnableAlertBeacons;
                     liveCfg.EnableAlertAudio = _editConfig.EnableAlertAudio;
                     RoomConfigService.Save(liveCfg);
                     RoomAudioMix.ApplyFromConfig(liveCfg);
                     RoomDeviceManager.Instance.ApplyRoomCatPreference();
+                    RoomDeviceManager.Instance.ApplyRoomCePreference();
                     RoomDeviceManager.Instance.AlertSystem?.ApplyUserPreferences();
                 }
                 else

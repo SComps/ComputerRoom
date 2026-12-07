@@ -468,9 +468,32 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public void ApplyRoomCePreference()
+        {
+            bool enableCe = Config == null || Config.EnableRoomCe;
+            var ce = FindAnyObjectByType<ComputerRoomCE>(FindObjectsInactive.Include);
+            if (enableCe)
+            {
+                if (ce == null)
+                {
+                    var ceGo = new GameObject("ComputerRoomCE");
+                    ceGo.AddComponent<ComputerRoomCE>();
+                }
+                else if (!ce.gameObject.activeSelf)
+                {
+                    ce.gameObject.SetActive(true);
+                }
+            }
+            else if (ce != null && ce.gameObject.activeSelf)
+            {
+                ce.gameObject.SetActive(false);
+            }
+        }
+
         private async void Start()
         {
             ApplyRoomCatPreference();
+            ApplyRoomCePreference();
             ApplyCustomFloorPlan();
 
             if (Config.FirstRunCompleted && Config.AutoSyncHerculesOnStart)
@@ -879,6 +902,7 @@ namespace ComputerRoom.Devices
             RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
             ApplyRoomCatPreference();
+            ApplyRoomCePreference();
             ResetLayoutBeforeProfileSwitch();
             ApplyCustomFloorPlan();
             _uptimeSyncedUrl = "";

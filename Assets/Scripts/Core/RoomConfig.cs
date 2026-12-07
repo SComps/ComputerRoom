@@ -197,6 +197,7 @@ namespace ComputerRoom.Core
         public float AudioAmbientFansVolume = 1.0f;
         public float AudioCatVolume = 0.85f;
         public bool EnableRoomCat = true;
+        public bool EnableRoomCe = true;
         public bool EnableAlertBeacons = true;
         public bool EnableAlertAudio = true;
         public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
@@ -1802,7 +1803,8 @@ namespace ComputerRoom.Core
                 AudioPrintersVolume = current != null ? current.AudioPrintersVolume : 1.0f,
                 AudioAmbientFansVolume = current != null ? current.AudioAmbientFansVolume : 1.0f,
                 AudioCatVolume = current != null ? current.AudioCatVolume : 0.85f,
-                EnableRoomCat = current == null || current.EnableRoomCat
+                EnableRoomCat = current == null || current.EnableRoomCat,
+                EnableRoomCe = current == null || current.EnableRoomCe
             };
 
             switch (templateKey)

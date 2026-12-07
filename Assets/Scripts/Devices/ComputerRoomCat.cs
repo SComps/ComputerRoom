@@ -11,7 +11,7 @@ namespace ComputerRoom.Devices
     /// </summary>
     public class ComputerRoomCat : MonoBehaviour, ComputerRoom.Core.IInteractableDevice
     {
-        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser, BeingPetted, BeingCarried }
+        private enum CatState { Strolling, Pausing, JumpingUp, Napping, JumpingDown, ChasingLight, VisitingIdleUser, FollowingCE, BeingPetted, BeingCarried }
 
         private struct NapSpot
         {
@@ -23,6 +23,8 @@ namespace ComputerRoom.Devices
         }
 
         private float _napSupportCheckTimer;
+        private float _ceFollowCheckTimer;
+        private float _ceFollowMeowTimer;
 
         // Connected open-aisle perimeter loop around the raised-floor walkways
         // (adjacent nodes have clear line-of-sight with no cabinets in between)
@@ -423,6 +425,7 @@ namespace ComputerRoom.Devices
             UpdatePurrAudio();
             UpdateUserIdleTracking();
             CheckLightOrNoiseInterest();
+            CheckCeFollowInterest();
 
             switch (_state)
             {
@@ -452,6 +455,10 @@ namespace ComputerRoom.Devices
 
                 case CatState.VisitingIdleUser:
                     UpdateVisitingIdleUser();
+                    break;
+
+                case CatState.FollowingCE:
+                    UpdateFollowingCE();
                     break;
 
                 case CatState.BeingPetted:
@@ -1145,6 +1152,95 @@ namespace ComputerRoom.Devices
             _lastProgressPos = transform.position;
             if (_visualRoot != null) _visualRoot.localPosition = Vector3.zero;
             ResetLimbs();
+        }
+
+        private void CheckCeFollowInterest()
+        {
+            if (_state != CatState.Strolling && _state != CatState.Pausing)
+                return;
+
+            _ceFollowCheckTimer -= Time.deltaTime;
+            if (_ceFollowCheckTimer > 0f)
+                return;
+            _ceFollowCheckTimer = 1.5f;
+
+            var ce = ComputerRoomCE.ActiveInstance;
+            if (ce != null && ce.gameObject.activeInHierarchy && ce.IsPresentInRoom)
+            {
+                _state = CatState.FollowingCE;
+                _ceFollowMeowTimer = Random.Range(2.0f, 4.5f);
+                PlayRandomMeow(0.82f);
+            }
+        }
+
+        private void UpdateFollowingCE()
+        {
+            var ce = ComputerRoomCE.ActiveInstance;
+            if (ce == null || !ce.gameObject.activeInHierarchy || !ce.IsPresentInRoom)
+            {
+                // CE walked back out the door — let out a parting meow and resume strolling
+                ResetLimbs();
+                PlayRandomMeow(0.70f);
+                _ceFollowCheckTimer = 4.0f;
+                AdvanceToNextLoopNode();
+                _state = CatState.Strolling;
+                return;
+            }
+
+            Vector3 cePos = ce.FloorPosition;
+            Vector3 toCe = cePos - transform.position;
+            toCe.y = 0f;
+            float dist = toCe.magnitude;
+
+            // Periodic curious meows aimed right at the grumbling CE
+            _ceFollowMeowTimer -= Time.deltaTime;
+            if (_ceFollowMeowTimer <= 0f)
+            {
+                if (dist < 4.5f)
+                    PlayRandomMeow(0.85f);
+                _ceFollowMeowTimer = Random.Range(4.5f, 8.5f);
+            }
+
+            // If we are more than 1.15m from the CE, trot happily after him!
+            if (dist > 1.15f)
+            {
+                Vector3 moveDir = SteerAroundObstacles(toCe / dist);
+                Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 6.5f);
+
+                const float followSpeed = 1.38f;
+                Vector3 probeOrigin = transform.position + Vector3.up * 0.28f;
+                bool blocked = Physics.SphereCast(probeOrigin, 0.20f, transform.forward, out _, followSpeed * Time.deltaTime + 0.30f, ~0, QueryTriggerInteraction.Ignore);
+                if (!blocked)
+                {
+                    Vector3 nextPos = ClampInsideLiveRoom(transform.position + transform.forward * (followSpeed * Time.deltaTime));
+                    if (!Physics.CheckSphere(nextPos + Vector3.up * 0.28f, 0.18f, ~0, QueryTriggerInteraction.Ignore))
+                        transform.position = nextPos;
+                }
+
+                _walkPhase += Time.deltaTime * 14f;
+                float swing = Mathf.Sin(_walkPhase) * 32f;
+                if (_legFL != null) _legFL.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legBR != null) _legBR.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legFR != null) _legFR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                if (_tailPivot != null) _tailPivot.localRotation = Quaternion.Euler(-66f, 0f, Mathf.Sin(_walkPhase * 0.5f) * 16f);
+                if (_headPivot != null) _headPivot.localRotation = Quaternion.Euler(-10f, 0f, 0f);
+            }
+            else
+            {
+                // Right beside the CE: sit attentively, look up at him with a cheerful wagging tail
+                ResetLimbs();
+                if (dist > 0.05f)
+                {
+                    Quaternion faceCe = Quaternion.LookRotation((toCe / dist), Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, faceCe, Time.deltaTime * 5.0f);
+                }
+                if (_headPivot != null)
+                    _headPivot.localRotation = Quaternion.Euler(-22f, 0f, Mathf.Sin(Time.time * 2.4f) * 8f);
+                if (_tailPivot != null)
+                    _tailPivot.localRotation = Quaternion.Euler(-55f, 0f, Mathf.Sin(Time.time * 4.2f) * 20f);
+            }
         }
 
         private void UpdateVisitingIdleUser()
