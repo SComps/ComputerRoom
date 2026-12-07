@@ -163,7 +163,7 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 var
-  InstallerNoticePage: TOutputMsgWizardPage;
+  InstallerNoticePage: TOutputMsgMemoWizardPage;
   ExistingInstallsPage: TInputOptionWizardPage;
   ExistingInstallDirs: array of String;
   ExistingInstallIsPerUser: array of Boolean;
@@ -449,10 +449,11 @@ begin
       'On the next screens, Setup can safely migrate all of your mainframe folders (mvs-tk5, VM370CE.V1.R1.2, custom files) and configs into the destination folder you choose, and clean up the old Program Files / AppData remnants.';
   end;
 
-  InstallerNoticePage := CreateOutputMsgPage(
+  InstallerNoticePage := CreateOutputMsgMemoPage(
     wpWelcome,
     'Important: New Self-Contained Installation Layout',
     'Please review these improvements before continuing.',
+    'Review the summary below (scroll if needed), then click Next:',
     NoticeText
   );
 
