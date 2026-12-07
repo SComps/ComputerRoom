@@ -782,33 +782,123 @@ namespace ComputerRoom.Core
     {
         private const string ConfigFileName = "computer_room_config.json";
 
+        private static string _resolvedProfileDir;
+        public static bool IsUsingLocalAppProfilesDirectory { get; private set; }
+
+        private static string ResolveLegacyAppDataDirectory()
+        {
+            string baseDir = Application.persistentDataPath;
+            try
+            {
+                string appDir = Directory.GetParent(Application.dataPath)?.FullName;
+                if (!string.IsNullOrEmpty(appDir))
+                {
+                    bool hasVm370 = BundledTk5Launcher.IsValidVm370Directory(Path.Combine(appDir, "VM370CE.V1.R1.2")) ||
+                                    BundledTk5Launcher.IsValidVm370Directory(Path.Combine(appDir, "vm370ce"));
+                    bool hasTk5 = BundledTk5Launcher.IsValidTk5Directory(Path.Combine(appDir, "mvs-tk5"));
+
+                    if (hasVm370 && !hasTk5)
+                        return Path.Combine(baseDir, "vm370");
+                    if (hasTk5 && !hasVm370)
+                        return Path.Combine(baseDir, "tk5");
+                }
+            }
+            catch { }
+            return baseDir;
+        }
+
+        private static bool IsDirectoryWritable(string dir)
+        {
+            try
+            {
+                if (!Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                string probe = Path.Combine(dir, ".cr_write_probe");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void MigrateLegacyAppDataToLocalProfilesIfNeeded(string legacyDir, string localProfilesDir)
+        {
+            try
+            {
+                string destConfig = Path.Combine(localProfilesDir, ConfigFileName);
+                if (File.Exists(destConfig))
+                    return;
+
+                string srcConfig = Path.Combine(legacyDir, ConfigFileName);
+                if (File.Exists(srcConfig))
+                {
+                    File.Copy(srcConfig, destConfig, overwrite: false);
+                    Debug.Log($"[RoomConfig] Migrated legacy config from '{srcConfig}' to '{destConfig}'.");
+                }
+
+                string srcProfilesDir = Path.Combine(legacyDir, "profiles");
+                if (Directory.Exists(srcProfilesDir))
+                {
+                    foreach (var file in Directory.GetFiles(srcProfilesDir, "*.json", SearchOption.TopDirectoryOnly))
+                    {
+                        string fname = Path.GetFileName(file);
+                        if (string.Equals(fname, ConfigFileName, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        string dst = Path.Combine(localProfilesDir, fname);
+                        if (!File.Exists(dst))
+                            File.Copy(file, dst, overwrite: false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomConfig] Legacy AppData migration notice: {ex.Message}");
+            }
+        }
+
         /// <summary>
-        /// Isolates AppData configuration per bundled edition so ComputerRoom-TK5,
-        /// ComputerRoom-VM370, and Viewer-Only can coexist side-by-side without
-        /// overwriting each other's settings or ExternalData.
+        /// Stores configuration and named profiles directly in &lt;AppDir&gt;/Profiles so users can easily
+        /// inspect, edit, back up, or remove profiles without hunting inside hidden AppData folders.
+        /// Automatically migrates any legacy AppData config on first run and falls back to persistentDataPath
+        /// if the application folder is read-only (or inside the Unity Editor).
         /// </summary>
         public static string ProfileDirectory
         {
             get
             {
-                string baseDir = Application.persistentDataPath;
-                try
-                {
-                    string appDir = Directory.GetParent(Application.dataPath)?.FullName;
-                    if (!string.IsNullOrEmpty(appDir))
-                    {
-                        bool hasVm370 = BundledTk5Launcher.IsValidVm370Directory(Path.Combine(appDir, "VM370CE.V1.R1.2")) ||
-                                        BundledTk5Launcher.IsValidVm370Directory(Path.Combine(appDir, "vm370ce"));
-                        bool hasTk5 = BundledTk5Launcher.IsValidTk5Directory(Path.Combine(appDir, "mvs-tk5"));
+                if (!string.IsNullOrEmpty(_resolvedProfileDir))
+                    return _resolvedProfileDir;
 
-                        if (hasVm370 && !hasTk5)
-                            return Path.Combine(baseDir, "vm370");
-                        if (hasTk5 && !hasVm370)
-                            return Path.Combine(baseDir, "tk5");
+                string legacyDir = ResolveLegacyAppDataDirectory();
+                if (!Application.isEditor)
+                {
+                    try
+                    {
+                        string appDir = Directory.GetParent(Application.dataPath)?.FullName;
+                        if (!string.IsNullOrEmpty(appDir))
+                        {
+                            string localProfiles = Path.Combine(appDir, "Profiles");
+                            if (IsDirectoryWritable(localProfiles))
+                            {
+                                MigrateLegacyAppDataToLocalProfilesIfNeeded(legacyDir, localProfiles);
+                                IsUsingLocalAppProfilesDirectory = true;
+                                _resolvedProfileDir = localProfiles;
+                                return _resolvedProfileDir;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[RoomConfig] Falling back to AppData profile dir: {ex.Message}");
                     }
                 }
-                catch { }
-                return baseDir;
+
+                IsUsingLocalAppProfilesDirectory = false;
+                _resolvedProfileDir = legacyDir;
+                return _resolvedProfileDir;
             }
         }
 
@@ -1349,7 +1439,10 @@ namespace ComputerRoom.Core
         {
             get
             {
-                string dir = Path.Combine(RoomConfigService.ProfileDirectory, "profiles");
+                // When using <AppDir>/Profiles directly, store named profile JSONs right alongside computer_room_config.json
+                string dir = RoomConfigService.IsUsingLocalAppProfilesDirectory
+                    ? RoomConfigService.ProfileDirectory
+                    : Path.Combine(RoomConfigService.ProfileDirectory, "profiles");
                 if (!Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
                 return dir;
@@ -1382,7 +1475,13 @@ namespace ComputerRoom.Core
             {
                 string dir = ProfilesDirectory;
                 var existing = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
-                if (existing.Length == 0 && currentConfig != null)
+                int namedCount = 0;
+                for (int i = 0; i < existing.Length; i++)
+                {
+                    if (!string.Equals(Path.GetFileName(existing[i]), "computer_room_config.json", StringComparison.OrdinalIgnoreCase))
+                        namedCount++;
+                }
+                if (namedCount == 0 && currentConfig != null)
                 {
                     string name = string.IsNullOrWhiteSpace(currentConfig.ProfileName) ? "Default" : currentConfig.ProfileName.Trim();
                     currentConfig.ProfileName = name;
@@ -1408,6 +1507,8 @@ namespace ComputerRoom.Core
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
                 foreach (var file in files)
                 {
+                    if (string.Equals(Path.GetFileName(file), "computer_room_config.json", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     try
                     {
                         var json = File.ReadAllText(file);

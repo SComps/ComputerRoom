@@ -42,13 +42,12 @@ Three editions are published for **Windows (x64)** and **Linux (x64)**:
   - `USER_GUIDE.md` — this manual
 
 ### User Settings, Profiles & Logs
-Your settings, profiles, saved terminal connections, and custom floor plans are stored **outside** the application folder so upgrades never erase them:
+Your active configuration, named profiles, saved terminal connections, and custom floor plans are stored right inside **`{install_dir}\Profiles\`** so you can easily inspect, edit, back up, or delete profiles without hunting inside hidden `AppData` folders:
 
-- **Windows**: `%USERPROFILE%\AppData\LocalLow\ComputerRoom\ComputerRoom\`
-  - Active config: `computer_room_config.json` *(or `tk5\`, `vm370\` edition subfolders)*
-  - Saved profiles: `profiles\<ProfileName>.json`
-  - Unity log (for troubleshooting): `Player.log`
-- **Linux**: `~/.config/unity3d/ComputerRoom/ComputerRoom/`
+- **Profiles & Config**: `{install_dir}\Profiles\` *(contains `computer_room_config.json` and `<ProfileName>.json`; any older `AppData\LocalLow` config is automatically migrated here on first launch, and `{install_dir}\Profiles\` is preserved across upgrades and uninstalls)*
+- **Unity Runtime Log (`Player.log`, for troubleshooting)**:
+  - **Windows**: `%USERPROFILE%\AppData\LocalLow\ComputerRoom\ComputerRoom\Player.log`
+  - **Linux**: `~/.config/unity3d/ComputerRoom/ComputerRoom/Player.log`
 
 ---
 

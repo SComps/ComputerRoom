@@ -101,15 +101,16 @@ Name: "core"; Description: "IBM Mainframe Computer Room (3D Mainframe Viewer —
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
-#if BundleEdition == "Vm370Ce"
 [Dirs]
+; Always create a user-writable Profiles folder right beside ComputerRoom.exe
+Name: "{app}\Profiles"; Permissions: users-modify
+#if BundleEdition == "Vm370Ce"
 ; Ensure VM370CE.V1.R1.2 is user-writable for shadow disks, logs, and unit-record I/O
 Name: "{app}\VM370CE.V1.R1.2"; Components: vm370; Permissions: users-modify
 Name: "{app}\VM370CE.V1.R1.2\io"; Components: vm370; Permissions: users-modify
 Name: "{app}\VM370CE.V1.R1.2\disks"; Components: vm370; Permissions: users-modify
 Name: "{app}\VM370CE.V1.R1.2\disks\shadows"; Components: vm370; Permissions: users-modify
 #elif Str(IncludeTk5) != "0"
-[Dirs]
 ; Ensure mvs-tk5 is user-writable for DASD, logs, printer/punch output even if installed system-wide
 Name: "{app}\mvs-tk5"; Components: tk5; Permissions: users-modify
 Name: "{app}\mvs-tk5\log"; Components: tk5; Permissions: users-modify
@@ -321,15 +322,18 @@ begin
     '& robocopy $old $new /E /R:2 /W:1 /XD ''ComputerRoom_Data'' ''agent'' /XF ''ComputerRoom.exe'' ''UnityPlayer.dll'' ''UnityCrashHandler64.exe'' ''dstorage.dll'' ''dstoragecore.dll'' ''USER_GUIDE.md'' ''USER_GUIDE.pdf'' ''unins*.*'' | Out-Null; ' +
     'if ($LASTEXITCODE -ge 8) { exit 10 }; ' +
     '$appData = Join-Path $env:USERPROFILE ''AppData\LocalLow\ComputerRoom\ComputerRoom''; ' +
-    'if (Test-Path $appData) { ' +
-      '$oldJson = $old.Replace(''\'', ''\\''); $newJson = $new.Replace(''\'', ''\\''); ' +
-      'Get-ChildItem -Path $appData -Recurse -Filter ''*.json'' -ErrorAction SilentlyContinue | ForEach-Object { ' +
-        'try { ' +
-          '$txt = [System.IO.File]::ReadAllText($_.FullName); ' +
-          '$upd = $txt.Replace($oldJson, $newJson).Replace($old, $new); ' +
-          'if ($upd -ne $txt) { [System.IO.File]::WriteAllText($_.FullName, $upd, [System.Text.UTF8Encoding]::new($false)); } ' +
-        '} catch {} ' +
-      '}; ' +
+    '$newProfiles = Join-Path $new ''Profiles''; ' +
+    '$oldJson = $old.Replace(''\'', ''\\''); $newJson = $new.Replace(''\'', ''\\''); ' +
+    'foreach ($scanRoot in @($appData, $newProfiles)) { ' +
+      'if (Test-Path $scanRoot) { ' +
+        'Get-ChildItem -Path $scanRoot -Recurse -Filter ''*.json'' -ErrorAction SilentlyContinue | ForEach-Object { ' +
+          'try { ' +
+            '$txt = [System.IO.File]::ReadAllText($_.FullName); ' +
+            '$upd = $txt.Replace($oldJson, $newJson).Replace($old, $new); ' +
+            'if ($upd -ne $txt) { [System.IO.File]::WriteAllText($_.FullName, $upd, [System.Text.UTF8Encoding]::new($false)); } ' +
+          '} catch {} ' +
+        '}; ' +
+      '} ' +
     '}; ' +
     'Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue; ' +
     'exit 0"';
