@@ -90,6 +90,7 @@ Name: "core"; Description: "IBM Mainframe Computer Room (3D Mainframe Viewer —
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "defenderexclusion"; Description: "Add Windows Defender folder exclusion for the install folder (prevents Defender from blocking or slowing down Computer Room & Hercules)"; GroupDescription: "Windows Security (Optional):"
 
 [Dirs]
 ; Always create a user-writable Profiles folder right beside ComputerRoom.exe
@@ -171,6 +172,7 @@ var
   LegacyMigrateDirs: array of String;
   LegacyMigrateCount: Integer;
   HasLegacyAppData: Boolean;
+  IsAlreadyUnifiedInstall: Boolean;
   RunUnifiedMigration: Boolean;
   HasUnifiedMigrateOption: Boolean;
   ConvertPerUserRegKey: String;
@@ -302,6 +304,7 @@ begin
   ExistingInstallCount := 0;
   LegacyMigrateCount := 0;
   HasLegacyAppData := False;
+  IsAlreadyUnifiedInstall := False;
   RunUnifiedMigration := False;
   HasUnifiedMigrateOption := False;
   ConvertPerUserRegKey := '';
@@ -465,6 +468,7 @@ begin
   );
 
   HasUnifiedMigrateOption := (LegacyMigrateCount > 0) or HasLegacyAppData;
+  IsAlreadyUnifiedInstall := (not HasUnifiedMigrateOption) and FileExists(AddBackslash(DefaultNewInstallDir) + 'ComputerRoom.exe');
 
   if HasUnifiedMigrateOption then
   begin
@@ -507,6 +511,9 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
+  // Already migrated to C:\ComputerRoom with no legacy remnants — skip the one-time notice page cleanly
+  if (InstallerNoticePage <> nil) and (PageID = InstallerNoticePage.ID) then
+    Result := IsAlreadyUnifiedInstall;
   if (ExistingInstallsPage <> nil) and (PageID = ExistingInstallsPage.ID) then
     Result := (not HasUnifiedMigrateOption) and (ExistingInstallCount = 0);
 end;
@@ -815,10 +822,13 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  UserDesktopDir, PublicDesktopDir, AppExe: String;
+  UserDesktopDir, PublicDesktopDir, AppDir, SafeAppDir, PsCmd: String;
+  ResultCode: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
+    AppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+
     // If converting a legacy Per-User install to All-Users, clean up the old HKCU uninstall entry
     // and stale per-user Desktop shortcuts (often OneDrive-synced) so there are no duplicates.
     if ConvertPerUserRegKey <> '' then
@@ -833,13 +843,24 @@ begin
         DeleteFile(AddBackslash(UserDesktopDir) + 'VM-370CE Computer Room.lnk');
     end;
 
-    // Strip any Mark-of-the-Web Zone.Identifier stream from ComputerRoom.exe and any created shortcuts
-    AppExe := ExpandConstant('{app}\ComputerRoom.exe');
-    UnblockFileAds(AppExe);
+    // Strip any Mark-of-the-Web Zone.Identifier streams from installed executables/DLLs/scripts and shortcuts
+    UnblockFileAds(AddBackslash(AppDir) + 'ComputerRoom.exe');
     PublicDesktopDir := ExpandConstant('{commondesktop}');
     UnblockFileAds(AddBackslash(PublicDesktopDir) + 'Computer Room.lnk');
     UnblockFileAds(AddBackslash(PublicDesktopDir) + 'TK5 Computer Room.lnk');
     UnblockFileAds(AddBackslash(PublicDesktopDir) + 'VM-370CE Computer Room.lnk');
+
+    SafeAppDir := AppDir;
+    StringChangeEx(SafeAppDir, '''', '''''', True);
+    PsCmd :=
+      '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' +
+      'Get-ChildItem -LiteralPath ''' + SafeAppDir + ''' -Include ''*.exe'',''*.dll'',''*.bat'',''*.cmd'',''*.pdf'' -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue; ';
+
+    if WizardIsTaskSelected('defenderexclusion') then
+      PsCmd := PsCmd + 'try { Add-MpPreference -ExclusionPath ''' + SafeAppDir + ''' -ErrorAction SilentlyContinue } catch {} ';
+
+    PsCmd := PsCmd + '"';
+    Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;
 

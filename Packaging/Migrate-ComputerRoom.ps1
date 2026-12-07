@@ -299,6 +299,9 @@ if ($CleanupLegacyRegistry) {
     }
 
     $staleDesktopDirs = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($env:PUBLIC)) {
+        $staleDesktopDirs.Add((Join-Path $env:PUBLIC "Desktop"))
+    }
     foreach ($uProf in $userProfilesToScan) {
         $staleDesktopDirs.Add((Join-Path $uProf "Desktop"))
         $staleDesktopDirs.Add((Join-Path $uProf "OneDrive\Desktop"))
@@ -308,7 +311,7 @@ if ($CleanupLegacyRegistry) {
         foreach ($lnk in @("Computer Room.lnk", "TK5 Computer Room.lnk", "VM-370CE Computer Room.lnk")) {
             $lp = Join-Path $dd $lnk
             if (Test-Path -LiteralPath $lp) {
-                Write-MigLog "Removing stale per-user Desktop shortcut: $lp"
+                Write-MigLog "Removing stale Desktop shortcut: $lp"
                 Remove-Item -LiteralPath $lp -Force -ErrorAction SilentlyContinue
             }
         }
