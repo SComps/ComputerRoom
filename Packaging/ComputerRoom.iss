@@ -52,8 +52,7 @@ AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
 AppPublisher=Computer Room Project
 AppSupportURL=https://github.com/
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=no
@@ -170,7 +169,10 @@ Type: dirifempty; Name: "{app}"
 var
   ExistingInstallsPage: TInputOptionWizardPage;
   ExistingInstallDirs: array of String;
+  ExistingInstallIsPerUser: array of Boolean;
+  ExistingInstallRegKeys: array of String;
   ExistingInstallCount: Integer;
+  ConvertPerUserRegKey: String;
   DefaultNewInstallDir: String;
   KeepExistingTk5: Boolean;
   LastPromptedTk5Dir: String;
@@ -209,8 +211,9 @@ end;
 
 procedure AddDetectedInstallIfValid(const RootKey: Integer; const AppGuid, FallbackLabel: String);
 var
-  SubKey, Loc, DispName, DispVer, NormLoc, LabelText: String;
+  SubKey, Loc, DispName, DispVer, NormLoc, LabelText, ScopeTag: String;
   I: Integer;
+  IsPerUser: Boolean;
 begin
   SubKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + AppGuid + '_is1';
   if not RegQueryStringValue(RootKey, SubKey, 'InstallLocation', Loc) then
@@ -232,13 +235,23 @@ begin
   if not RegQueryStringValue(RootKey, SubKey, 'DisplayVersion', DispVer) then
     DispVer := '';
 
-  if DispVer <> '' then
-    LabelText := 'Upgrade ' + DispName + ' (v' + DispVer + ')  —  ' + NormLoc
+  IsPerUser := (RootKey = HKEY_CURRENT_USER);
+  if IsPerUser then
+    ScopeTag := ' [Per-User -> Convert to All-Users]'
   else
-    LabelText := 'Upgrade ' + DispName + '  —  ' + NormLoc;
+    ScopeTag := '';
+
+  if DispVer <> '' then
+    LabelText := 'Upgrade ' + DispName + ' (v' + DispVer + ')' + ScopeTag + '  —  ' + NormLoc
+  else
+    LabelText := 'Upgrade ' + DispName + ScopeTag + '  —  ' + NormLoc;
 
   SetArrayLength(ExistingInstallDirs, ExistingInstallCount + 1);
+  SetArrayLength(ExistingInstallIsPerUser, ExistingInstallCount + 1);
+  SetArrayLength(ExistingInstallRegKeys, ExistingInstallCount + 1);
   ExistingInstallDirs[ExistingInstallCount] := NormLoc;
+  ExistingInstallIsPerUser[ExistingInstallCount] := IsPerUser;
+  ExistingInstallRegKeys[ExistingInstallCount] := SubKey;
   ExistingInstallCount := ExistingInstallCount + 1;
   ExistingInstallsPage.Add(LabelText);
 end;
@@ -246,6 +259,7 @@ end;
 function InitializeSetup: Boolean;
 begin
   ExistingInstallCount := 0;
+  ConvertPerUserRegKey := '';
   KeepExistingTk5 := False;
   LastPromptedTk5Dir := '';
   KeepExistingVm370 := False;
@@ -277,13 +291,13 @@ begin
     False
   );
 
-  // Scan both per-user (HKCU) and machine-wide (HKLM) uninstall keys across all 3 editions
-  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}', 'TK5 Computer Room');
+  // Scan HKLM (All-Users) first, then HKCU (legacy Per-User) across all 3 editions
   AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}', 'TK5 Computer Room');
-  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}', 'VM-370CE Computer Room');
+  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}', 'TK5 Computer Room');
   AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}', 'VM-370CE Computer Room');
-  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
+  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C002}', 'VM-370CE Computer Room');
   AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
+  AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
 
   if ExistingInstallCount > 0 then
   begin
@@ -364,11 +378,33 @@ begin
 
   if (ExistingInstallsPage <> nil) and (CurPageID = ExistingInstallsPage.ID) then
   begin
+    ConvertPerUserRegKey := '';
     SelIdx := ExistingInstallsPage.SelectedValueIndex;
     if (SelIdx >= 0) and (SelIdx < ExistingInstallCount) then
-      WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx]
+    begin
+      if ExistingInstallIsPerUser[SelIdx] and (not WizardSilent) then
+      begin
+        if MsgBox(
+          'A previous Per-User installation was detected at:' + #13#10 +
+          ExistingInstallDirs[SelIdx] + #13#10#13#10 +
+          'Would you like to convert it to an All-Users installation?' + #13#10 +
+          '• Your existing mainframe folders and custom files will be preserved untouched.' + #13#10 +
+          '• The old per-user shortcut and uninstall entry will be replaced with a clean Public Desktop shortcut.' + #13#10#13#10 +
+          'Click YES to convert and upgrade in place, or NO to choose a different option.',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDYES then
+        begin
+          Result := False;
+          Exit;
+        end;
+      end;
+      if ExistingInstallIsPerUser[SelIdx] then
+        ConvertPerUserRegKey := ExistingInstallRegKeys[SelIdx];
+      WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+    end
     else
+    begin
       WizardForm.DirEdit.Text := DefaultNewInstallDir;
+    end;
   end;
 
 #if BundleEdition == "Vm370Ce"
@@ -483,6 +519,48 @@ begin
   if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
   if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
   Result := S;
+end;
+
+procedure UnblockFileAds(const FilePath: String);
+begin
+  if (FilePath <> '') and FileExists(FilePath) then
+    DeleteFile(FilePath + ':Zone.Identifier');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  UserDesktopDir, PublicDesktopDir, AppExe, LnkName: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+#if BundleEdition == "Vm370Ce"
+    LnkName := 'VM-370CE Computer Room.lnk';
+#elif Str(IncludeTk5) != "0"
+    LnkName := 'TK5 Computer Room.lnk';
+#else
+    LnkName := 'Computer Room.lnk';
+#endif
+
+    // If converting a legacy Per-User install to All-Users, clean up the old HKCU uninstall entry
+    // and stale per-user Desktop shortcut (often OneDrive-synced) so there are no duplicates.
+    if ConvertPerUserRegKey <> '' then
+    begin
+      RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, ConvertPerUserRegKey);
+      UserDesktopDir := ExpandConstant('{userdesktop}');
+      if FileExists(AddBackslash(UserDesktopDir) + 'Computer Room.lnk') then
+        DeleteFile(AddBackslash(UserDesktopDir) + 'Computer Room.lnk');
+      if FileExists(AddBackslash(UserDesktopDir) + 'TK5 Computer Room.lnk') then
+        DeleteFile(AddBackslash(UserDesktopDir) + 'TK5 Computer Room.lnk');
+      if FileExists(AddBackslash(UserDesktopDir) + 'VM-370CE Computer Room.lnk') then
+        DeleteFile(AddBackslash(UserDesktopDir) + 'VM-370CE Computer Room.lnk');
+    end;
+
+    // Strip any Mark-of-the-Web Zone.Identifier stream from ComputerRoom.exe and the created shortcut
+    AppExe := ExpandConstant('{app}\ComputerRoom.exe');
+    UnblockFileAds(AppExe);
+    PublicDesktopDir := ExpandConstant('{commondesktop}');
+    UnblockFileAds(AddBackslash(PublicDesktopDir) + LnkName);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
