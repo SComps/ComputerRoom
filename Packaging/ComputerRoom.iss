@@ -137,19 +137,19 @@ Source: "{#BuildDir}\mvs-tk5\*"; DestDir: "{app}\mvs-tk5"; Components: tk5; Chec
 #if BundleEdition == "Vm370Ce"
 Name: "{group}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\VM-370CE Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
-Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
+Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.pdf"; WorkingDir: "{app}"
 Name: "{group}\Uninstall VM-370CE Computer Room"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\VM-370CE Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
 #elif Str(IncludeTk5) != "0"
 Name: "{group}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\TK5 Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
-Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
+Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.pdf"; WorkingDir: "{app}"
 Name: "{group}\Uninstall TK5 Computer Room"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\TK5 Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
 #else
 Name: "{group}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"
 Name: "{group}\Computer Room (First-Run Setup)"; Filename: "{app}\ComputerRoom.exe"; Parameters: "-FirstRun"; WorkingDir: "{app}"
-Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.md"; WorkingDir: "{app}"
+Name: "{group}\Computer Room User Guide"; Filename: "{app}\USER_GUIDE.pdf"; WorkingDir: "{app}"
 Name: "{group}\Uninstall Computer Room"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Computer Room"; Filename: "{app}\ComputerRoom.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ComputerRoom.exe"; Tasks: desktopicon
 #endif

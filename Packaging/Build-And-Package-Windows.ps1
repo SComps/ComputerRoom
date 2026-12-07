@@ -123,6 +123,10 @@ $buildFullVm370  = ($Variant -eq "FullWithVm370" -or $Variant -eq "All")
 # 2. Verify USER_GUIDE.md, quietly bundle ComputerRoom.Agent sidecar (no shortcuts/icons), & Optional Bundled Mainframe Systems
 Write-Host "[2/4] Verifying USER_GUIDE.md (Variant: $Variant)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
+$pdfGuideSrc = Join-Path $ProjectRoot "USER_GUIDE.pdf"
+if (Test-Path $pdfGuideSrc) {
+    Copy-Item -Path $pdfGuideSrc -Destination (Join-Path $BuildDir "USER_GUIDE.pdf") -Force
+}
 
 $sidecarProj = Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\ComputerRoom.Agent.csproj"
 if (Test-Path $sidecarProj) {

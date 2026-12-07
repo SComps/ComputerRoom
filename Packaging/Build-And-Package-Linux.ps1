@@ -115,6 +115,10 @@ if (-not (Test-Path (Join-Path $BuildDir "ComputerRoom.x86_64"))) {
 # 2. Verify USER_GUIDE.md, App Icon, Linux helper scripts (Unix LF), quietly bundle ComputerRoom.Agent sidecar, & optional mvs-tk5
 Write-Host "[2/3] Staging USER_GUIDE.md, icon, and Linux helper scripts (LF)..." -ForegroundColor Yellow
 Copy-Item -Path (Join-Path $ProjectRoot "USER_GUIDE.md") -Destination (Join-Path $BuildDir "USER_GUIDE.md") -Force
+$pdfGuideSrc = Join-Path $ProjectRoot "USER_GUIDE.pdf"
+if (Test-Path $pdfGuideSrc) {
+    Copy-Item -Path $pdfGuideSrc -Destination (Join-Path $BuildDir "USER_GUIDE.pdf") -Force
+}
 $iconSrc = Join-Path $ProjectRoot "Assets\Art\Icons\ComputerRoomIcon.png"
 if (Test-Path $iconSrc) {
     Copy-Item -Path $iconSrc -Destination (Join-Path $BuildDir "ComputerRoomIcon.png") -Force
