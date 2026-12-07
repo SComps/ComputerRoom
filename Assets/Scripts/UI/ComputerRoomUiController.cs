@@ -764,7 +764,7 @@ namespace ComputerRoom.UI
 
             GUILayout.BeginArea(barRect, _hudBadgeStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"3D CONSOLE: Hercules {console.CuuAddress}  •  Type commands directly on screen  •  Enter=Send  •  Up/Down=History");
+            GUILayout.Label($"3D CONSOLE: Hercules {console.CuuAddress}  •  Enter=Send  •  Up/Down=History  •  Prefix OS commands with your 3215-C char (e.g. '/' or '.')");
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("2D Window", GUILayout.Width(86), GUILayout.Height(24)))
             {
@@ -1355,7 +1355,7 @@ namespace ComputerRoom.UI
             }
 
             GUILayout.Space(4);
-            GUILayout.Label("Direct-type terminal (no scrollback)  •  Enter=Send  •  Up/Down=History  •  Del=Clear  •  Prefix MVS commands with '/' (e.g. /d a,l)");
+            GUILayout.Label("Direct-type terminal  •  Enter=Send  •  Up/Down=History  •  Del=Clear  •  Prefix OS commands with your Hercules 3215-C char (commonly '/' or '.')");
         }
 
         // In-room Flashback HTTP spool browser state (for sockdev printers)
