@@ -183,14 +183,11 @@ namespace ComputerRoom.Devices
                         unit.transform.rotation = Quaternion.Euler(e.x, ov.Yaw, e.z);
                     }
                 }
-                else if (_defaultPoses.TryGetValue(key, out var defPose))
-                {
-                    unit.transform.position = defPose.Position;
-                    unit.transform.rotation = defPose.Rotation;
-                }
             }
 
-            // 3. Apply overrides (position, yaw, visibility) to built-in room props
+            // 3. Apply overrides (position, yaw, visibility) to built-in room props.
+            // Never overwrite non-overridden wall/perimeter props with pre-expansion default poses,
+            // so RoomArchitectureScaler.RepositionWallFixtures keeps them flush against expanded walls.
             for (int i = 0; i < BuiltInRoomProps.Length; i++)
             {
                 var info = BuiltInRoomProps[i];
@@ -213,13 +210,6 @@ namespace ComputerRoom.Devices
                     }
                     if (go.activeSelf == ov.Hidden)
                         go.SetActive(!ov.Hidden);
-                }
-                else if (_defaultPoses.TryGetValue(key, out var defPose))
-                {
-                    go.transform.position = defPose.Position;
-                    go.transform.rotation = defPose.Rotation;
-                    if (go.activeSelf != defPose.WasActive)
-                        go.SetActive(defPose.WasActive);
                 }
             }
 
@@ -477,6 +467,39 @@ namespace ComputerRoom.Devices
                 ApplyCustomFloorPlan();
             }
             SaveFloorPlanToActiveProfile();
+        }
+
+        public void ResetLayoutBeforeProfileSwitch()
+        {
+            CollectActiveDevicesForLayout(_layoutDeviceScratch);
+            for (int i = 0; i < _layoutDeviceScratch.Count; i++)
+            {
+                var unit = _layoutDeviceScratch[i];
+                if (unit == null) continue;
+                string key = GetDeviceLayoutKey(unit);
+                if (_defaultPoses.TryGetValue(key, out var pose))
+                {
+                    unit.transform.position = pose.Position;
+                    unit.transform.rotation = pose.Rotation;
+                }
+            }
+
+            for (int i = 0; i < BuiltInRoomProps.Length; i++)
+            {
+                var info = BuiltInRoomProps[i];
+                var go = FindBuiltInPropObject(info.ObjectName);
+                if (go == null) continue;
+                string key = "PROP:" + info.ObjectName;
+                if (_defaultPoses.TryGetValue(key, out var pose))
+                {
+                    go.transform.position = pose.Position;
+                    go.transform.rotation = pose.Rotation;
+                    go.SetActive(pose.WasActive);
+                }
+            }
+
+            if (RoomScaler != null)
+                RoomScaler.ApplyDimensions(RoomScaler.CurrentWidth, RoomScaler.CurrentDepth);
         }
 
         public void ResetCustomFloorPlan()

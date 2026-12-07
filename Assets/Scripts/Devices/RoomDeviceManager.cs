@@ -866,6 +866,7 @@ namespace ComputerRoom.Devices
             RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
             ApplyRoomCatPreference();
+            ResetLayoutBeforeProfileSwitch();
             ApplyCustomFloorPlan();
             _uptimeSyncedUrl = "";
             _shCmdOptCheckedUrl = "";
@@ -1137,30 +1138,11 @@ namespace ComputerRoom.Devices
                     MvsConsoleTerminal.DisconnectBuiltInJ3270();
                     MvsConsoleTerminal.gameObject.SetActive(false);
 
+                    // The twin S/370 Formica counters replace the legacy Selectric typewriter & fallback table
                     if (MvsConsoleFallbackDesk == null)
-                    {
-                        var existingFallback = GameObject.Find("MvsConsole_SelectricFallbackDesk");
-                        if (existingFallback != null)
-                        {
-                            MvsConsoleFallbackDesk = existingFallback;
-                        }
-                        else
-                        {
-                            Material deskMat = null;
-                            if (MvsConsoleTerminal.VisualRoot != null)
-                            {
-                                var d = MvsConsoleTerminal.VisualRoot.Find("DeskTop");
-                                if (d != null) deskMat = d.GetComponent<Renderer>()?.sharedMaterial;
-                            }
-                            var pal = DeviceMaterialPalette.CreateRuntimeFallback(null, null, deskMat);
-                            MvsConsoleFallbackDesk = DeviceModelBuilder.BuildSelectricFallbackDesk(
-                                MvsConsoleTerminal.transform.parent,
-                                MvsConsoleTerminal.transform.position,
-                                MvsConsoleTerminal.transform.rotation,
-                                pal);
-                        }
-                    }
-                    MvsConsoleFallbackDesk.SetActive(true);
+                        MvsConsoleFallbackDesk = GameObject.Find("MvsConsole_SelectricFallbackDesk");
+                    if (MvsConsoleFallbackDesk != null)
+                        MvsConsoleFallbackDesk.SetActive(false);
                 }
             }
 
