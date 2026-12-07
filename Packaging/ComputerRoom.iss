@@ -111,6 +111,9 @@ Name: "{app}\mvs-tk5\tape"; Components: tk5; Permissions: users-modify
 #endif
 
 [Files]
+; Dedicated pre-install migration helper (extracted to {tmp} on demand when consolidating legacy installs)
+Source: "Migrate-ComputerRoom.ps1"; Flags: dontcopy
+
 ; Core Unity Windows x64 build (strictly excludes mainframe bundles, test configs, logs, and Unity's DoNotShip debug folders)
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Components: core; Excludes: "mvs-tk5\*,mvs-tk5,VM370CE.V1.R1.2\*,VM370CE.V1.R1.2,herc-http-root\*,herc-http-root,computer_room_config.json,*.log,*_BurstDebugInformation_DoNotShip\*,*_BackUpThisFolder_ButDontShipItWithYourGame\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -159,11 +162,17 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 var
+  InstallerNoticePage: TOutputMsgWizardPage;
   ExistingInstallsPage: TInputOptionWizardPage;
   ExistingInstallDirs: array of String;
   ExistingInstallIsPerUser: array of Boolean;
   ExistingInstallRegKeys: array of String;
   ExistingInstallCount: Integer;
+  LegacyMigrateDirs: array of String;
+  LegacyMigrateCount: Integer;
+  HasLegacyAppData: Boolean;
+  RunUnifiedMigration: Boolean;
+  HasUnifiedMigrateOption: Boolean;
   ConvertPerUserRegKey: String;
   MigrateFromOldDir: String;
   DefaultNewInstallDir: String;
@@ -217,6 +226,28 @@ begin
   Result := (not HasTk5AfterInstall) and (not HasVm370AfterInstall);
 end;
 
+procedure AddLegacyMigrateDirIfValid(const DirPath: String);
+var
+  NormLoc: String;
+  I: Integer;
+begin
+  NormLoc := RemoveBackslashUnlessRoot(Trim(DirPath));
+  if (NormLoc = '') or (not DirExists(NormLoc)) then
+    Exit;
+  if CompareText(NormLoc, DefaultNewInstallDir) = 0 then
+    Exit;
+
+  for I := 0 to LegacyMigrateCount - 1 do
+  begin
+    if CompareText(LegacyMigrateDirs[I], NormLoc) = 0 then
+      Exit;
+  end;
+
+  SetArrayLength(LegacyMigrateDirs, LegacyMigrateCount + 1);
+  LegacyMigrateDirs[LegacyMigrateCount] := NormLoc;
+  LegacyMigrateCount := LegacyMigrateCount + 1;
+end;
+
 procedure AddDetectedInstallIfValid(const RootKey: Integer; const AppGuid, FallbackLabel: String);
 var
   SubKey, Loc, DispName, DispVer, NormLoc, LabelText, ScopeTag: String;
@@ -230,6 +261,9 @@ begin
   NormLoc := RemoveBackslashUnlessRoot(Trim(Loc));
   if (NormLoc = '') or (not DirExists(NormLoc)) then
     Exit;
+
+  // Track any legacy folder that lives outside the unified C:\ComputerRoom root for mass migration
+  AddLegacyMigrateDirIfValid(NormLoc);
 
   // Deduplicate if the same folder appears in both HKCU and HKLM
   for I := 0 to ExistingInstallCount - 1 do
@@ -261,12 +295,15 @@ begin
   ExistingInstallIsPerUser[ExistingInstallCount] := IsPerUser;
   ExistingInstallRegKeys[ExistingInstallCount] := SubKey;
   ExistingInstallCount := ExistingInstallCount + 1;
-  ExistingInstallsPage.Add(LabelText);
 end;
 
 function InitializeSetup: Boolean;
 begin
   ExistingInstallCount := 0;
+  LegacyMigrateCount := 0;
+  HasLegacyAppData := False;
+  RunUnifiedMigration := False;
+  HasUnifiedMigrateOption := False;
   ConvertPerUserRegKey := '';
   MigrateFromOldDir := '';
   KeepExistingTk5 := False;
@@ -297,15 +334,13 @@ begin
   end;
 end;
 
-function MigrateOldInstallData(const OldDir, NewDir: String; var ErrorMsg: String): Boolean;
+function RunExternalMigrationScript(const SourceDirsSemicolon, NewDir: String; const CleanupLegacy, CleanupAppData: Boolean; var ErrorMsg: String): Boolean;
 var
-  SafeOld, SafeNew, PsCmd: String;
+  ScriptPath, UserProf, PsArgs: String;
   ResultCode: Integer;
 begin
   Result := True;
   ErrorMsg := '';
-  if (OldDir = '') or (NewDir = '') or (CompareText(RemoveBackslashUnlessRoot(OldDir), RemoveBackslashUnlessRoot(NewDir)) = 0) then
-    Exit;
 
   if IsHerculesProcessRunning then
   begin
@@ -314,60 +349,66 @@ begin
     Exit;
   end;
 
-  SafeOld := RemoveBackslashUnlessRoot(OldDir);
-  SafeNew := RemoveBackslashUnlessRoot(NewDir);
-  StringChangeEx(SafeOld, '''', '''''', True);
-  StringChangeEx(SafeNew, '''', '''''', True);
-
-  // 1) Copy user/mainframe data (mvs-tk5, VM370CE.V1.R1.2, and any custom folders) from OldDir to NewDir
-  //    using robocopy, skipping Computer Room's own binaries which Setup is about to install fresh.
-  PsCmd :=
-    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' +
-    '$old = ''' + SafeOld + '''; $new = ''' + SafeNew + '''; ' +
-    'New-Item -ItemType Directory -Force -Path $new | Out-Null; ' +
-    '& robocopy $old $new /E /R:2 /W:1 /XD ''ComputerRoom_Data'' ''agent'' /XF ''ComputerRoom.exe'' ''UnityPlayer.dll'' ''UnityCrashHandler64.exe'' ''dstorage.dll'' ''dstoragecore.dll'' ''USER_GUIDE.md'' ''USER_GUIDE.pdf'' ''unins*.*'' | Out-Null; ' +
-    'if ($LASTEXITCODE -ge 8) { exit 10 }; ' +
-    '$appData = Join-Path $env:USERPROFILE ''AppData\LocalLow\ComputerRoom\ComputerRoom''; ' +
-    '$newProfiles = Join-Path $new ''Profiles''; ' +
-    '$oldJson = $old.Replace(''\'', ''\\''); $newJson = $new.Replace(''\'', ''\\''); ' +
-    'foreach ($scanRoot in @($appData, $newProfiles)) { ' +
-      'if (Test-Path $scanRoot) { ' +
-        'Get-ChildItem -Path $scanRoot -Recurse -Filter ''*.json'' -ErrorAction SilentlyContinue | ForEach-Object { ' +
-          'try { ' +
-            '$txt = [System.IO.File]::ReadAllText($_.FullName); ' +
-            '$upd = $txt.Replace($oldJson, $newJson).Replace($old, $new); ' +
-            'if ($upd -ne $txt) { [System.IO.File]::WriteAllText($_.FullName, $upd, [System.Text.UTF8Encoding]::new($false)); } ' +
-          '} catch {} ' +
-        '}; ' +
-      '} ' +
-    '}; ' +
-    'Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue; ' +
-    'exit 0"';
-
-  if (not Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
-  begin
-    ErrorMsg := 'Could not complete migration from ' + OldDir + ' to ' + NewDir + ' (code ' + IntToStr(ResultCode) + '). Your original files in ' + OldDir + ' were left untouched.';
+  try
+    ExtractTemporaryFile('Migrate-ComputerRoom.ps1');
+  except
+    ErrorMsg := 'Could not extract the migration helper script (Migrate-ComputerRoom.ps1). Your original files were left untouched.';
     Result := False;
+    Exit;
+  end;
+
+  ScriptPath := ExpandConstant('{tmp}\Migrate-ComputerRoom.ps1');
+  UserProf := GetEnv('USERPROFILE');
+
+  PsArgs :=
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + ScriptPath + '" ' +
+    '-TargetDir "' + RemoveBackslashUnlessRoot(NewDir) + '" ' +
+    '-SourceDirs "' + SourceDirsSemicolon + '"';
+
+  if UserProf <> '' then
+    PsArgs := PsArgs + ' -UserProfileDir "' + RemoveBackslashUnlessRoot(UserProf) + '"';
+  if CleanupLegacy then
+    PsArgs := PsArgs + ' -CleanupLegacyRegistry';
+  if CleanupAppData then
+    PsArgs := PsArgs + ' -CleanupAppData';
+
+  if (not Exec('powershell.exe', PsArgs, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
+  begin
+    if ResultCode = 2 then
+      ErrorMsg := 'Hercules is still running. Please shut down Hercules cleanly before migrating, then run Setup again.'
+    else
+      ErrorMsg := 'Migration helper returned error code ' + IntToStr(ResultCode) + '. Your original files were left untouched. See ' + AddBackslash(NewDir) + 'migration.log for details.';
+    Result := False;
+  end;
+end;
+
+function BuildAllLegacySourcesList: String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to LegacyMigrateCount - 1 do
+  begin
+    if Result <> '' then
+      Result := Result + ';';
+    Result := Result + LegacyMigrateDirs[I];
   end;
 end;
 
 procedure InitializeWizard;
 var
-  CurrentAppDir: String;
+  CurrentAppDir, LocalLowApp, NoticeText, DetectedSummary, ScopeTag, LabelText: String;
   I, DefaultIdx: Integer;
 begin
   DefaultNewInstallDir := ExpandConstant('{sd}\ComputerRoom');
 
-  ExistingInstallsPage := CreateInputOptionPage(
-    wpWelcome,
-    'Existing Computer Room Installations Detected',
-    'Choose whether to upgrade an existing installation or install to a new folder.',
-    'One or more existing Computer Room installations were found on this PC. ' +
-    'Select an installation below to upgrade it in place (your existing MVS TK5 or VM/370-CE mainframe folders can be preserved untouched), ' +
-    'or choose to install to a new folder on the next screen:',
-    True,
-    False
-  );
+  // Check for legacy AppData\LocalLow\ComputerRoom\ComputerRoom configs
+  LocalLowApp := ExpandFileName(ExpandConstant('{localappdata}\..\LocalLow\ComputerRoom\ComputerRoom'));
+  HasLegacyAppData :=
+    FileExists(LocalLowApp + '\computer_room_config.json') or
+    DirExists(LocalLowApp + '\tk5') or
+    DirExists(LocalLowApp + '\vm370') or
+    DirExists(LocalLowApp + '\profiles');
 
   // Scan HKLM (All-Users) first, then HKCU (legacy Per-User) across all 3 editions
   AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C001}', 'TK5 Computer Room');
@@ -377,19 +418,86 @@ begin
   AddDetectedInstallIfValid(HKEY_LOCAL_MACHINE, '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
   AddDetectedInstallIfValid(HKEY_CURRENT_USER,  '{7F9D2C41-8E6A-4B53-9C1E-42A1B370C003}', 'Computer Room');
 
-  if ExistingInstallCount > 0 then
-  begin
-    ExistingInstallsPage.Add('Install to a new / different folder (choose on next screen)');
+  // Also check well-known legacy directories directly in case registry entries were removed or orphaned
+  AddLegacyMigrateDirIfValid(ExpandConstant('{autopf}\TK5 Computer Room'));
+  AddLegacyMigrateDirIfValid(ExpandConstant('{autopf}\VM-370CE Computer Room'));
+  AddLegacyMigrateDirIfValid(ExpandConstant('{autopf}\Computer Room'));
+  AddLegacyMigrateDirIfValid(ExpandConstant('{sd}\ComputerRoom-TK5'));
+  AddLegacyMigrateDirIfValid(ExpandConstant('{sd}\ComputerRoom-VM370'));
 
-    // Prefer pre-selecting this edition's own previous install dir if Inno Setup found it
-    CurrentAppDir := RemoveBackslashUnlessRoot(Trim(WizardForm.DirEdit.Text));
+  // 1) Clear upfront notice page so users are never surprised by the new unified self-contained layout
+  NoticeText :=
+    'IBM Mainframe Computer Room now uses a cleaner, self-contained All-Users installation:' + #13#10#13#10 +
+    '  1. Unified Folder (' + DefaultNewInstallDir + '): Installs outside Windows-protected Program Files so Hercules DASD, logs, tapes, and JCL never hit write-protection errors.' + #13#10#13#10 +
+    '  2. One Shared App for All Systems: MVS TK5, VM/370-CE, and Viewer-Only share a single ComputerRoom.exe runtime (saving ~250+ MB), with per-profile Desktop shortcuts (-p "MVS-TK5", -p "VM370-CE").' + #13#10#13#10 +
+    '  3. Visible Profiles Folder: All settings and profiles are stored in ' + DefaultNewInstallDir + '\Profiles\ instead of hidden AppData folders. Launching ComputerRoom.exe without -p resumes your last-used profile.' + #13#10#13#10 +
+    '  4. Reliable Public Desktop Shortcuts: All-Users shortcuts avoid OneDrive Desktop sync issues.';
+
+  if (LegacyMigrateCount > 0) or HasLegacyAppData then
+  begin
+    DetectedSummary := '';
+    for I := 0 to LegacyMigrateCount - 1 do
+      DetectedSummary := DetectedSummary + '    • ' + LegacyMigrateDirs[I] + #13#10;
+    if HasLegacyAppData then
+      DetectedSummary := DetectedSummary + '    • Legacy AppData configs (' + LocalLowApp + ')' + #13#10;
+
+    NoticeText := NoticeText + #13#10#13#10 +
+      'Legacy installation data detected on this PC:' + #13#10 + DetectedSummary +
+      'On the next screen, Setup can safely migrate all of your mainframe folders (mvs-tk5, VM370CE.V1.R1.2, custom files) and configs into ' + DefaultNewInstallDir + ' and clean up the old Program Files / AppData remnants.';
+  end;
+
+  InstallerNoticePage := CreateOutputMsgPage(
+    wpWelcome,
+    'Important: New Self-Contained Installation Layout',
+    'Please review these improvements before continuing.',
+    NoticeText
+  );
+
+  // 2) Migration & existing-install selection page
+  ExistingInstallsPage := CreateInputOptionPage(
+    InstallerNoticePage.ID,
+    'Existing Computer Room Installations Detected',
+    'Consolidate legacy installations or choose where to install.',
+    'Choose how Setup should handle your existing Computer Room files. ' +
+    'Your existing MVS TK5 and VM/370-CE mainframe folders will be preserved untouched:',
+    True,
+    False
+  );
+
+  HasUnifiedMigrateOption := (LegacyMigrateCount > 0) or HasLegacyAppData;
+
+  if HasUnifiedMigrateOption then
+  begin
+    ExistingInstallsPage.Add(
+      'Consolidate & Migrate ALL legacy folders + AppData configs into ' + DefaultNewInstallDir + ' (Recommended)'
+    );
+  end;
+
+  for I := 0 to ExistingInstallCount - 1 do
+  begin
+    if ExistingInstallIsPerUser[I] then
+      ScopeTag := ' [Per-User -> Convert to All-Users]'
+    else
+      ScopeTag := '';
+    LabelText := 'Upgrade in place' + ScopeTag + '  —  ' + ExistingInstallDirs[I];
+    ExistingInstallsPage.Add(LabelText);
+  end;
+
+  if HasUnifiedMigrateOption or (ExistingInstallCount > 0) then
+  begin
+    ExistingInstallsPage.Add('Install to a new / custom folder without migrating old folders (choose on next screen)');
+
     DefaultIdx := 0;
-    for I := 0 to ExistingInstallCount - 1 do
+    if not HasUnifiedMigrateOption then
     begin
-      if CompareText(ExistingInstallDirs[I], CurrentAppDir) = 0 then
+      CurrentAppDir := RemoveBackslashUnlessRoot(Trim(WizardForm.DirEdit.Text));
+      for I := 0 to ExistingInstallCount - 1 do
       begin
-        DefaultIdx := I;
-        Break;
+        if CompareText(ExistingInstallDirs[I], CurrentAppDir) = 0 then
+        begin
+          DefaultIdx := I;
+          Break;
+        end;
       end;
     end;
     ExistingInstallsPage.SelectedValueIndex := DefaultIdx;
@@ -400,7 +508,7 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
   if (ExistingInstallsPage <> nil) and (PageID = ExistingInstallsPage.ID) then
-    Result := (ExistingInstallCount = 0);
+    Result := (not HasUnifiedMigrateOption) and (ExistingInstallCount = 0);
 end;
 
 procedure TerminateRunningAppInDir(const AppDir: String);
@@ -426,7 +534,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  AppDir, MigErr: String;
+  AppDir, MigErr, AllSources: String;
 begin
   Result := '';
   AppDir := ExpandConstant('{app}');
@@ -436,15 +544,27 @@ begin
   if MigrateFromOldDir <> '' then
     TerminateRunningAppInDir(MigrateFromOldDir);
 
-  // If migrating out of Program Files, copy mvs-tk5 / VM370CE.V1.R1.2 / custom folders safely before installing
-  if (MigrateFromOldDir <> '') and (CompareText(RemoveBackslashUnlessRoot(MigrateFromOldDir), RemoveBackslashUnlessRoot(AppDir)) <> 0) then
+  // Run the dedicated pre-install migration script if consolidating all legacy installs OR migrating a single Program Files install
+  if RunUnifiedMigration then
   begin
-    if not MigrateOldInstallData(MigrateFromOldDir, AppDir, MigErr) then
+    AllSources := BuildAllLegacySourcesList;
+    if not RunExternalMigrationScript(AllSources, AppDir, True, True, MigErr) then
     begin
       Result := MigErr;
       Exit;
     end;
-    // Preserve the freshly migrated mainframe OS folders so Setup does not overwrite them with blank copies
+    if HasExistingTk5(AppDir) then
+      KeepExistingTk5 := True;
+    if HasExistingVm370(AppDir) then
+      KeepExistingVm370 := True;
+  end
+  else if (MigrateFromOldDir <> '') and (CompareText(RemoveBackslashUnlessRoot(MigrateFromOldDir), RemoveBackslashUnlessRoot(AppDir)) <> 0) then
+  begin
+    if not RunExternalMigrationScript(MigrateFromOldDir, AppDir, True, True, MigErr) then
+    begin
+      Result := MigErr;
+      Exit;
+    end;
     if HasExistingTk5(AppDir) then
       KeepExistingTk5 := True;
     if HasExistingVm370(AppDir) then
@@ -462,7 +582,7 @@ end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  SelIdx: Integer;
+  SelIdx, InstIdx: Integer;
 #if BundleEdition == "Vm370Ce"
   AppDir, VmDir: String;
 #elif Str(IncludeTk5) != "0"
@@ -475,68 +595,97 @@ begin
   begin
     ConvertPerUserRegKey := '';
     MigrateFromOldDir := '';
+    RunUnifiedMigration := False;
     SelIdx := ExistingInstallsPage.SelectedValueIndex;
-    if (SelIdx >= 0) and (SelIdx < ExistingInstallCount) then
+
+    // Option 0 when HasUnifiedMigrateOption is true: consolidate ALL legacy installs + AppData into C:\ComputerRoom
+    if HasUnifiedMigrateOption and (SelIdx = 0) then
     begin
-      if ExistingInstallIsPerUser[SelIdx] and (not WizardSilent) then
+      if not WizardSilent then
       begin
-        if MsgBox(
-          'A previous Per-User installation was detected at:' + #13#10 +
-          ExistingInstallDirs[SelIdx] + #13#10#13#10 +
-          'Would you like to convert it to an All-Users installation?' + #13#10 +
-          '• Your existing mainframe folders and custom files will be preserved untouched.' + #13#10 +
-          '• The old per-user shortcut and uninstall entry will be replaced with a clean Public Desktop shortcut.' + #13#10#13#10 +
-          'Click YES to convert and upgrade in place, or NO to choose a different option.',
-          mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDYES then
+        while IsHerculesProcessRunning do
         begin
-          Result := False;
-          Exit;
+          if MsgBox(
+            'Hercules is currently running!' + #13#10#13#10 +
+            'Please shut down Hercules cleanly before migrating your mainframe DASD and files, then click RETRY.' + #13#10 +
+            '(Or click CANCEL to choose another option.)',
+            mbError, MB_RETRYCANCEL) <> IDRETRY then
+          begin
+            Result := False;
+            Exit;
+          end;
         end;
       end;
-      if ExistingInstallIsPerUser[SelIdx] then
-        ConvertPerUserRegKey := ExistingInstallRegKeys[SelIdx];
+      RunUnifiedMigration := True;
+      WizardForm.DirEdit.Text := DefaultNewInstallDir;
+    end
+    else
+    begin
+      if HasUnifiedMigrateOption then
+        InstIdx := SelIdx - 1
+      else
+        InstIdx := SelIdx;
 
-      // If the existing install is inside Program Files, offer to migrate it cleanly to C:\ComputerRoom*
-      if IsInsideProgramFiles(ExistingInstallDirs[SelIdx]) and (not WizardSilent) then
+      if (InstIdx >= 0) and (InstIdx < ExistingInstallCount) then
       begin
-        if MsgBox(
-          'Your existing installation is inside Program Files:' + #13#10 +
-          ExistingInstallDirs[SelIdx] + #13#10#13#10 +
-          'Windows write-protects Program Files, which can cause issues with Hercules DASD, logs, and custom folders.' + #13#10#13#10 +
-          'Would you like Setup to migrate your installation (including any mvs-tk5, VM370CE.V1.R1.2, and custom folders) to:' + #13#10 +
-          DefaultNewInstallDir + ' ?' + #13#10#13#10 +
-          'Click YES to migrate cleanly (Recommended). Click NO to keep it in Program Files.',
-          mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then
+        if ExistingInstallIsPerUser[InstIdx] and (not WizardSilent) then
         begin
-          while IsHerculesProcessRunning do
+          if MsgBox(
+            'A previous Per-User installation was detected at:' + #13#10 +
+            ExistingInstallDirs[InstIdx] + #13#10#13#10 +
+            'Would you like to convert it to an All-Users installation?' + #13#10 +
+            '• Your existing mainframe folders and custom files will be preserved untouched.' + #13#10 +
+            '• The old per-user shortcut and uninstall entry will be replaced with a clean Public Desktop shortcut.' + #13#10#13#10 +
+            'Click YES to convert and upgrade in place, or NO to choose a different option.',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) <> IDYES then
           begin
-            if MsgBox(
-              'Hercules is currently running!' + #13#10#13#10 +
-              'Please shut down Hercules cleanly before migrating your mainframe DASD and files, then click RETRY.' + #13#10 +
-              '(Or click CANCEL to keep your installation in Program Files for now.)',
-              mbError, MB_RETRYCANCEL) <> IDRETRY then
-            begin
-              MigrateFromOldDir := '';
-              WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
-              Exit;
-            end;
+            Result := False;
+            Exit;
           end;
-          MigrateFromOldDir := ExistingInstallDirs[SelIdx];
-          WizardForm.DirEdit.Text := DefaultNewInstallDir;
+        end;
+        if ExistingInstallIsPerUser[InstIdx] then
+          ConvertPerUserRegKey := ExistingInstallRegKeys[InstIdx];
+
+        if IsInsideProgramFiles(ExistingInstallDirs[InstIdx]) and (not WizardSilent) then
+        begin
+          if MsgBox(
+            'Your existing installation is inside Program Files:' + #13#10 +
+            ExistingInstallDirs[InstIdx] + #13#10#13#10 +
+            'Windows write-protects Program Files, which can cause issues with Hercules DASD, logs, and custom folders.' + #13#10#13#10 +
+            'Would you like Setup to migrate this installation to ' + DefaultNewInstallDir + ' instead?' + #13#10#13#10 +
+            'Click YES to migrate cleanly (Recommended). Click NO to keep it in Program Files.',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then
+          begin
+            while IsHerculesProcessRunning do
+            begin
+              if MsgBox(
+                'Hercules is currently running!' + #13#10#13#10 +
+                'Please shut down Hercules cleanly before migrating your mainframe DASD and files, then click RETRY.' + #13#10 +
+                '(Or click CANCEL to keep your installation in Program Files for now.)',
+                mbError, MB_RETRYCANCEL) <> IDRETRY then
+              begin
+                MigrateFromOldDir := '';
+                WizardForm.DirEdit.Text := ExistingInstallDirs[InstIdx];
+                Exit;
+              end;
+            end;
+            MigrateFromOldDir := ExistingInstallDirs[InstIdx];
+            WizardForm.DirEdit.Text := DefaultNewInstallDir;
+          end
+          else
+          begin
+            WizardForm.DirEdit.Text := ExistingInstallDirs[InstIdx];
+          end;
         end
         else
         begin
-          WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+          WizardForm.DirEdit.Text := ExistingInstallDirs[InstIdx];
         end;
       end
       else
       begin
-        WizardForm.DirEdit.Text := ExistingInstallDirs[SelIdx];
+        WizardForm.DirEdit.Text := DefaultNewInstallDir;
       end;
-    end
-    else
-    begin
-      WizardForm.DirEdit.Text := DefaultNewInstallDir;
     end;
   end;
 
@@ -621,7 +770,9 @@ begin
     S := S + MemoDirInfo + NewLine + NewLine
   else
     S := S + 'Destination location:' + NewLine + Space + AppDir + NewLine + NewLine;
-  if MigrateFromOldDir <> '' then
+  if RunUnifiedMigration then
+    S := S + 'Unified Migration:' + NewLine + Space + 'Consolidating all legacy folders + AppData configs into ' + AppDir + ' and cleaning up old Program Files / AppData remnants' + NewLine + NewLine
+  else if MigrateFromOldDir <> '' then
     S := S + 'Migration:' + NewLine + Space + 'Migrating mainframe & custom data from ' + MigrateFromOldDir + ' to ' + AppDir + NewLine + NewLine;
   if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
   if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;

@@ -1062,6 +1062,23 @@ namespace ComputerRoom.Core
             return null;
         }
 
+        private static void TryWriteLastRunConfig(RoomConfig config)
+        {
+            if (config == null) return;
+            try
+            {
+                string defaultPath = Path.Combine(ProfileDirectory, ConfigFileName);
+                var dir = Path.GetDirectoryName(defaultPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllText(defaultPath, JsonUtility.ToJson(config, true));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomConfigService] Could not update last-run config: {ex.Message}");
+            }
+        }
+
         public static RoomConfig Load()
         {
             bool forceFirstRun = HasFirstRunCommandLineFlag();
@@ -1079,6 +1096,8 @@ namespace ComputerRoom.Core
                         loaded.ProfileName = profName;
                         if (forceFirstRun)
                             loaded.FirstRunCompleted = false;
+                        // Record as last-run profile so launching ComputerRoom.exe without -p resumes it
+                        TryWriteLastRunConfig(loaded);
                         Debug.Log($"[RoomConfigService] Loaded CLI profile '{profName}' from '{profPath}'.");
                         return loaded;
                     }
@@ -1088,7 +1107,10 @@ namespace ComputerRoom.Core
                 {
                     var provisioned = TryAutoProvisionNamedBundledProfile(profName, forceFirstRun);
                     if (provisioned != null)
+                    {
+                        TryWriteLastRunConfig(provisioned);
                         return provisioned;
+                    }
 
                     Debug.LogWarning($"[RoomConfigService] CLI profile '{profName}' not found at '{profPath}'; starting with defaults for '{profName}'.");
                     var fresh = RoomConfig.CreateFactoryDefaults(firstRunCompleted: false);
