@@ -294,6 +294,123 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public static void GetDeviceFootprintMeters(BaseDeviceUnit unit, out float w, out float d)
+        {
+            if (unit is MainframeUnit) { w = 3.6f; d = 1.8f; return; }
+            if (unit is OperatorConsoleUnit) { w = 1.1f; d = 0.9f; return; }
+            if (unit is Terminal3279Unit) { w = 1.05f; d = 0.80f; return; }
+            if (unit is DasdUnit) { w = 1.35f; d = 0.95f; return; }
+            if (unit is TapeDriveUnit) { w = 0.85f; d = 0.85f; return; }
+            if (unit is TapeLibrary3494Unit) { w = 1.2f; d = 4.2f; return; }
+            if (unit is Printer1403Unit prt)
+            {
+                if (prt.IsClusterPrinter3287) { w = 0.85f; d = 0.75f; return; }
+                w = 1.25f; d = 0.85f; return;
+            }
+            if (unit is CardReaderPunchUnit) { w = 1.15f; d = 0.80f; return; }
+            if (unit is ModernNetworkRackUnit) { w = 0.95f; d = 1.0f; return; }
+            w = 1.0f; d = 0.85f;
+        }
+
+        private static void ComputeWorldAabb2D(float cx, float cz, float w, float d, float yawDeg, out float minX, out float maxX, out float minZ, out float maxZ)
+        {
+            float yaw = Mathf.Repeat(yawDeg, 360f);
+            bool sideways = (yaw > 45f && yaw < 135f) || (yaw > 225f && yaw < 315f);
+            float hx = (sideways ? d : w) * 0.5f;
+            float hz = (sideways ? w : d) * 0.5f;
+            minX = cx - hx;
+            maxX = cx + hx;
+            minZ = cz - hz;
+            maxZ = cz + hz;
+        }
+
+        private static bool Aabb2DOverlaps(float aMinX, float aMaxX, float aMinZ, float aMaxZ,
+            float bMinX, float bMaxX, float bMinZ, float bMaxZ, float pad = 0.04f)
+        {
+            return (aMinX < bMaxX + pad) && (aMaxX > bMinX - pad) &&
+                   (aMinZ < bMaxZ + pad) && (aMaxZ > bMinZ - pad);
+        }
+
+        /// <summary>
+        /// Returns true if placing/rotating an object at (candidateX, candidateZ, yawDeg) with size (w, d)
+        /// would overlap any other active device, movable floor prop, or custom placed catalog prop.
+        /// </summary>
+        public bool WouldOverlapAnyFloorItem(string excludeKey, float candidateX, float candidateZ, float w, float d, float yawDeg)
+        {
+            ComputeWorldAabb2D(candidateX, candidateZ, w, d, yawDeg, out float cMinX, out float cMaxX, out float cMinZ, out float cMaxZ);
+
+            // 1. Check against all active devices
+            CollectActiveDevicesForLayout(_layoutDeviceScratch);
+            for (int i = 0; i < _layoutDeviceScratch.Count; i++)
+            {
+                var unit = _layoutDeviceScratch[i];
+                if (unit == null || !unit.gameObject.activeInHierarchy) continue;
+                string k = GetDeviceLayoutKey(unit);
+                if (string.Equals(k, excludeKey, StringComparison.OrdinalIgnoreCase)) continue;
+
+                GetDeviceFootprintMeters(unit, out float uw, out float ud);
+                var up = unit.transform.position;
+                ComputeWorldAabb2D(up.x, up.z, uw, ud, unit.transform.eulerAngles.y, out float oMinX, out float oMaxX, out float oMinZ, out float oMaxZ);
+                if (Aabb2DOverlaps(cMinX, cMaxX, cMinZ, cMaxZ, oMinX, oMaxX, oMinZ, oMaxZ))
+                    return true;
+            }
+
+            // 2. Check against active movable built-in floor props
+            for (int i = 0; i < BuiltInRoomProps.Length; i++)
+            {
+                var info = BuiltInRoomProps[i];
+                if (!info.IsFloorMovable) continue;
+                string k = "PROP:" + info.ObjectName;
+                if (string.Equals(k, excludeKey, StringComparison.OrdinalIgnoreCase)) continue;
+                var go = FindBuiltInPropObject(info.ObjectName);
+                if (go == null || !go.activeInHierarchy) continue;
+
+                var pp = go.transform.position;
+                ComputeWorldAabb2D(pp.x, pp.z, info.WidthMeters, info.DepthMeters, go.transform.eulerAngles.y, out float oMinX, out float oMaxX, out float oMinZ, out float oMaxZ);
+                if (Aabb2DOverlaps(cMinX, cMaxX, cMinZ, cMaxZ, oMinX, oMaxX, oMinZ, oMaxZ))
+                    return true;
+            }
+
+            // 3. Check against active user-added catalog props
+            for (int i = 0; i < _spawnedCustomProps.Count; i++)
+            {
+                var cp = _spawnedCustomProps[i];
+                if (cp == null || !cp.gameObject.activeInHierarchy) continue;
+                if (string.Equals(cp.PlacementId, excludeKey, StringComparison.OrdinalIgnoreCase)) continue;
+
+                var cpPos = cp.transform.position;
+                ComputeWorldAabb2D(cpPos.x, cpPos.z, cp.WidthMeters, cp.DepthMeters, cp.transform.eulerAngles.y, out float oMinX, out float oMaxX, out float oMinZ, out float oMaxZ);
+                if (Aabb2DOverlaps(cMinX, cMaxX, cMinZ, cMaxZ, oMinX, oMaxX, oMinZ, oMaxZ))
+                    return true;
+            }
+
+            return false;
+        }
+
+        public Vector2 FindNearestNonOverlappingFloorSpot(float desiredX, float desiredZ, float w, float d, float yawDeg, float halfW, float halfD)
+        {
+            float marginX = Mathf.Max(0.75f, w * 0.5f + 0.25f);
+            float marginZ = Mathf.Max(0.75f, d * 0.5f + 0.25f);
+            float cx = Mathf.Clamp(Mathf.Round(desiredX * 2f) * 0.5f, -halfW + marginX, halfW - marginX);
+            float cz = Mathf.Clamp(Mathf.Round(desiredZ * 2f) * 0.5f, -halfD + marginZ, halfD - marginZ);
+
+            if (!WouldOverlapAnyFloorItem("", cx, cz, w, d, yawDeg))
+                return new Vector2(cx, cz);
+
+            for (float rad = 1.0f; rad <= 10.0f; rad += 0.5f)
+            {
+                for (int a = 0; a < 16; a++)
+                {
+                    float ang = a * (Mathf.PI * 2f / 16f);
+                    float tx = Mathf.Clamp(Mathf.Round((cx + Mathf.Cos(ang) * rad) * 2f) * 0.5f, -halfW + marginX, halfW - marginX);
+                    float tz = Mathf.Clamp(Mathf.Round((cz + Mathf.Sin(ang) * rad) * 2f) * 0.5f, -halfD + marginZ, halfD - marginZ);
+                    if (!WouldOverlapAnyFloorItem("", tx, tz, w, d, yawDeg))
+                        return new Vector2(tx, tz);
+                }
+            }
+            return new Vector2(cx, cz);
+        }
+
         private void SaveFloorPlanToActiveProfile()
         {
             if (Config == null)

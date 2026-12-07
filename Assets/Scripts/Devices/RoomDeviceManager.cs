@@ -1124,6 +1124,7 @@ namespace ComputerRoom.Devices
 
                 if (mvsCon != null)
                 {
+                    MvsConsoleTerminal.IsMvsConsole = true;
                     MvsConsoleTerminal.gameObject.SetActive(true);
                     MvsConsoleTerminal.BindHerculesDevice(mvsCon);
                     if (Config != null)
@@ -1133,10 +1134,38 @@ namespace ComputerRoom.Devices
                 }
                 else
                 {
-                    // 0010 Master Console is not defined in Hercules: leave the operator desk
-                    // in place with a vintage IBM Selectric typewriter and potted plant.
-                    MvsConsoleTerminal.DisconnectBuiltInJ3270();
-                    MvsConsoleTerminal.gameObject.SetActive(false);
+                    // No Master Console defined (e.g., VM/370-CE): in S/370 mode, place the first available
+                    // user 3270 terminal onto the right-hand Formica counter instead of leaving it empty.
+                    HerculesDeviceInfo counterUserTerm = null;
+                    if (!useModernZ)
+                    {
+                        for (int i = 0; i < allTermsForConsoleCheck.Count; i++)
+                        {
+                            var t = allTermsForConsoleCheck[i];
+                            if (t == null || claimedConsoleCuus.Contains(t.CuuAddress))
+                                continue;
+                            bool isTcam = string.Equals(t.TerminalGroup, "TCAM", StringComparison.OrdinalIgnoreCase) ||
+                                          (!string.IsNullOrEmpty(t.RawLine) && t.RawLine.IndexOf("TCAM", StringComparison.OrdinalIgnoreCase) >= 0);
+                            if (isTcam) continue;
+                            counterUserTerm = t;
+                            break;
+                        }
+                    }
+
+                    if (counterUserTerm != null)
+                    {
+                        claimedConsoleCuus.Add(counterUserTerm.CuuAddress);
+                        MvsConsoleTerminal.IsMvsConsole = false;
+                        MvsConsoleTerminal.gameObject.SetActive(true);
+                        MvsConsoleTerminal.BindHerculesDevice(counterUserTerm);
+                        if (Config != null)
+                            MvsConsoleTerminal.ApplyVisualStyle(Config.GetTerminalVisualStyle(MvsConsoleTerminal.CuuAddress, useModernZ));
+                    }
+                    else
+                    {
+                        MvsConsoleTerminal.DisconnectBuiltInJ3270();
+                        MvsConsoleTerminal.gameObject.SetActive(false);
+                    }
 
                     // The twin S/370 Formica counters replace the legacy Selectric typewriter & fallback table
                     if (MvsConsoleFallbackDesk == null)

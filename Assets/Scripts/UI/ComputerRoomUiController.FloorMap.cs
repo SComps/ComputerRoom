@@ -24,8 +24,12 @@ namespace ComputerRoom.UI
         private string _mapSelLabel = "";
         private string _mapSelPropObjName = "";
         private BuiltInRoomPropInfo _mapSelWallPropInfo;
+        private float _mapSelWidth = 1.0f;
+        private float _mapSelDepth = 0.85f;
         private GameObject _mapSelGo;
         private bool _mapDragging;
+        private string _mapOverlapNotice = "";
+        private float _mapOverlapNoticeUntil = -1f;
 
         private void ToggleFloorMap()
         {
@@ -217,10 +221,27 @@ namespace ComputerRoom.UI
                         wx = Mathf.Clamp(Mathf.Round(wx / snap) * snap, -halfW + 0.65f, halfW - 0.65f);
                         wz = Mathf.Clamp(Mathf.Round(wz / snap) * snap, -halfD + 0.65f, halfD - 0.65f);
 
-                        if (_mapSelKind == MapSelectionKind.CustomProp)
-                            mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
-                        else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
-                            mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+                        float curYaw = _mapSelGo != null ? _mapSelGo.transform.eulerAngles.y : 0f;
+                        if (mgr.WouldOverlapAnyFloorItem(_mapSelKey, wx, wz, _mapSelWidth, _mapSelDepth, curYaw))
+                        {
+                            _mapOverlapNotice = "Cannot place here — objects cannot overlap each other.";
+                            _mapOverlapNoticeUntil = Time.unscaledTime + 1.5f;
+                            if (finish)
+                            {
+                                // Save the last valid non-overlapping position on mouse-up
+                                if (_mapSelKind == MapSelectionKind.CustomProp && _mapSelGo != null)
+                                    mgr.MoveCustomCatalogProp(_mapSelKey, _mapSelGo.transform.position.x, _mapSelGo.transform.position.z, saveConfig: true);
+                                else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
+                                    mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, _mapSelGo.transform.position.x, _mapSelGo.transform.position.z, saveConfig: true);
+                            }
+                        }
+                        else
+                        {
+                            if (_mapSelKind == MapSelectionKind.CustomProp)
+                                mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
+                            else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
+                                mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+                        }
                     }
 
                     if (finish)
@@ -428,7 +449,10 @@ namespace ComputerRoom.UI
             // Bottom legend + hover status bar
             float footerY = canvasOuter.yMax + 8f;
             DrawMapLegend(new Rect(14f, footerY, winW - 28f, 24f));
-            GUI.Label(new Rect(14f, footerY + 26f, winW - 28f, 22f), _mapHoverInfo);
+            string footerMsg = (Time.unscaledTime < _mapOverlapNoticeUntil && !string.IsNullOrEmpty(_mapOverlapNotice))
+                ? "⚠  " + _mapOverlapNotice
+                : _mapHoverInfo;
+            GUI.Label(new Rect(14f, footerY + 26f, winW - 28f, 22f), footerMsg);
 
             GUILayout.EndArea();
         }
@@ -510,11 +534,10 @@ namespace ComputerRoom.UI
                 var entry = CustomRoomPropCatalog.Entries[i];
                 if (GUILayout.Button($"+ {entry.DisplayName}", GUILayout.Height(23)))
                 {
-                    float spawnX = _fpsController != null ? Mathf.Round(_fpsController.transform.position.x * 2f) * 0.5f : 0f;
-                    float spawnZ = _fpsController != null ? Mathf.Round((_fpsController.transform.position.z + 1.5f) * 2f) * 0.5f : 0f;
-                    spawnX = Mathf.Clamp(spawnX, -roomW * 0.5f + 1.2f, roomW * 0.5f - 1.2f);
-                    spawnZ = Mathf.Clamp(spawnZ, -roomD * 0.5f + 1.2f, roomD * 0.5f - 1.2f);
-                    var spawned = mgr.AddCustomCatalogProp(entry.PropType, spawnX, spawnZ, 0f);
+                    float desiredX = _fpsController != null ? _fpsController.transform.position.x : 0f;
+                    float desiredZ = _fpsController != null ? _fpsController.transform.position.z + 1.5f : 0f;
+                    Vector2 clearSpot = mgr.FindNearestNonOverlappingFloorSpot(desiredX, desiredZ, entry.WidthMeters, entry.DepthMeters, 0f, roomW * 0.5f, roomD * 0.5f);
+                    var spawned = mgr.AddCustomCatalogProp(entry.PropType, clearSpot.x, clearSpot.y, 0f);
                     if (spawned != null)
                     {
                         _mapSelKind = MapSelectionKind.CustomProp;
@@ -522,6 +545,8 @@ namespace ComputerRoom.UI
                         _mapSelLabel = spawned.DisplayName;
                         _mapSelGo = spawned.gameObject;
                         _mapSelPropObjName = "";
+                        _mapSelWidth = spawned.WidthMeters;
+                        _mapSelDepth = spawned.DepthMeters;
                     }
                 }
             }
@@ -570,6 +595,18 @@ namespace ComputerRoom.UI
 
         private void RotateSelectedMapItem(RoomDeviceManager mgr)
         {
+            if (_mapSelGo != null && _mapSelKind != MapSelectionKind.WallProp)
+            {
+                float nextYaw = Mathf.Repeat(Mathf.Round(_mapSelGo.transform.eulerAngles.y / 90f) * 90f + 90f, 360f);
+                var p = _mapSelGo.transform.position;
+                if (mgr.WouldOverlapAnyFloorItem(_mapSelKey, p.x, p.z, _mapSelWidth, _mapSelDepth, nextYaw))
+                {
+                    _mapOverlapNotice = "Cannot rotate here — move slightly away from adjacent unit first.";
+                    _mapOverlapNoticeUntil = Time.unscaledTime + 2.0f;
+                    return;
+                }
+            }
+
             if (_mapSelKind == MapSelectionKind.CustomProp)
                 mgr.RotateCustomCatalogProp90(_mapSelKey);
             else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
@@ -636,7 +673,7 @@ namespace ComputerRoom.UI
             if (hovered && _mapEditMode)
             {
                 _mapHoverInfo = $"{info.DisplayName} (Built-in Prop)  —  Drag to move • Right-click/R to rotate • Delete to hide";
-                HandleEditItemPointer(mgr, MapSelectionKind.BuiltInProp, key, info.DisplayName, info.ObjectName, go);
+                HandleEditItemPointer(mgr, MapSelectionKind.BuiltInProp, key, info.DisplayName, info.ObjectName, go, info.WidthMeters, info.DepthMeters);
             }
         }
 
@@ -700,7 +737,7 @@ namespace ComputerRoom.UI
                 if (_mapEditMode)
                 {
                     _mapHoverInfo = $"{tag.DisplayName} (Added Prop)  —  Drag to move • Right-click/R to rotate • Delete to remove";
-                    HandleEditItemPointer(mgr, MapSelectionKind.CustomProp, tag.PlacementId, tag.DisplayName, "", tag.gameObject);
+                    HandleEditItemPointer(mgr, MapSelectionKind.CustomProp, tag.PlacementId, tag.DisplayName, "", tag.gameObject, tag.WidthMeters, tag.DepthMeters);
                 }
                 else
                 {
@@ -739,7 +776,7 @@ namespace ComputerRoom.UI
                 if (_mapEditMode)
                 {
                     _mapHoverInfo = $"{unit.DisplayName}  —  Drag to move • Right-click or R to rotate 90°";
-                    HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject);
+                    HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject, wMeters, dMeters);
                 }
                 else
                 {
@@ -754,7 +791,7 @@ namespace ComputerRoom.UI
             }
         }
 
-        private void HandleEditItemPointer(RoomDeviceManager mgr, MapSelectionKind kind, string key, string label, string propObjName, GameObject go)
+        private void HandleEditItemPointer(RoomDeviceManager mgr, MapSelectionKind kind, string key, string label, string propObjName, GameObject go, float widthMeters, float depthMeters)
         {
             var e = Event.current;
             if (e == null || e.type != EventType.MouseDown)
@@ -764,6 +801,8 @@ namespace ComputerRoom.UI
             _mapSelKey = key;
             _mapSelLabel = label;
             _mapSelPropObjName = propObjName;
+            _mapSelWidth = widthMeters;
+            _mapSelDepth = depthMeters;
             _mapSelGo = go;
 
             if (e.button == 0)
