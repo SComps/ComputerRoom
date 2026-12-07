@@ -431,9 +431,9 @@ begin
   // 1) Clear upfront notice page so users are never surprised by the new unified self-contained layout
   NoticeText :=
     'IBM Mainframe Computer Room now uses a cleaner, self-contained All-Users installation:' + #13#10#13#10 +
-    '  1. Unified Folder (' + DefaultNewInstallDir + '): Installs outside Windows-protected Program Files so Hercules DASD, logs, tapes, and JCL never hit write-protection errors.' + #13#10#13#10 +
+    '  1. Self-Contained Folder (default ' + DefaultNewInstallDir + ', or any drive/folder you choose): Installs outside Windows-protected Program Files so Hercules DASD, logs, tapes, and JCL never hit write-protection errors.' + #13#10#13#10 +
     '  2. One Shared App for All Systems: MVS TK5, VM/370-CE, and Viewer-Only share a single ComputerRoom.exe runtime (saving ~250+ MB), with per-profile Desktop shortcuts (-p "MVS-TK5", -p "VM370-CE").' + #13#10#13#10 +
-    '  3. Visible Profiles Folder: All settings and profiles are stored in ' + DefaultNewInstallDir + '\Profiles\ instead of hidden AppData folders. Launching ComputerRoom.exe without -p resumes your last-used profile.' + #13#10#13#10 +
+    '  3. Visible Profiles Folder: All settings and profiles are stored in <InstallDir>\Profiles\ instead of hidden AppData folders. Launching ComputerRoom.exe without -p resumes your last-used profile.' + #13#10#13#10 +
     '  4. Reliable Public Desktop Shortcuts: All-Users shortcuts avoid OneDrive Desktop sync issues.';
 
   if (LegacyMigrateCount > 0) or HasLegacyAppData then
@@ -446,7 +446,7 @@ begin
 
     NoticeText := NoticeText + #13#10#13#10 +
       'Legacy installation data detected on this PC:' + #13#10 + DetectedSummary +
-      'On the next screen, Setup can safely migrate all of your mainframe folders (mvs-tk5, VM370CE.V1.R1.2, custom files) and configs into ' + DefaultNewInstallDir + ' and clean up the old Program Files / AppData remnants.';
+      'On the next screens, Setup can safely migrate all of your mainframe folders (mvs-tk5, VM370CE.V1.R1.2, custom files) and configs into the destination folder you choose, and clean up the old Program Files / AppData remnants.';
   end;
 
   InstallerNoticePage := CreateOutputMsgPage(
@@ -473,7 +473,7 @@ begin
   if HasUnifiedMigrateOption then
   begin
     ExistingInstallsPage.Add(
-      'Consolidate & Migrate ALL legacy folders + AppData configs into ' + DefaultNewInstallDir + ' (Recommended)'
+      'Consolidate && Migrate ALL legacy folders + AppData configs (choose destination folder on next screen — Recommended)'
     );
   end;
 
