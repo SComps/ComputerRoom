@@ -91,7 +91,7 @@ On first launch, the **First-Time Setup Wizard** lets you:
 
 ### Switching Between Multiple Mainframes (`F10` → Profiles)
 Press **`F10`** anytime to open Settings:
-- **Profiles Tab**: Create, clone, switch, or delete separate profiles (for example **MVS TK5**, **VM/370-CE**, and **Remote z/OS ADCD**). Each profile saves its own Hercules URL, directories, Sidecar credentials, SCP prefix (`/` for TK5/VM or `.` for z/OS), hardware era (`Auto`, `System/370`, or `IBM Z`), and **its own custom floor plan**.
+- **Profiles Tab**: Create, clone, switch, or delete separate profiles (for example **MVS TK5**, **VM/370-CE**, and **Remote z/OS ADCD**). Each profile saves its own Hercules URL, directories, Sidecar credentials, **SCP OS command prefix** (such as `/` or `.` — matching whatever prefix character is configured on your Hercules `3215-C` console line), hardware era (`Auto`, `System/370`, or `IBM Z`), and **its own custom floor plan**.
 - **Audio & Room Tab**: Adjust Master, Printer, Fan, and Cat volumes, toggle the **Operator Alert Beacons**, or **enable/disable Patch the Cat** (disabling Patch hides him completely with zero CPU/GPU overhead).
 
 > **Note:** Leaving Computer Room (via the **South Exit Door** or **`F12`**) closes only the 3D viewer—your Hercules mainframe continues running unless you explicitly shut it down from the Mainframe CPU panel.
@@ -125,7 +125,7 @@ Aim the center reticle at any unit (within ~4 meters) and press **`E`** (2D cont
 - Enter an IPL address (e.g., `0390` for TK5, `0141` for VM/370-CE) and click **IPL**, or use **Start CPU**, **Stop CPU**, and **Shutdown**.
 
 ### Operator Console (`0009`) & Master Console (`0010` / `0700` / `0060`)
-- **`0009` Hercules Console**: Type Hercules commands (`devlist`, `archmode`, `cpu`) or OS commands prefixed with `/` or `.` directly on the live 24-line CRT screen (both in 3D Focus and 2D Window). Use **Up/Down Arrows** for command history.
+- **`0009` Hercules Console**: Type Hercules commands (`devlist`, `archmode`, `cpu`) or **OS commands** prefixed with whatever SCP prefix character is configured on your Hercules `3215-C` device line (commonly `/` or `.`, though Hercules allows almost any prefix character) directly on the live 24-line CRT screen (both in 3D Focus and 2D Window). Use **Up/Down Arrows** for command history.
 - **Right-Hand S/370 Formica Counter**: Hosts the Master Console (`0010`) when defined, or automatically seats your first user 3270 terminal on systems like VM/370-CE.
 
 ### 3279 / 3472 Terminals (Built-in `j3270`)
