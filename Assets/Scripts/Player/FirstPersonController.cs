@@ -99,6 +99,7 @@ namespace ComputerRoom.Player
         private float _targetFov = 60f;
         private float _pitch;
         private float _verticalVelocity;
+        private Vector3 _smoothedHorizontalVel;
         private bool _cursorLocked = true;
 
         // 3D Direct-Type Terminal Focus Mode (smooth camera lean-in to curved 3279 CRT without 2D popup)
@@ -120,9 +121,24 @@ namespace ComputerRoom.Player
                 if (CameraTransform == null)
                     CameraTransform = _camera.transform;
                 _defaultCamLocalPos = CameraTransform.localPosition;
-                _defaultFov = _camera.fieldOfView;
+                _defaultFov = RoomGraphicsSettings.TargetCameraFov > 1f ? RoomGraphicsSettings.TargetCameraFov : _camera.fieldOfView;
+                MaxZoomFov = Mathf.Max(70f, _defaultFov + 10f);
                 _targetFov = _defaultFov;
+                _camera.fieldOfView = _defaultFov;
             }
+            RoomGraphicsSettings.CameraFovChanged += OnGraphicsFovChanged;
+        }
+
+        private void OnDestroy()
+        {
+            RoomGraphicsSettings.CameraFovChanged -= OnGraphicsFovChanged;
+        }
+
+        private void OnGraphicsFovChanged(float newFov)
+        {
+            _defaultFov = Mathf.Clamp(newFov, 55f, 90f);
+            MaxZoomFov = Mathf.Max(70f, _defaultFov + 10f);
+            _targetFov = _defaultFov;
         }
 
         public void Enter3DTerminalFocus(Transform screenTransform)
@@ -368,9 +384,15 @@ namespace ComputerRoom.Player
                           (pad != null && pad.leftStickButton.isPressed);
             float speed = sprint ? SprintSpeed : WalkSpeed;
 
-            Vector3 move = (transform.forward * moveInput.y + transform.right * moveInput.x) * speed;
+            Vector3 targetHoriz = (transform.forward * moveInput.y + transform.right * moveInput.x) * speed;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            float accelRate = moveInput.sqrMagnitude > 0.001f ? 18f : 20f;
+            _smoothedHorizontalVel = Vector3.Lerp(_smoothedHorizontalVel, targetHoriz, 1f - Mathf.Exp(-accelRate * dt));
+            if (_smoothedHorizontalVel.sqrMagnitude < 0.0004f && moveInput.sqrMagnitude < 0.001f)
+                _smoothedHorizontalVel = Vector3.zero;
+
+            Vector3 move = _smoothedHorizontalVel;
             if (_controller.isGrounded && _verticalVelocity < 0f)
                 _verticalVelocity = -2f;
             _verticalVelocity += Gravity * dt;

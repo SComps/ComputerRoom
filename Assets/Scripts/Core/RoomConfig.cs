@@ -1232,6 +1232,8 @@ namespace ComputerRoom.Core
     public static class RoomGraphicsSettings
     {
         public static bool ShowFpsCounter { get; private set; }
+        public static float TargetCameraFov { get; private set; } = 65f;
+        public static event Action<float> CameraFovChanged;
 
         public static void ApplyPreset(RoomConfig cfg, string preset)
         {
@@ -1311,9 +1313,11 @@ namespace ComputerRoom.Core
             catch { }
 
             // 4. Main Camera FOV
+            TargetCameraFov = Mathf.Clamp(cfg.CameraFov <= 1f ? 65f : cfg.CameraFov, 55f, 90f);
+            CameraFovChanged?.Invoke(TargetCameraFov);
             var cam = Camera.main;
             if (cam != null)
-                cam.fieldOfView = Mathf.Clamp(cfg.CameraFov <= 1f ? 65f : cfg.CameraFov, 55f, 90f);
+                cam.fieldOfView = TargetCameraFov;
         }
     }
 

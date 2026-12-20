@@ -822,12 +822,19 @@ namespace ComputerRoom.Devices
                     _cursorVisible = true;
                 }
 
-                if (screenChanged || blinkFlipped)
+                if (screenChanged)
                 {
                     _lastRenderedVersion = BuiltInSession.Screen.Version;
-                    // Full mipmap rebuild only when host screen text changes; pure cursor blinks skip CPU mipgen
-                    _crtRenderer.Render(BuiltInSession, _cursorVisible, updateMipmaps: screenChanged);
+                    _crtRenderer.Render(BuiltInSession, _cursorVisible, updateMipmaps: true);
                     ApplyLiveTexture(_crtRenderer.Texture);
+                }
+                else if (blinkFlipped)
+                {
+                    if (!_crtRenderer.TryFastCursorBlink(_cursorVisible))
+                    {
+                        _crtRenderer.Render(BuiltInSession, _cursorVisible, updateMipmaps: false);
+                        ApplyLiveTexture(_crtRenderer.Texture);
+                    }
                 }
                 return;
             }

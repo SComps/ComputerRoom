@@ -30,6 +30,12 @@ namespace j3270
         private int _texH;
         private Color32[] _pixels;
         private Cell3270[] _cellSnapshot;
+        private readonly Color32[] _cursorPatchOn = new Color32[CellW * CellH];
+        private readonly Color32[] _cursorPatchOff = new Color32[CellW * CellH];
+        private bool _fastBlinkReady;
+        private bool _hasAnyBlinkingCell;
+        private int _fastCursorTexX;
+        private int _fastCursorTexY;
         private string _cachedModelStr = "IBM-3279 (24x80)";
         private readonly StringBuilder _oiaSb = new StringBuilder(128);
         private string _lastPlainTextRef;
@@ -91,6 +97,8 @@ namespace j3270
             EnsureDimensions(rows, cols);
             if (Texture == null)
                 return;
+            _fastBlinkReady = false;
+            _hasAnyBlinkingCell = false;
 
             for (int i = 0; i < _pixels.Length; i++)
                 _pixels[i] = BgColor;
@@ -141,6 +149,7 @@ namespace j3270
             byte activeFa = 0;
             Cell3270 activeFieldCell = default;
             bool hasActiveField = false;
+            Color32 cursorCellFg = new Color32(60, 235, 95, 255);
 
             // Pre-scan last field attribute in buffer for wrap-around inheritance
             for (int i = cellCount - 1; i >= 0; i--)
@@ -196,6 +205,7 @@ namespace j3270
                     bool reverse = (hl & DS3270Constants.GR_REVERSE) != 0;
                     bool underline = (hl & DS3270Constants.GR_UNDERLINE) != 0;
                     bool blink = (hl & DS3270Constants.GR_BLINK) != 0;
+                    if (blink) _hasAnyBlinkingCell = true;
                     bool bold = (hl & DS3270Constants.GR_INTENSIFY) != 0 || DS3270Constants.FaIsHigh(activeFa);
                     bool opaque = tr == DS3270Constants.XAT_OPAQUE;
 
@@ -219,6 +229,8 @@ namespace j3270
                     }
 
                     bool isCursor = cursorVisible && idx == cursorPos;
+                    if (idx == cursorPos)
+                        cursorCellFg = fg;
                     if (isCursor)
                     {
                         FillRect(x, y, CellW, CellH - 1, fg);
@@ -327,6 +339,66 @@ namespace j3270
             ApplySubtleCrtScanlines();
             Texture.SetPixels32(_pixels);
             Texture.Apply(updateMipmaps, false);
+
+            // Cache 18x32 cursor cell patches (ON & OFF) so pure 0.5s cursor blinks upload only 2.3 KB instead of 4.6-8.1 MB!
+            if (!_hasAnyBlinkingCell && cursorPos >= 0 && cursorPos < cellCount)
+            {
+                int cr = cursorPos / cols;
+                int cc = cursorPos % cols;
+                int tx = cc * CellW;
+                int ty = _texH - (cr + 1) * CellH;
+                if (tx >= 0 && ty >= 0 && tx + CellW <= _texW && ty + CellH <= _texH)
+                {
+                    _fastCursorTexX = tx;
+                    _fastCursorTexY = ty;
+                    for (int py = 0; py < CellH; py++)
+                    {
+                        int srcRow = (ty + py) * _texW + tx;
+                        int dstRow = py * CellW;
+                        bool scanRow = ((ty + py) & 1) == 0;
+                        Color32 fgCol = scanRow
+                            ? new Color32((byte)((cursorCellFg.r * 238) >> 8), (byte)((cursorCellFg.g * 238) >> 8), (byte)((cursorCellFg.b * 238) >> 8), 255)
+                            : cursorCellFg;
+                        Color32 bgCol = scanRow
+                            ? new Color32((byte)((BgColor.r * 238) >> 8), (byte)((BgColor.g * 238) >> 8), (byte)((BgColor.b * 238) >> 8), 255)
+                            : BgColor;
+                        for (int px = 0; px < CellW; px++)
+                        {
+                            Color32 cur = _pixels[srcRow + px];
+                            // Swap phosphor foreground <-> dark CRT background so cursor-ON/OFF matches full Render() cleanly
+                            int drBg = Math.Abs(cur.r - bgCol.r) + Math.Abs(cur.g - bgCol.g) + Math.Abs(cur.b - bgCol.b);
+                            int drFg = Math.Abs(cur.r - fgCol.r) + Math.Abs(cur.g - fgCol.g) + Math.Abs(cur.b - fgCol.b);
+                            Color32 flipped = drBg <= drFg ? fgCol : bgCol;
+                            if (cursorVisible)
+                            {
+                                _cursorPatchOn[dstRow + px] = cur;
+                                _cursorPatchOff[dstRow + px] = flipped;
+                            }
+                            else
+                            {
+                                _cursorPatchOff[dstRow + px] = cur;
+                                _cursorPatchOn[dstRow + px] = flipped;
+                            }
+                        }
+                    }
+                    _fastBlinkReady = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Zero-stutter 1-cell cursor blink: uploads only the 18x32 (576-pixel / 2.3 KB) cursor rectangle
+        /// instead of clearing and re-uploading the full 1440x800/1408 (4.6-8.1 MB) CRT texture.
+        /// Returns false if a full Render() is required (e.g. host screen has GR_BLINK fields).
+        /// </summary>
+        public bool TryFastCursorBlink(bool cursorVisible)
+        {
+            if (!_fastBlinkReady || _hasAnyBlinkingCell || Texture == null)
+                return false;
+
+            Texture.SetPixels32(_fastCursorTexX, _fastCursorTexY, CellW, CellH, cursorVisible ? _cursorPatchOn : _cursorPatchOff);
+            Texture.Apply(false, false);
+            return true;
         }
 
         private void ApplySubtleCrtScanlines()
