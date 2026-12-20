@@ -2751,6 +2751,7 @@ namespace ComputerRoom.UI
                 if (res != null && res.Success && File.Exists(localPath))
                 {
                     _printer3800SelectedPdf = localPath;
+                    OpenPdfInBuiltInViewer(localPath);
                     _sidecar3800Status = $"Loaded {entry.Name} ({res.BytesTransferred:N0} bytes)";
                 }
                 else
@@ -2789,7 +2790,10 @@ namespace ComputerRoom.UI
             catch { }
 
             if (_printer3800Pdfs.Count > 0 && (string.IsNullOrEmpty(_printer3800SelectedPdf) || !File.Exists(_printer3800SelectedPdf)))
+            {
                 _printer3800SelectedPdf = _printer3800Pdfs[0];
+                OpenPdfInBuiltInViewer(_printer3800SelectedPdf);
+            }
         }
 
         private void DrawPrinter3800NativeBody(Printer1403Unit printer)
@@ -2897,7 +2901,10 @@ namespace ComputerRoom.UI
                     string name = Path.GetFileName(pdfPath);
                     string label = (sel ? "▶ " : "  ") + name;
                     if (GUILayout.Button(label, GUI.skin.label))
+                    {
                         _printer3800SelectedPdf = pdfPath;
+                        OpenPdfInBuiltInViewer(pdfPath);
+                    }
                 }
             }
             GUILayout.EndScrollView();
