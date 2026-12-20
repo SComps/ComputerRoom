@@ -223,6 +223,9 @@ namespace ComputerRoom.Devices
                                            !isModernZPref &&
                                            OperatorConsole.VisualRoot.Find("Console0009_3279_S370Counter_v3") == null;
 
+            var existing029Check = GameObject.Find("IBM_029_Keypunch_Prop");
+            bool needs029Upgrade = existing029Check == null || existing029Check.transform.Find("IBM029_BullpenSculpt_v2") == null;
+
             bool needsUpgrade =
                 (Mainframe != null && !DeviceModelBuilder.IsAlreadySculpted(Mainframe.VisualRoot)) ||
                 needsS370CounterUpgrade ||
@@ -233,7 +236,7 @@ namespace ComputerRoom.Devices
                 needs3287Upgrade ||
                 needsEaselUpgrade ||
                 GameObject.Find("GreenbarPinupPoster") == null ||
-                GameObject.Find("IBM_029_Keypunch_Prop") == null ||
+                needs029Upgrade ||
                 GameObject.Find(RoomPropsBuilder.PropsRootName) == null ||
                 (MvsConsoleTerminal != null && !DeviceModelBuilder.IsAlreadySculpted(MvsConsoleTerminal.VisualRoot));
 
@@ -420,7 +423,18 @@ namespace ComputerRoom.Devices
             }
 
             var existing029 = GameObject.Find("IBM_029_Keypunch_Prop");
-            if (existing029 == null)
+            if (existing029 != null && existing029.transform.Find("IBM029_BullpenSculpt_v2") == null)
+            {
+                Vector3 prevPos = existing029.transform.position;
+                float prevYaw = existing029.transform.eulerAngles.y;
+                Destroy(existing029);
+                existing029 = DeviceModelBuilder.BuildIbm029KeypunchProp(
+                    RoomScaler != null ? RoomScaler.transform : null,
+                    prevPos,
+                    prevYaw,
+                    palette);
+            }
+            else if (existing029 == null)
             {
                 existing029 = DeviceModelBuilder.BuildIbm029KeypunchProp(
                     RoomScaler != null ? RoomScaler.transform : null,
@@ -452,6 +466,7 @@ namespace ComputerRoom.Devices
                 }
             }
             RoomAudioMix.ApplyFromConfig(Config);
+            RoomGraphicsSettings.ApplyFromConfig(Config);
             var rackGo = GameObject.Find("MagneticTapeStorageRack");
             if (rackGo != null)
                 rackGo.transform.position = new Vector3(curW * 0.5f - 1.1f, 0f, -5.6f);
@@ -932,6 +947,7 @@ namespace ComputerRoom.Devices
             RoomConfigService.Save(Config);
             RoomProfileService.SaveProfile(Config.ProfileName, Config);
             RoomAudioMix.ApplyFromConfig(Config);
+            RoomGraphicsSettings.ApplyFromConfig(Config);
             ApplyRoomCatPreference();
             ApplyRoomCePreference();
             ResetLayoutBeforeProfileSwitch();

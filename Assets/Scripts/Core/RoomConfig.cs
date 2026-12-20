@@ -200,6 +200,16 @@ namespace ComputerRoom.Core
         public bool EnableRoomCe = true;
         public bool EnableAlertBeacons = true;
         public bool EnableAlertAudio = true;
+
+        // Graphics & Performance (ported from Bullpen)
+        public string GraphicsPreset = "High"; // "Low", "Medium", "High", "Ultra"
+        public float RenderScale = 1.0f;       // 0.50..1.00 URP render scale
+        public int MsaaSamples = 2;            // 1 (Off), 2 (2x), 4 (4x)
+        public int ShadowQuality = 2;          // 0=Off, 1=Low, 2=Med, 3=High
+        public bool VSyncEnabled = true;
+        public int MaxFps = 0;                 // 0=Unlimited, 30, 60, 120, 144
+        public float CameraFov = 65f;          // 55..90 degrees
+        public bool ShowFpsCounter = false;
         public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
         public bool AutoMount3494Tapes = true;
         public string ProfileName = "Default";
@@ -448,6 +458,11 @@ namespace ComputerRoom.Core
             AudioMasterVolume = Mathf.Clamp01(AudioMasterVolume);
             AudioPrintersVolume = Mathf.Clamp01(AudioPrintersVolume);
             AudioAmbientFansVolume = Mathf.Clamp01(AudioAmbientFansVolume);
+            RenderScale = Mathf.Clamp(RenderScale <= 0.01f ? 1.0f : RenderScale, 0.50f, 1.0f);
+            MsaaSamples = (MsaaSamples == 1 || MsaaSamples == 2 || MsaaSamples == 4) ? MsaaSamples : 2;
+            ShadowQuality = Mathf.Clamp(ShadowQuality, 0, 3);
+            MaxFps = Mathf.Clamp(MaxFps, 0, 240);
+            CameraFov = Mathf.Clamp(CameraFov <= 1f ? 65f : CameraFov, 55f, 90f);
             AudioCatVolume = Mathf.Clamp01(AudioCatVolume);
         }
 
@@ -1206,6 +1221,99 @@ namespace ComputerRoom.Core
             CatVolume = Mathf.Clamp01(cat);
             AudioListener.volume = Muted ? 0f : MasterVolume;
             MixChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Live Unity 6 URP graphics & performance applier (ported from Bullpen's GraphicsSettingsManager):
+    /// adjusts URP renderScale, MSAA, shadow distance/quality, V-Sync, targetFrameRate, and Camera FOV.
+    /// Uses reflection on GraphicsSettings.currentRenderPipeline so ComputerRoom.Core stays zero-coupling.
+    /// </summary>
+    public static class RoomGraphicsSettings
+    {
+        public static bool ShowFpsCounter { get; private set; }
+
+        public static void ApplyPreset(RoomConfig cfg, string preset)
+        {
+            if (cfg == null) return;
+            cfg.GraphicsPreset = preset;
+            switch (preset)
+            {
+                case "Low":
+                    cfg.RenderScale = 0.75f;
+                    cfg.MsaaSamples = 1;
+                    cfg.ShadowQuality = 0;
+                    break;
+                case "Medium":
+                    cfg.RenderScale = 0.90f;
+                    cfg.MsaaSamples = 2;
+                    cfg.ShadowQuality = 1;
+                    break;
+                case "Ultra":
+                    cfg.RenderScale = 1.0f;
+                    cfg.MsaaSamples = 4;
+                    cfg.ShadowQuality = 3;
+                    break;
+                default: // High
+                    cfg.GraphicsPreset = "High";
+                    cfg.RenderScale = 1.0f;
+                    cfg.MsaaSamples = 2;
+                    cfg.ShadowQuality = 2;
+                    break;
+            }
+            ApplyFromConfig(cfg);
+        }
+
+        public static void ApplyFromConfig(RoomConfig cfg)
+        {
+            if (cfg == null) return;
+
+            ShowFpsCounter = cfg.ShowFpsCounter;
+
+            // 1. V-Sync & Max FPS cap
+            QualitySettings.vSyncCount = cfg.VSyncEnabled ? 1 : 0;
+            Application.targetFrameRate = cfg.VSyncEnabled ? -1 : (cfg.MaxFps > 0 ? cfg.MaxFps : -1);
+
+            // 2. Shadows
+            QualitySettings.shadows = cfg.ShadowQuality <= 0
+                ? UnityEngine.ShadowQuality.Disable
+                : (cfg.ShadowQuality == 1 ? UnityEngine.ShadowQuality.HardOnly : UnityEngine.ShadowQuality.All);
+
+            // 3. URP RenderPipelineAsset (renderScale, msaaSampleCount, shadowDistance)
+            try
+            {
+                var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+                if (rp != null)
+                {
+                    var t = rp.GetType();
+                    var pScale = t.GetProperty("renderScale");
+                    if (pScale != null && pScale.CanWrite)
+                        pScale.SetValue(rp, Mathf.Clamp(cfg.RenderScale, 0.50f, 1.0f));
+
+                    var pMsaa = t.GetProperty("msaaSampleCount");
+                    if (pMsaa != null && pMsaa.CanWrite)
+                        pMsaa.SetValue(rp, (cfg.MsaaSamples == 1 || cfg.MsaaSamples == 2 || cfg.MsaaSamples == 4) ? cfg.MsaaSamples : 2);
+
+                    var pShadowDist = t.GetProperty("shadowDistance");
+                    if (pShadowDist != null && pShadowDist.CanWrite)
+                    {
+                        float dist = cfg.ShadowQuality switch
+                        {
+                            0 => 0f,
+                            1 => 14f,
+                            2 => 26f,
+                            _ => 42f
+                        };
+                        pShadowDist.SetValue(rp, dist);
+                    }
+                }
+            }
+            catch { }
+
+            // 4. Main Camera FOV
+            var cam = Camera.main;
+            if (cam != null)
+                cam.fieldOfView = Mathf.Clamp(cfg.CameraFov <= 1f ? 65f : cfg.CameraFov, 55f, 90f);
         }
     }
 

@@ -718,8 +718,22 @@ namespace ComputerRoom.UI
             }
             finally
             {
+                if (RoomGraphicsSettings.ShowFpsCounter)
+                    DrawFpsOverlayPill();
                 GUI.matrix = prevMatrix;
             }
+        }
+
+        private float _fpsSmoothedDt = 1f / 60f;
+
+        private void DrawFpsOverlayPill()
+        {
+            if (Event.current != null && Event.current.type == EventType.Repaint && Time.unscaledDeltaTime > 0.0001f)
+                _fpsSmoothedDt = Mathf.Lerp(_fpsSmoothedDt, Time.unscaledDeltaTime, 0.1f);
+            float fps = _fpsSmoothedDt > 0.0001f ? (1f / _fpsSmoothedDt) : 0f;
+            float ms = _fpsSmoothedDt * 1000f;
+            var r = new Rect(UiWidth - 132f, 10f, 122f, 24f);
+            GUI.Box(r, $"{fps:0} FPS ({ms:0.0} ms)", _hudBadgeStyle);
         }
 
         private void DrawFocused3DTerminalBar(Terminal3279Unit term)

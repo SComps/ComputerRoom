@@ -860,6 +860,94 @@ namespace ComputerRoom.UI
                 ShowHudTransferToast(cePopup, isError: false, durationSeconds: 4.0f);
             }
 
+            GUILayout.Space(10);
+            GUILayout.Label("Graphics & Performance (URP)", _subHeaderStyle);
+            bool gfxChanged = false;
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Quality Preset:", GUILayout.Width(135));
+            foreach (var preset in new[] { "Low", "Medium", "High", "Ultra" })
+            {
+                bool active = string.Equals(_editConfig.GraphicsPreset, preset, StringComparison.OrdinalIgnoreCase);
+                GUI.backgroundColor = active ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+                if (GUILayout.Button(preset, GUILayout.Height(22), GUILayout.Width(72)))
+                {
+                    RoomGraphicsSettings.ApplyPreset(_editConfig, preset);
+                    gfxChanged = true;
+                }
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"3D Render Scale ({Mathf.RoundToInt(_editConfig.RenderScale * 100f)}%):", GUILayout.Width(165));
+            float nextScale = Mathf.Round(GUILayout.HorizontalSlider(_editConfig.RenderScale, 0.50f, 1.00f) * 20f) / 20f;
+            if (!Mathf.Approximately(nextScale, _editConfig.RenderScale)) { _editConfig.RenderScale = nextScale; gfxChanged = true; }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("MSAA:", GUILayout.Width(60));
+            int[] msaaVals = { 1, 2, 4 };
+            string[] msaaLbls = { "Off", "2x", "4x" };
+            for (int i = 0; i < msaaVals.Length; i++)
+            {
+                GUI.backgroundColor = _editConfig.MsaaSamples == msaaVals[i] ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+                if (GUILayout.Button(msaaLbls[i], GUILayout.Height(22), GUILayout.Width(44))) { _editConfig.MsaaSamples = msaaVals[i]; gfxChanged = true; }
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.Space(12);
+            GUILayout.Label("Shadows:", GUILayout.Width(68));
+            string[] shLbls = { "Off", "Low", "Med", "High" };
+            for (int i = 0; i < shLbls.Length; i++)
+            {
+                GUI.backgroundColor = _editConfig.ShadowQuality == i ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+                if (GUILayout.Button(shLbls[i], GUILayout.Height(22), GUILayout.Width(46))) { _editConfig.ShadowQuality = i; gfxChanged = true; }
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            bool nextVsync = GUILayout.Toggle(_editConfig.VSyncEnabled, " V-Sync", GUILayout.Width(80));
+            if (nextVsync != _editConfig.VSyncEnabled) { _editConfig.VSyncEnabled = nextVsync; gfxChanged = true; }
+            GUI.enabled = !_editConfig.VSyncEnabled;
+            GUILayout.Label("FPS Cap:", GUILayout.Width(62));
+            int[] fpsVals = { 0, 30, 60, 120, 144 };
+            string[] fpsLbls = { "Unl", "30", "60", "120", "144" };
+            for (int i = 0; i < fpsVals.Length; i++)
+            {
+                GUI.backgroundColor = _editConfig.MaxFps == fpsVals[i] ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+                if (GUILayout.Button(fpsLbls[i], GUILayout.Height(22), GUILayout.Width(42))) { _editConfig.MaxFps = fpsVals[i]; gfxChanged = true; }
+            }
+            GUI.backgroundColor = Color.white;
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Camera FOV ({_editConfig.CameraFov:0}°):", GUILayout.Width(135));
+            float nextFov = Mathf.Round(GUILayout.HorizontalSlider(_editConfig.CameraFov, 55f, 90f));
+            if (!Mathf.Approximately(nextFov, _editConfig.CameraFov)) { _editConfig.CameraFov = nextFov; gfxChanged = true; }
+            GUILayout.Space(10);
+            bool nextFpsShow = GUILayout.Toggle(_editConfig.ShowFpsCounter, " Show FPS", GUILayout.Width(90));
+            if (nextFpsShow != _editConfig.ShowFpsCounter) { _editConfig.ShowFpsCounter = nextFpsShow; gfxChanged = true; }
+            GUILayout.EndHorizontal();
+
+            if (gfxChanged)
+            {
+                RoomGraphicsSettings.ApplyFromConfig(_editConfig);
+                if (RoomDeviceManager.Instance?.Config != null)
+                {
+                    var live = RoomDeviceManager.Instance.Config;
+                    live.GraphicsPreset = _editConfig.GraphicsPreset;
+                    live.RenderScale = _editConfig.RenderScale;
+                    live.MsaaSamples = _editConfig.MsaaSamples;
+                    live.ShadowQuality = _editConfig.ShadowQuality;
+                    live.VSyncEnabled = _editConfig.VSyncEnabled;
+                    live.MaxFps = _editConfig.MaxFps;
+                    live.CameraFov = _editConfig.CameraFov;
+                    live.ShowFpsCounter = _editConfig.ShowFpsCounter;
+                }
+            }
+
             GUILayout.Space(12);
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.22f, 0.68f, 0.42f);

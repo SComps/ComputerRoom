@@ -1976,6 +1976,9 @@ namespace ComputerRoom.Devices
             root.transform.position = worldPos;
             root.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
 
+            var marker029 = new GameObject("IBM029_BullpenSculpt_v2");
+            marker029.transform.SetParent(root.transform, false);
+
             Material matBlk = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
             Material matSky = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
             Material matRed = p.ButtonRed != null ? p.ButtonRed : p.Led;
@@ -2055,45 +2058,94 @@ namespace ComputerRoom.Devices
             CreateBox("PunchStationBed", mech, new Vector3(0.30f, 0.088f, 0.07f), new Vector3(0.26f, 0.045f, 0.16f), p.Aluminum);
             CreateBox("CardInPunchTrack", mech, new Vector3(0.29f, 0.116f, 0.08f), new Vector3(0.185f, 0.004f, 0.082f), p.ManilaCard);
 
-            // 5. Movable Off-White 029 Keypunch Keyboard Unit on Right Side of Desk
+            // 5. Movable Off-White 029 Keypunch Keyboard Unit on Right Side of Desk (Bullpen sculpted wedge + batched 3D keycaps)
             var kbd = new GameObject("KeypunchKeyboard029").transform;
             kbd.SetParent(root.transform, false);
             kbd.localPosition = new Vector3(0.20f, 0.744f, 0.18f);
             kbd.localRotation = Quaternion.Euler(0f, -4f, 0f);
 
-            // Cream/off-white wedge shell + angled upper brushed-aluminum switch bezel
-            CreateBox("Kbd029Base", kbd, new Vector3(0f, 0.026f, 0.02f), new Vector3(0.40f, 0.052f, 0.25f), p.OffWhite);
-            CreateBox("Kbd029UpperHood", kbd, new Vector3(0f, 0.088f, -0.065f), new Vector3(0.40f, 0.082f, 0.115f), p.OffWhite);
-            var swBezel = CreateQuad("SwitchPanel029", kbd, new Vector3(0f, 0.090f, -0.004f), new Vector3(-16f, 180f, 0f), new Vector3(0.365f, 0.082f, 1f), p.Switch029 != null ? p.Switch029 : p.Aluminum);
+            // Sculpted off-white trapezoid wedge housing matching ibm_029-2.jpg
+            var kbd029Prof = new[]
+            {
+                new Vector2(-0.125f, 0.000f),
+                new Vector2( 0.145f, 0.000f),
+                new Vector2( 0.145f, 0.016f),
+                new Vector2( 0.006f, 0.056f),   // top of sloped keywell
+                new Vector2(-0.012f, 0.132f),   // top front edge of switch panel hood
+                new Vector2(-0.112f, 0.132f),   // flat top of rear hood
+                new Vector2(-0.125f, 0.118f)    // rear bevel
+            };
+            CreateProfileExtrusionX("Kbd029Shell", kbd, Vector3.zero, kbd029Prof, 0.402f, p.OffWhite);
+            var swBezel = CreateQuad("SwitchPanel029", kbd, new Vector3(0f, 0.094f, -0.001f), new Vector3(-13.5f, 180f, 0f), new Vector3(0.368f, 0.074f, 1f), p.Switch029 != null ? p.Switch029 : p.Aluminum);
 
-            // 6 physical 3D toggle switches across the brushed-aluminum bezel
+            // 6 physical 3D toggle switches across the brushed-aluminum bezel (1 left, 4 center, 1 right)
             float[] swX = { -0.135f, -0.058f, -0.022f, 0.014f, 0.050f, 0.138f };
             for (int s = 0; s < swX.Length; s++)
             {
-                CreateCylinder($"ToggleNut_{s}", kbd, new Vector3(swX[s], 0.092f, -0.002f), new Vector3(74f, 0f, 0f), new Vector3(0.012f, 0.008f, 0.012f), p.Aluminum);
-                CreateCylinder($"ToggleBat_{s}", kbd, new Vector3(swX[s], 0.096f, 0.008f), new Vector3(54f, 0f, 0f), new Vector3(0.006f, 0.014f, 0.006f), matBlk);
+                CreateCylinder($"ToggleNut_{s}", kbd, new Vector3(swX[s], 0.096f, 0.002f), new Vector3(76f, 0f, 0f), new Vector3(0.011f, 0.007f, 0.011f), p.Aluminum);
+                CreateCylinder($"ToggleBat_{s}", kbd, new Vector3(swX[s], 0.100f, 0.011f), new Vector3(56f, 0f, 0f), new Vector3(0.005f, 0.014f, 0.005f), matBlk);
             }
 
-            // Matte-black sloped keywell + 3D sculpted IBM 029 sky-blue & light-grey keycaps (unit-scale pivot!)
+            // Matte-black sloped keywell + authentic sculpted IBM 029 sky-blue & light-grey keycaps (batched into 2 draw calls!)
             var keyWell = new GameObject("Kbd029KeywellPivot").transform;
             keyWell.SetParent(kbd, false);
-            keyWell.localPosition = new Vector3(0f, 0.044f, 0.055f);
-            keyWell.localRotation = Quaternion.Euler(14f, 0f, 0f);
-            CreateBox("Kbd029Keywell", keyWell, Vector3.zero, new Vector3(0.375f, 0.016f, 0.165f), matBlk);
+            keyWell.localPosition = new Vector3(0f, 0.036f, 0.072f);
+            keyWell.localRotation = Quaternion.Euler(16.0f, 0f, 0f);
+            CreateBox("Kbd029Keywell", keyWell, Vector3.zero, new Vector3(0.376f, 0.008f, 0.138f), matBlk);
 
-            // 4 rows of 11 sculpted 3D keycaps (outer & special function keys in IBM Sky-Blue, alphas in light grey)
-            for (int r = 0; r < 4; r++)
-            {
-                float kz = -0.054f + r * 0.028f;
-                for (int c = 0; c < 11; c++)
-                {
-                    float kx = -0.145f + c * 0.029f;
-                    bool isBlue = (c == 0) || (c >= 9) || (r == 0 && (c == 5 || c == 6)) || (r == 3 && c >= 8);
-                    CreateBox($"Key029_{r}_{c}", keyWell, new Vector3(kx, 0.015f, kz), new Vector3(0.022f, 0.015f, 0.020f), isBlue ? matSky : matKeyGrey);
-                }
-            }
-            // Iconic long IBM sky-blue spacebar along the bottom front
-            CreateBox("Key029_Spacebar", keyWell, new Vector3(-0.015f, 0.014f, 0.058f), new Vector3(0.22f, 0.014f, 0.022f), matSky);
+            Material mat029Blue    = CreateCustomLit(new Color(0.24f, 0.56f, 0.88f), 0.04f, 0.36f);
+            Material mat029BlueTop = CreateCustomLit(new Color(0.34f, 0.66f, 0.96f), 0.03f, 0.42f);
+            Material mat029Grey    = CreateCustomLit(new Color(0.76f, 0.77f, 0.75f), 0.04f, 0.34f);
+            Material mat029GreyTop = CreateCustomLit(new Color(0.84f, 0.85f, 0.83f), 0.03f, 0.40f);
+
+            var blueKeys = new KeycapMeshBatch();
+            var greyKeys = new KeycapMeshBatch();
+            const float u29  = 0.0242f;
+            const float kw29 = 0.0216f;
+            const float kd29 = 0.0212f;
+            const float kh29 = 0.0135f;
+            const float ky29 = 0.004f;
+
+            // Row 0 (top): MULT PCH (blue) + 4 grey + 2 blue (DUP) + 2 grey + 3 blue (PROG/REL/FEED)
+            float r0 = -0.048f;
+            blueKeys.AddKey(new Vector3(-0.132f, ky29, r0), kw29, kd29, kh29);
+            for (int c = 0; c < 4; c++)
+                greyKeys.AddKey(new Vector3(-0.106f + c * u29, ky29, r0), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.106f + 4.1f * u29, ky29, r0), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.106f + 5.1f * u29, ky29, r0), kw29, kd29, kh29);
+            greyKeys.AddKey(new Vector3(-0.106f + 6.2f * u29, ky29, r0), kw29, kd29, kh29);
+            greyKeys.AddKey(new Vector3(-0.106f + 7.2f * u29, ky29, r0), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.106f + 8.3f * u29, ky29, r0), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.106f + 9.3f * u29, ky29, r0), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.106f + 10.3f * u29, ky29, r0), kw29, kd29, kh29);
+
+            // Row 1: ERROR RESET (wide blue) + Q..P (10 grey) + FEED (blue)
+            float r1 = -0.024f;
+            blueKeys.AddKey(new Vector3(-0.148f, ky29, r1), kw29 * 1.45f, kd29, kh29);
+            for (int c = 0; c < 10; c++)
+                greyKeys.AddKey(new Vector3(-0.114f + c * u29, ky29, r1), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.114f + 10.1f * u29, ky29, r1), kw29, kd29, kh29);
+
+            // Row 2: NUMERIC (wide blue) + A..L (9 grey) + REG + AUX DUP (blue) + tall LEFT ZERO (blue spanning r1-r2)
+            float r2 = 0.000f;
+            blueKeys.AddKey(new Vector3(-0.152f, ky29, r2), kw29 * 1.75f, kd29, kh29);
+            for (int c = 0; c < 9; c++)
+                greyKeys.AddKey(new Vector3(-0.108f + c * u29, ky29, r2), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.108f + 9.1f * u29, ky29, r2), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(-0.108f + 10.1f * u29, ky29, r2), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3( 0.158f, ky29, (r1 + r2) * 0.5f), kw29 * 1.15f, u29 * 1.95f, kh29);
+
+            // Row 3: Z../ (9 grey) + ALPHA (wide blue on right)
+            float r3 = 0.024f;
+            for (int c = 0; c < 9; c++)
+                greyKeys.AddKey(new Vector3(-0.102f + c * u29, ky29, r3), kw29, kd29, kh29);
+            blueKeys.AddKey(new Vector3(0.136f, ky29, r3), kw29 * 1.85f, kd29, kh29);
+
+            // Row 4: Iconic wide sky-blue Spacebar
+            blueKeys.AddKey(new Vector3(-0.015f, ky29, 0.048f), 0.228f, kd29 * 0.95f, kh29 * 0.92f);
+
+            blueKeys.Commit("Kbd029BlueKeys", keyWell, mat029Blue, mat029BlueTop);
+            greyKeys.Commit("Kbd029GreyKeys", keyWell, mat029Grey, mat029GreyTop);
 
             // 6. 80-Column Punch Cards on the Left Side of the Desk (neat JCL deck + fanned cards!)
             // Neat ~100-card deck stack with classic diagonal black marker stripe along the side
@@ -2119,6 +2171,131 @@ namespace ComputerRoom.Devices
         {
             var card = CreateQuad(name, parent, localPos, new Vector3(90f, yawDeg, 0f), new Vector3(0.187f, 0.083f, 1f), faceMat);
             card.transform.localPosition = localPos;
+        }
+
+        /// <summary>
+        /// Extrudes a closed 2D (z, y) polygon along X in [-width/2, +width/2] into a single clean Unity Mesh.
+        /// Ported from Bullpen's CreateProfileExtrusionX for sculpted IBM 029 wedge housings.
+        /// </summary>
+        private static GameObject CreateProfileExtrusionX(string name, Transform parent, Vector3 localPos, Vector2[] zyPts, float widthX, Material mat)
+        {
+            int n = zyPts.Length;
+            float hx = widthX * 0.5f;
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var tris = new System.Collections.Generic.List<int>();
+
+            // Side ribbon quads around perimeter
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = zyPts[i];
+                Vector2 b = zyPts[(i + 1) % n];
+                int baseIdx = verts.Count;
+                verts.Add(new Vector3(-hx, a.y, a.x));
+                verts.Add(new Vector3( hx, a.y, a.x));
+                verts.Add(new Vector3( hx, b.y, b.x));
+                verts.Add(new Vector3(-hx, b.y, b.x));
+                tris.Add(baseIdx); tris.Add(baseIdx + 2); tris.Add(baseIdx + 1);
+                tris.Add(baseIdx); tris.Add(baseIdx + 3); tris.Add(baseIdx + 2);
+            }
+
+            // Left (-hx) and Right (+hx) end caps (fan from centroid)
+            Vector2 c2 = Vector2.zero;
+            for (int i = 0; i < n; i++) c2 += zyPts[i];
+            c2 /= n;
+
+            int leftC = verts.Count;
+            verts.Add(new Vector3(-hx, c2.y, c2.x));
+            for (int i = 0; i < n; i++)
+                verts.Add(new Vector3(-hx, zyPts[i].y, zyPts[i].x));
+            for (int i = 0; i < n; i++)
+            {
+                tris.Add(leftC);
+                tris.Add(leftC + 1 + i);
+                tris.Add(leftC + 1 + ((i + 1) % n));
+            }
+
+            int rightC = verts.Count;
+            verts.Add(new Vector3(hx, c2.y, c2.x));
+            for (int i = 0; i < n; i++)
+                verts.Add(new Vector3(hx, zyPts[i].y, zyPts[i].x));
+            for (int i = 0; i < n; i++)
+            {
+                tris.Add(rightC);
+                tris.Add(rightC + 1 + ((i + 1) % n));
+                tris.Add(rightC + 1 + i);
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        /// <summary>
+        /// Batches dozens of tapered 3D keycaps into a single 2-submesh Unity Mesh (sides + brighter beveled tops),
+        /// eliminating 45+ per-key GameObjects & draw calls. Ported from Bullpen's KeycapBatch.
+        /// </summary>
+        private sealed class KeycapMeshBatch
+        {
+            private readonly System.Collections.Generic.List<Vector3> _verts = new System.Collections.Generic.List<Vector3>();
+            private readonly System.Collections.Generic.List<int> _sideTris = new System.Collections.Generic.List<int>();
+            private readonly System.Collections.Generic.List<int> _topTris = new System.Collections.Generic.List<int>();
+
+            public void AddKey(Vector3 baseCenter, float w, float d, float h)
+            {
+                float bw = w * 0.5f, bd = d * 0.5f;
+                float tw = w * 0.38f, td = d * 0.38f;
+                float y0 = baseCenter.y;
+                float y1 = baseCenter.y + h;
+                float cx = baseCenter.x, cz = baseCenter.z;
+
+                Vector3 b0 = new Vector3(cx - bw, y0, cz - bd);
+                Vector3 b1 = new Vector3(cx + bw, y0, cz - bd);
+                Vector3 b2 = new Vector3(cx + bw, y0, cz + bd);
+                Vector3 b3 = new Vector3(cx - bw, y0, cz + bd);
+
+                Vector3 t0 = new Vector3(cx - tw, y1, cz - td);
+                Vector3 t1 = new Vector3(cx + tw, y1, cz - td);
+                Vector3 t2 = new Vector3(cx + tw, y1, cz + td);
+                Vector3 t3 = new Vector3(cx - tw, y1, cz + td);
+
+                AddQuad(_sideTris, b0, b1, t1, t0);
+                AddQuad(_sideTris, b1, b2, t2, t1);
+                AddQuad(_sideTris, b2, b3, t3, t2);
+                AddQuad(_sideTris, b3, b0, t0, t3);
+                AddQuad(_topTris,  t0, t1, t2, t3);
+            }
+
+            private void AddQuad(System.Collections.Generic.List<int> tris, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                int i = _verts.Count;
+                _verts.Add(a); _verts.Add(b); _verts.Add(c); _verts.Add(d);
+                tris.Add(i); tris.Add(i + 2); tris.Add(i + 1);
+                tris.Add(i); tris.Add(i + 3); tris.Add(i + 2);
+            }
+
+            public void Commit(string name, Transform parent, Material sideMat, Material topMat)
+            {
+                var mesh = new Mesh { name = name, subMeshCount = 2 };
+                mesh.SetVertices(_verts);
+                mesh.SetTriangles(_sideTris, 0);
+                mesh.SetTriangles(_topTris, 1);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { sideMat, topMat };
+            }
         }
 
         /// <summary>
