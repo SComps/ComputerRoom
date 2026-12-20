@@ -28,6 +28,10 @@ namespace ComputerRoom.UI
         private float _mapSelDepth = 0.85f;
         private GameObject _mapSelGo;
         private bool _mapDragging;
+        private float _mapDragOffsetX;
+        private float _mapDragOffsetZ;
+        private bool _mapSelOverlapping;
+        private float _mapGridSnapMeters = 0.25f;
         private string _mapOverlapNotice = "";
         private float _mapOverlapNoticeUntil = -1f;
 
@@ -113,12 +117,32 @@ namespace ComputerRoom.UI
                 return;
             }
 
-            // In Edit Mode, press R to rotate selected item 90°, Delete to remove custom prop / hide built-in prop
+            // In Edit Mode, press R to rotate selected item 90°, Arrow keys to nudge, Delete to remove/hide
             if (_mapEditMode && ev != null && ev.type == EventType.KeyDown && mgr != null && _mapSelKind != MapSelectionKind.None)
             {
                 if (ev.keyCode == KeyCode.R)
                 {
                     RotateSelectedMapItem(mgr);
+                    ev.Use();
+                }
+                else if (_mapSelKind != MapSelectionKind.WallProp && _mapSelGo != null &&
+                         (ev.keyCode == KeyCode.LeftArrow || ev.keyCode == KeyCode.RightArrow ||
+                          ev.keyCode == KeyCode.UpArrow || ev.keyCode == KeyCode.DownArrow))
+                {
+                    float step = ev.shift ? 0.05f : _mapGridSnapMeters;
+                    float dx = ev.keyCode == KeyCode.RightArrow ? step : (ev.keyCode == KeyCode.LeftArrow ? -step : 0f);
+                    float dz = ev.keyCode == KeyCode.UpArrow ? step : (ev.keyCode == KeyCode.DownArrow ? -step : 0f);
+                    float roomWNow = (mgr.RoomScaler != null) ? Mathf.Max(14f, mgr.RoomScaler.CurrentWidth) : 22f;
+                    float roomDNow = (mgr.RoomScaler != null) ? Mathf.Max(12f, mgr.RoomScaler.CurrentDepth) : 19f;
+                    float curYaw = _mapSelGo.transform.eulerAngles.y;
+                    float nx = _mapSelGo.transform.position.x + dx;
+                    float nz = _mapSelGo.transform.position.z + dz;
+                    ClampMapWorldPosition(ref nx, ref nz, _mapSelWidth, _mapSelDepth, curYaw, roomWNow * 0.5f, roomDNow * 0.5f);
+                    if (_mapSelKind == MapSelectionKind.CustomProp)
+                        mgr.MoveCustomCatalogProp(_mapSelKey, nx, nz, saveConfig: true);
+                    else
+                        mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, nx, nz, saveConfig: true);
+                    _mapSelOverlapping = mgr.WouldOverlapAnyFloorItem(_mapSelKey, nx, nz, _mapSelWidth, _mapSelDepth, curYaw);
                     ev.Use();
                 }
                 else if (ev.keyCode == KeyCode.Delete || ev.keyCode == KeyCode.Backspace)
@@ -135,6 +159,17 @@ namespace ComputerRoom.UI
                         ClearMapSelection();
                         ev.Use();
                     }
+                }
+            }
+
+            // Mouse-wheel rotation on selected floor item in Edit Mode (Bullpen-style)
+            if (_mapEditMode && ev != null && ev.type == EventType.ScrollWheel && mgr != null &&
+                _mapSelKind != MapSelectionKind.None && _mapSelKind != MapSelectionKind.WallProp && _mapSelGo != null)
+            {
+                if (Mathf.Abs(ev.delta.y) > 0.01f)
+                {
+                    RotateSelectedMapItem(mgr);
+                    ev.Use();
                 }
             }
 
@@ -202,45 +237,38 @@ namespace ComputerRoom.UI
             float mapY = canvasOuter.y + (canvasOuter.height - mapH) * 0.5f;
             var roomRect = new Rect(mapX, mapY, mapW, mapH);
 
-            // Handle active drag movement across the blueprint canvas
+            // Handle active drag movement across the blueprint canvas (Bullpen-style: preserves grab offset & never traps on overlap)
             if (_mapEditMode && _mapDragging && mgr != null && ev != null)
             {
                 if (ev.type == EventType.MouseDrag || ev.type == EventType.MouseUp)
                 {
-                    float wx = MapToWorldX(ev.mousePosition.x, halfW, roomRect);
-                    float wz = MapToWorldZ(ev.mousePosition.y, halfD, roomRect);
+                    float rawWx = MapToWorldX(ev.mousePosition.x, halfW, roomRect);
+                    float rawWz = MapToWorldZ(ev.mousePosition.y, halfD, roomRect);
                     bool finish = ev.type == EventType.MouseUp;
 
                     if (_mapSelKind == MapSelectionKind.WallProp && _mapSelGo != null)
                     {
-                        mgr.SetWallPropSnappedPosition(_mapSelWallPropInfo, _mapSelGo, wx, wz, halfW, halfD, fineSnap: ev.shift, saveConfig: finish);
+                        mgr.SetWallPropSnappedPosition(_mapSelWallPropInfo, _mapSelGo, rawWx, rawWz, halfW, halfD, fineSnap: ev.shift, saveConfig: finish);
+                        _mapSelOverlapping = false;
                     }
-                    else
+                    else if (_mapSelGo != null)
                     {
-                        float snap = ev.shift ? 0.1f : 0.5f;
-                        wx = Mathf.Clamp(Mathf.Round(wx / snap) * snap, -halfW + 0.65f, halfW - 0.65f);
-                        wz = Mathf.Clamp(Mathf.Round(wz / snap) * snap, -halfD + 0.65f, halfD - 0.65f);
+                        float snap = ev.shift ? 0.05f : _mapGridSnapMeters;
+                        float wx = Mathf.Round((rawWx + _mapDragOffsetX) / snap) * snap;
+                        float wz = Mathf.Round((rawWz + _mapDragOffsetZ) / snap) * snap;
+                        float curYaw = _mapSelGo.transform.eulerAngles.y;
+                        ClampMapWorldPosition(ref wx, ref wz, _mapSelWidth, _mapSelDepth, curYaw, halfW, halfD);
 
-                        float curYaw = _mapSelGo != null ? _mapSelGo.transform.eulerAngles.y : 0f;
-                        if (mgr.WouldOverlapAnyFloorItem(_mapSelKey, wx, wz, _mapSelWidth, _mapSelDepth, curYaw))
+                        if (_mapSelKind == MapSelectionKind.CustomProp)
+                            mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
+                        else if (_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp)
+                            mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+
+                        _mapSelOverlapping = mgr.WouldOverlapAnyFloorItem(_mapSelKey, wx, wz, _mapSelWidth, _mapSelDepth, curYaw);
+                        if (_mapSelOverlapping)
                         {
-                            _mapOverlapNotice = "Cannot place here — objects cannot overlap each other.";
-                            _mapOverlapNoticeUntil = Time.unscaledTime + 1.5f;
-                            if (finish)
-                            {
-                                // Save the last valid non-overlapping position on mouse-up
-                                if (_mapSelKind == MapSelectionKind.CustomProp && _mapSelGo != null)
-                                    mgr.MoveCustomCatalogProp(_mapSelKey, _mapSelGo.transform.position.x, _mapSelGo.transform.position.z, saveConfig: true);
-                                else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
-                                    mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, _mapSelGo.transform.position.x, _mapSelGo.transform.position.z, saveConfig: true);
-                            }
-                        }
-                        else
-                        {
-                            if (_mapSelKind == MapSelectionKind.CustomProp)
-                                mgr.MoveCustomCatalogProp(_mapSelKey, wx, wz, saveConfig: finish);
-                            else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
-                                mgr.SetLayoutItemPosition(_mapSelKey, _mapSelGo, wx, wz, saveConfig: finish);
+                            _mapOverlapNotice = $"Overlapping another unit at ({wx:0.00}m, {wz:0.00}m) — drag to clear space or nudge with Arrow keys.";
+                            _mapOverlapNoticeUntil = Time.unscaledTime + 1.2f;
                         }
                     }
 
@@ -278,7 +306,7 @@ namespace ComputerRoom.UI
             DrawMapLandmark("EXIT", 0f, -halfD + 0.35f, 1.4f, 0.5f, halfW, halfD, roomRect, scale, new Color(0.75f, 0.22f, 0.22f, 0.85f));
 
             _mapHoverInfo = _mapEditMode
-                ? "Edit Mode: Left-drag to move (0.5m snap; Shift=fine) • Right-click or R to rotate 90° • Bright cyan edge/nub = Front face."
+                ? $"Edit Mode: Drag freely to move ({_mapGridSnapMeters:0.##}m snap; Shift=0.05m) • Arrows nudge • Wheel/Right-click/R rotate 90° • Cyan edge = Front."
                 : "Click any device on the floor plan to teleport directly in front of it.";
 
             if (mgr != null)
@@ -353,15 +381,21 @@ namespace ComputerRoom.UI
                 if (mgr.TapeLibrary3494 != null && mgr.TapeLibrary3494.gameObject.activeInHierarchy)
                     DrawMapDevice(mgr, mgr.TapeLibrary3494, "3494 ATL", 1.2f, 4.2f, new Color(0.86f, 0.36f, 0.24f, 0.95f), halfW, halfD, roomRect, scale, 1.8f);
 
-                // 7. System Line Printers (1403 / 3211)
+                // 7. System Line & Laser Printers (1403 / 3211 / 3800)
                 if (mgr.Printers != null)
                 {
                     for (int i = 0; i < mgr.Printers.Count; i++)
                     {
                         var p = mgr.Printers[i];
                         if (p == null || !p.gameObject.activeInHierarchy) continue;
-                        string pLabel = !string.IsNullOrEmpty(p.CuuAddress) ? p.CuuAddress : "PRT";
-                        DrawMapDevice(mgr, p, pLabel, 1.25f, 0.85f, new Color(0.78f, 0.82f, 0.86f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                        RoomDeviceManager.GetDeviceFootprintMeters(p, out float pw, out float pd);
+                        string pLabel = p.IsLaserPrinter3800
+                            ? $"3800 {p.CuuAddress}"
+                            : (!string.IsNullOrEmpty(p.CuuAddress) ? p.CuuAddress : "PRT");
+                        Color pCol = p.IsLaserPrinter3800
+                            ? new Color(0.76f, 0.86f, 0.94f, 0.96f)
+                            : new Color(0.78f, 0.82f, 0.86f, 0.95f);
+                        DrawMapDevice(mgr, p, pLabel, pw, pd, pCol, halfW, halfD, roomRect, scale, p.IsLaserPrinter3800 ? 1.85f : 1.4f);
                     }
                 }
 
@@ -399,6 +433,18 @@ namespace ComputerRoom.UI
                 {
                     string puLabel = !string.IsNullOrEmpty(mgr.CardPunchUnit.PunchCuu) ? mgr.CardPunchUnit.PunchCuu : "000D";
                     DrawMapDevice(mgr, mgr.CardPunchUnit, $"PCH {puLabel}", 1.15f, 0.80f, new Color(0.58f, 0.34f, 0.80f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                }
+
+                // 10b. IBM 3540 Diskette Input/Output Units
+                if (mgr.DisketteDrives != null)
+                {
+                    for (int i = 0; i < mgr.DisketteDrives.Count; i++)
+                    {
+                        var d3540 = mgr.DisketteDrives[i];
+                        if (d3540 == null || !d3540.gameObject.activeInHierarchy) continue;
+                        string dLabel = !string.IsNullOrEmpty(d3540.CuuAddress) ? $"3540 {d3540.CuuAddress}" : "3540";
+                        DrawMapDevice(mgr, d3540, dLabel, 1.28f, 0.82f, new Color(0.24f, 0.56f, 0.92f, 0.95f), halfW, halfD, roomRect, scale, 1.4f);
+                    }
                 }
 
                 // 11. IBM Z Network Racks (when active)
@@ -481,6 +527,14 @@ namespace ComputerRoom.UI
                 mgr.SetCustomRoomSize(0f, 0f);
             GUILayout.EndHorizontal();
 
+            // 1b. Grid Snap selector (Bullpen-style)
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Grid Snap:", GUILayout.Width(72));
+            DrawSnapChip("0.5m", 0.50f);
+            DrawSnapChip("0.25m", 0.25f);
+            DrawSnapChip("0.1m", 0.10f);
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(6);
 
             // 2. Selected Item Inspector
@@ -492,6 +546,12 @@ namespace ComputerRoom.UI
             else
             {
                 GUILayout.Label(_mapSelLabel);
+                if (_mapSelGo != null)
+                {
+                    var sp = _mapSelGo.transform.position;
+                    float syaw = Mathf.Repeat(Mathf.Round(_mapSelGo.transform.eulerAngles.y), 360f);
+                    GUILayout.Label($"X: {sp.x:0.00}m  Z: {sp.z:0.00}m  •  Yaw {syaw:0}°" + (_mapSelOverlapping ? "  [OVERLAP]" : ""));
+                }
                 GUILayout.BeginHorizontal();
                 if (_mapSelKind != MapSelectionKind.WallProp)
                 {
@@ -593,24 +653,43 @@ namespace ComputerRoom.UI
             GUILayout.EndArea();
         }
 
+        private void DrawSnapChip(string label, float snapVal)
+        {
+            bool active = Mathf.Abs(_mapGridSnapMeters - snapVal) < 0.01f;
+            GUI.backgroundColor = active ? new Color(0.24f, 0.62f, 0.90f) : Color.white;
+            if (GUILayout.Button(label, GUILayout.Height(20)))
+                _mapGridSnapMeters = snapVal;
+            GUI.backgroundColor = Color.white;
+        }
+
+        private static void ClampMapWorldPosition(ref float wx, ref float wz, float wMeters, float dMeters, float yawDeg, float halfW, float halfD)
+        {
+            float yaw = Mathf.Repeat(yawDeg, 360f);
+            bool sideways = (yaw > 45f && yaw < 135f) || (yaw > 225f && yaw < 315f);
+            float marginX = Mathf.Max(0.45f, (sideways ? dMeters : wMeters) * 0.5f + 0.10f);
+            float marginZ = Mathf.Max(0.45f, (sideways ? wMeters : dMeters) * 0.5f + 0.10f);
+            wx = Mathf.Clamp(wx, -halfW + marginX, halfW - marginX);
+            wz = Mathf.Clamp(wz, -halfD + marginZ, halfD - marginZ);
+        }
+
         private void RotateSelectedMapItem(RoomDeviceManager mgr)
         {
-            if (_mapSelGo != null && _mapSelKind != MapSelectionKind.WallProp)
-            {
-                float nextYaw = Mathf.Repeat(Mathf.Round(_mapSelGo.transform.eulerAngles.y / 90f) * 90f + 90f, 360f);
-                var p = _mapSelGo.transform.position;
-                if (mgr.WouldOverlapAnyFloorItem(_mapSelKey, p.x, p.z, _mapSelWidth, _mapSelDepth, nextYaw))
-                {
-                    _mapOverlapNotice = "Cannot rotate here — move slightly away from adjacent unit first.";
-                    _mapOverlapNoticeUntil = Time.unscaledTime + 2.0f;
-                    return;
-                }
-            }
-
             if (_mapSelKind == MapSelectionKind.CustomProp)
                 mgr.RotateCustomCatalogProp90(_mapSelKey);
             else if ((_mapSelKind == MapSelectionKind.Device || _mapSelKind == MapSelectionKind.BuiltInProp) && _mapSelGo != null)
                 mgr.RotateLayoutItem90(_mapSelKey, _mapSelGo);
+
+            if (_mapSelGo != null && _mapSelKind != MapSelectionKind.WallProp)
+            {
+                var p = _mapSelGo.transform.position;
+                float curYaw = _mapSelGo.transform.eulerAngles.y;
+                _mapSelOverlapping = mgr.WouldOverlapAnyFloorItem(_mapSelKey, p.x, p.z, _mapSelWidth, _mapSelDepth, curYaw);
+                if (_mapSelOverlapping)
+                {
+                    _mapOverlapNotice = "Rotated — currently overlapping a neighbor (flagged red); drag or use Arrow keys to adjust.";
+                    _mapOverlapNoticeUntil = Time.unscaledTime + 1.8f;
+                }
+            }
         }
 
         private static float WorldToMapX(float worldX, float halfW, Rect roomRect)
@@ -660,7 +739,8 @@ namespace ComputerRoom.UI
             bool hovered = r.Contains(Event.current.mousePosition);
 
             if (selected)
-                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f), new Color(1.0f, 0.78f, 0.18f, 1.0f));
+                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f),
+                    _mapSelOverlapping ? new Color(0.96f, 0.20f, 0.20f, 1.0f) : new Color(1.0f, 0.78f, 0.18f, 1.0f));
             else if (hovered && _mapEditMode)
                 DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.85f));
 
@@ -672,8 +752,8 @@ namespace ComputerRoom.UI
 
             if (hovered && _mapEditMode)
             {
-                _mapHoverInfo = $"{info.DisplayName} (Built-in Prop)  —  Drag to move • Right-click/R to rotate • Delete to hide";
-                HandleEditItemPointer(mgr, MapSelectionKind.BuiltInProp, key, info.DisplayName, info.ObjectName, go, info.WidthMeters, info.DepthMeters);
+                _mapHoverInfo = $"{info.DisplayName} (Built-in Prop)  —  Drag to move • Arrows nudge • Wheel/Right-click/R rotate • Delete to hide";
+                HandleEditItemPointer(mgr, MapSelectionKind.BuiltInProp, key, info.DisplayName, info.ObjectName, go, info.WidthMeters, info.DepthMeters, halfW, halfD, roomRect);
             }
         }
 
@@ -736,8 +816,8 @@ namespace ComputerRoom.UI
             {
                 if (_mapEditMode)
                 {
-                    _mapHoverInfo = $"{tag.DisplayName} (Added Prop)  —  Drag to move • Right-click/R to rotate • Delete to remove";
-                    HandleEditItemPointer(mgr, MapSelectionKind.CustomProp, tag.PlacementId, tag.DisplayName, "", tag.gameObject, tag.WidthMeters, tag.DepthMeters);
+                    _mapHoverInfo = $"{tag.DisplayName} (Added Prop)  —  Drag to move • Arrows nudge • Wheel/Right-click/R rotate • Delete to remove";
+                    HandleEditItemPointer(mgr, MapSelectionKind.CustomProp, tag.PlacementId, tag.DisplayName, "", tag.gameObject, tag.WidthMeters, tag.DepthMeters, halfW, halfD, roomRect);
                 }
                 else
                 {
@@ -755,7 +835,8 @@ namespace ComputerRoom.UI
             bool hovered = r.Contains(Event.current.mousePosition);
 
             if (selected)
-                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f), new Color(1.0f, 0.78f, 0.18f, 1.0f));
+                DrawMapSolidRect(new Rect(r.x - 2.5f, r.y - 2.5f, r.width + 5f, r.height + 5f),
+                    _mapSelOverlapping ? new Color(0.96f, 0.20f, 0.20f, 1.0f) : new Color(1.0f, 0.78f, 0.18f, 1.0f));
             else if (hovered)
                 DrawMapSolidRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), new Color(1f, 1f, 1f, 0.92f));
 
@@ -788,8 +869,8 @@ namespace ComputerRoom.UI
                     }
                     else
                     {
-                        _mapHoverInfo = $"{unit.DisplayName}  —  Drag to move • Right-click or R to rotate 90°";
-                        HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject, wMeters, dMeters);
+                        _mapHoverInfo = $"{unit.DisplayName}  —  Drag to move • Arrows nudge • Wheel/Right-click/R rotate 90°";
+                        HandleEditItemPointer(mgr, MapSelectionKind.Device, key, unit.DisplayName, "", unit.gameObject, wMeters, dMeters, halfW, halfD, roomRect);
                     }
                 }
                 else
@@ -805,7 +886,7 @@ namespace ComputerRoom.UI
             }
         }
 
-        private void HandleEditItemPointer(RoomDeviceManager mgr, MapSelectionKind kind, string key, string label, string propObjName, GameObject go, float widthMeters, float depthMeters)
+        private void HandleEditItemPointer(RoomDeviceManager mgr, MapSelectionKind kind, string key, string label, string propObjName, GameObject go, float widthMeters, float depthMeters, float halfW, float halfD, Rect roomRect)
         {
             var e = Event.current;
             if (e == null || e.type != EventType.MouseDown)
@@ -818,9 +899,22 @@ namespace ComputerRoom.UI
             _mapSelWidth = widthMeters;
             _mapSelDepth = depthMeters;
             _mapSelGo = go;
+            _mapSelOverlapping = go != null && mgr.WouldOverlapAnyFloorItem(key, go.transform.position.x, go.transform.position.z, widthMeters, depthMeters, go.transform.eulerAngles.y);
 
             if (e.button == 0)
             {
+                if (go != null)
+                {
+                    float mouseWx = MapToWorldX(e.mousePosition.x, halfW, roomRect);
+                    float mouseWz = MapToWorldZ(e.mousePosition.y, halfD, roomRect);
+                    _mapDragOffsetX = go.transform.position.x - mouseWx;
+                    _mapDragOffsetZ = go.transform.position.z - mouseWz;
+                }
+                else
+                {
+                    _mapDragOffsetX = 0f;
+                    _mapDragOffsetZ = 0f;
+                }
                 _mapDragging = true;
                 e.Use();
             }
@@ -883,6 +977,7 @@ namespace ComputerRoom.UI
             x = DrawLegendChip(x, rect.y, new Color(0.86f, 0.36f, 0.24f), "Tapes");
             x = DrawLegendChip(x, rect.y, new Color(0.78f, 0.82f, 0.86f), "Printers");
             x = DrawLegendChip(x, rect.y, new Color(0.58f, 0.34f, 0.80f), "Card");
+            x = DrawLegendChip(x, rect.y, new Color(0.24f, 0.56f, 0.92f), "3540");
             x = DrawLegendChip(x, rect.y, new Color(0.42f, 0.54f, 0.68f), "Props");
             x = DrawLegendChip(x, rect.y, new Color(0.20f, 1.0f, 0.45f), "You");
             DrawLegendChip(x, rect.y, new Color(1.0f, 0.92f, 0.55f), "Patch");
