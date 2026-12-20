@@ -2691,10 +2691,78 @@ namespace ComputerRoom.UI
         }
 
         private readonly List<string> _printer3800Pdfs = new List<string>();
+        private readonly List<SidecarFileEntry> _sidecar3800Pdfs = new List<SidecarFileEntry>();
+        private bool _sidecar3800Loading;
+        private bool _sidecar3800LoadedOnce;
+        private string _sidecar3800Status = "";
         private string _printer3800LastTarget = "";
         private int _printer3800LastRev = -1;
         private string _printer3800SelectedPdf = "";
         private string _printer3800CmdOutput = "";
+
+        private async System.Threading.Tasks.Task RefreshSidecar3800PdfsAsync()
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || _sidecar3800Loading) return;
+            _sidecar3800Loading = true;
+            _sidecar3800LoadedOnce = true;
+            _sidecar3800Status = "Listing remote prt3800/ via encrypted sidecar...";
+            try
+            {
+                var listing = await mgr.Sidecar.ListDirectoryAsync("prt3800", "");
+                _sidecar3800Pdfs.Clear();
+                if (listing != null && listing.Success && listing.Files != null)
+                {
+                    foreach (var f in listing.Files)
+                    {
+                        if (f != null && f.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                            _sidecar3800Pdfs.Add(f);
+                    }
+                    // prt<cuu>_YYYYMMDD_HHMMSS_nnnn.pdf sorts newest-first in reverse ordinal order
+                    _sidecar3800Pdfs.Sort((a, b) => string.Compare(b.Name, a.Name, StringComparison.OrdinalIgnoreCase));
+                    _sidecar3800Status = $"{_sidecar3800Pdfs.Count} remote hdt3800 PDFs";
+                }
+                else
+                {
+                    _sidecar3800Status = listing?.ErrorMessage ?? "Root 'prt3800' not configured in sidecar agent.config.json";
+                }
+            }
+            catch (Exception ex)
+            {
+                _sidecar3800Status = $"Sidecar error: {ex.Message}";
+            }
+            finally
+            {
+                _sidecar3800Loading = false;
+            }
+        }
+
+        private async System.Threading.Tasks.Task OpenSidecar3800PdfAsync(SidecarFileEntry entry)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || entry == null) return;
+            _sidecar3800Status = $"Downloading {entry.Name}...";
+            try
+            {
+                string cacheDir = Path.Combine(Application.temporaryCachePath, "Sidecar3800");
+                if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir);
+                string localPath = Path.Combine(cacheDir, entry.Name);
+                var res = await mgr.Sidecar.DownloadFileAsync("prt3800", entry.RelativePath, localPath, overwrite: true);
+                if (res != null && res.Success && File.Exists(localPath))
+                {
+                    _printer3800SelectedPdf = localPath;
+                    _sidecar3800Status = $"Loaded {entry.Name} ({res.BytesTransferred:N0} bytes)";
+                }
+                else
+                {
+                    _sidecar3800Status = $"Download failed: {res?.ErrorMessage ?? "Unknown error"}";
+                }
+            }
+            catch (Exception ex)
+            {
+                _sidecar3800Status = $"Download error: {ex.Message}";
+            }
+        }
 
         private void RefreshPrinter3800PdfList(Printer1403Unit printer)
         {
@@ -2726,11 +2794,20 @@ namespace ComputerRoom.UI
 
         private void DrawPrinter3800NativeBody(Printer1403Unit printer)
         {
-            string target = printer.Resolve3800PdfOutputTarget(out bool isDir);
-            if (!string.Equals(target ?? "", _printer3800LastTarget, StringComparison.OrdinalIgnoreCase) ||
-                printer.PdfGenerationRevision != _printer3800LastRev)
+            var mgr = RoomDeviceManager.Instance;
+            bool useSidecar = mgr != null && mgr.IsRemoteHerculesHost && mgr.IsSidecarAvailable;
+            if (useSidecar && !_sidecar3800LoadedOnce && !_sidecar3800Loading)
+                _ = RefreshSidecar3800PdfsAsync();
+
+            bool isDir = false;
+            string target = useSidecar ? null : printer.Resolve3800PdfOutputTarget(out isDir);
+            if (!useSidecar)
             {
-                RefreshPrinter3800PdfList(printer);
+                if (!string.Equals(target ?? "", _printer3800LastTarget, StringComparison.OrdinalIgnoreCase) ||
+                    printer.PdfGenerationRevision != _printer3800LastRev)
+                {
+                    RefreshPrinter3800PdfList(printer);
+                }
             }
 
             string cuu = string.IsNullOrWhiteSpace(printer.CuuAddress) ? "001E" : printer.CuuAddress;
@@ -2743,22 +2820,35 @@ namespace ComputerRoom.UI
             }
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Refresh PDFs", GUILayout.Width(105), GUILayout.Height(24)))
-                RefreshPrinter3800PdfList(printer);
-            if (!string.IsNullOrEmpty(target) && GUILayout.Button("Open Folder", GUILayout.Width(100), GUILayout.Height(24)))
+            if (useSidecar)
             {
-                string folder = isDir ? target : Path.GetDirectoryName(target);
-                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                    Application.OpenURL("file://" + folder.Replace("\\", "/"));
+                GUI.enabled = !_sidecar3800Loading;
+                if (GUILayout.Button("Refresh Sidecar PDFs", GUILayout.Width(145), GUILayout.Height(24)))
+                    _ = RefreshSidecar3800PdfsAsync();
+                GUI.enabled = true;
+            }
+            else
+            {
+                if (GUILayout.Button("Refresh PDFs", GUILayout.Width(105), GUILayout.Height(24)))
+                    RefreshPrinter3800PdfList(printer);
+                if (!string.IsNullOrEmpty(target) && GUILayout.Button("Open Folder", GUILayout.Width(100), GUILayout.Height(24)))
+                {
+                    string folder = isDir ? target : Path.GetDirectoryName(target);
+                    if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                        Application.OpenURL("file://" + folder.Replace("\\", "/"));
+                }
             }
             if (GUILayout.Button($"FCB ({cuu})", GUILayout.Width(95), GUILayout.Height(24)))
                 _ = RunPrinter3800QuickCommandAsync($"fcb {cuu}");
             if (GUILayout.Button($"devlist {cuu}", GUILayout.Width(105), GUILayout.Height(24)))
                 _ = RunPrinter3800QuickCommandAsync($"devlist {cuu}");
             GUILayout.FlexibleSpace();
-            GUILayout.Label(string.IsNullOrEmpty(target)
-                ? "Output path not found locally (check hercules.cnf path)"
-                : $"hdt3800 PDFs ({_printer3800Pdfs.Count}): {target}");
+            if (useSidecar)
+                GUILayout.Label($"Encrypted Sidecar (prt3800): {_sidecar3800Status}");
+            else
+                GUILayout.Label(string.IsNullOrEmpty(target)
+                    ? "Output path not found locally (check hercules.cnf path)"
+                    : $"hdt3800 PDFs ({_printer3800Pdfs.Count}): {target}");
             GUILayout.EndHorizontal();
 
             if (!string.IsNullOrEmpty(_printer3800CmdOutput))
@@ -2771,7 +2861,30 @@ namespace ComputerRoom.UI
             GUILayout.Space(4);
             GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
             _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(285));
-            if (_printer3800Pdfs.Count == 0)
+            if (useSidecar)
+            {
+                if (_sidecar3800Loading)
+                {
+                    GUILayout.Label("Loading remote prt3800/ via sidecar...");
+                }
+                else if (_sidecar3800Pdfs.Count == 0)
+                {
+                    GUILayout.Label("(No remote hdt3800 PDFs found.\nEnsure \"prt3800\" is set in\nsidecar agent.config.json.)");
+                }
+                else
+                {
+                    for (int i = 0; i < _sidecar3800Pdfs.Count; i++)
+                    {
+                        var entry = _sidecar3800Pdfs[i];
+                        bool sel = !string.IsNullOrEmpty(_printer3800SelectedPdf) &&
+                                   string.Equals(Path.GetFileName(_printer3800SelectedPdf), entry.Name, StringComparison.OrdinalIgnoreCase);
+                        string label = (sel ? "▶ " : "  ") + entry.Name;
+                        if (GUILayout.Button(label, GUI.skin.label))
+                            _ = OpenSidecar3800PdfAsync(entry);
+                    }
+                }
+            }
+            else if (_printer3800Pdfs.Count == 0)
             {
                 GUILayout.Label("(No hdt3800 PDF jobs found yet.\nPrint to SYSOUT=E on PRINTER4\nto generate compressed 180x144 pel PDFs.)");
             }
@@ -2828,8 +2941,41 @@ namespace ComputerRoom.UI
         private string _diskette3540Status = "";
         private bool _diskette3540Busy;
         private readonly List<string> _diskette3540Files = new List<string>();
+        private readonly List<SidecarFileEntry> _sidecar3540Files = new List<SidecarFileEntry>();
+        private bool _sidecar3540Loading;
         private Vector2 _diskette3540ListScroll;
         private bool _diskette3540Scanned;
+
+        private async System.Threading.Tasks.Task RefreshSidecar3540FilesAsync()
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || !mgr.IsSidecarAvailable || _sidecar3540Loading) return;
+            _sidecar3540Loading = true;
+            _diskette3540Scanned = true;
+            _diskette3540Status = "Listing remote diskettes/ via encrypted sidecar...";
+            try
+            {
+                var listing = await mgr.Sidecar.ListDirectoryAsync("diskettes", "");
+                _sidecar3540Files.Clear();
+                if (listing != null && listing.Success && listing.Files != null)
+                {
+                    _sidecar3540Files.AddRange(listing.Files);
+                    _diskette3540Status = $"Found {_sidecar3540Files.Count} remote 3540 files via encrypted sidecar.";
+                }
+                else
+                {
+                    _diskette3540Status = listing?.ErrorMessage ?? "Root 'diskettes' not configured in sidecar agent.config.json";
+                }
+            }
+            catch (Exception ex)
+            {
+                _diskette3540Status = $"Sidecar error: {ex.Message}";
+            }
+            finally
+            {
+                _sidecar3540Loading = false;
+            }
+        }
 
         private void RefreshDiskette3540FileList(Diskette3540Unit disk)
         {
@@ -2872,8 +3018,15 @@ namespace ComputerRoom.UI
 
         private void DrawDiskette3540Body(Diskette3540Unit disk)
         {
+            var mgr = RoomDeviceManager.Instance;
+            bool useSidecar = mgr != null && mgr.IsRemoteHerculesHost && mgr.IsSidecarAvailable;
             if (!_diskette3540Scanned)
-                RefreshDiskette3540FileList(disk);
+            {
+                if (useSidecar)
+                    _ = RefreshSidecar3540FilesAsync();
+                else
+                    RefreshDiskette3540FileList(disk);
+            }
 
             var info = disk.BoundDeviceInfo;
             string cuu = string.IsNullOrWhiteSpace(disk.CuuAddress) ? "001C" : disk.CuuAddress;
@@ -2926,9 +3079,12 @@ namespace ComputerRoom.UI
             GUI.enabled = !_diskette3540Busy && disk.HasDisketteMounted;
             if (GUILayout.Button("Eject (*)", GUILayout.Height(26), GUILayout.Width(78)))
                 _ = RunDiskette3540CommandAsync(disk, $"devinit {cuu} *", $"Ejected diskette from {cuu}");
-            GUI.enabled = !_diskette3540Busy;
-            if (GUILayout.Button("Scan Folder", GUILayout.Height(26), GUILayout.Width(90)))
-                RefreshDiskette3540FileList(disk);
+            GUI.enabled = !_diskette3540Busy && !_sidecar3540Loading;
+            if (GUILayout.Button(useSidecar ? "Scan Sidecar" : "Scan Folder", GUILayout.Height(26), GUILayout.Width(100)))
+            {
+                if (useSidecar) _ = RefreshSidecar3540FilesAsync();
+                else RefreshDiskette3540FileList(disk);
+            }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
 
@@ -2953,7 +3109,25 @@ namespace ComputerRoom.UI
             }
             GUILayout.EndVertical();
 
-            if (_diskette3540Files.Count > 0)
+            if (useSidecar && _sidecar3540Files.Count > 0)
+            {
+                GUILayout.Space(4);
+                GUILayout.BeginVertical(GUI.skin.box, GUILayout.ExpandHeight(true));
+                GUILayout.Label($"Remote Diskettes via Sidecar ({_sidecar3540Files.Count} files — click to populate host path):", _subHeaderStyle);
+                _diskette3540ListScroll = GUILayout.BeginScrollView(_diskette3540ListScroll, GUILayout.ExpandHeight(true));
+                foreach (var entry in _sidecar3540Files)
+                {
+                    bool isManifest = entry.Name.EndsWith(".lst", StringComparison.OrdinalIgnoreCase);
+                    if (GUILayout.Button((isManifest ? "[HOPPER] " : "[8\" DSK] ") + entry.Name, GUI.skin.label))
+                    {
+                        _diskette3540PathInput = !string.IsNullOrWhiteSpace(entry.HostPath) ? entry.HostPath : ("diskettes/" + entry.RelativePath);
+                        _diskette3540HopperMode = isManifest;
+                    }
+                }
+                GUILayout.EndScrollView();
+                GUILayout.EndVertical();
+            }
+            else if (!useSidecar && _diskette3540Files.Count > 0)
             {
                 GUILayout.Space(4);
                 GUILayout.BeginVertical(GUI.skin.box, GUILayout.ExpandHeight(true));

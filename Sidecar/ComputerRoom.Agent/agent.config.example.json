@@ -12,6 +12,9 @@
     "tapes": "/opt/hercules/tape",
     "cards": "/opt/hercules/jcl",
     "punch": "/opt/hercules/pch",
-    "printouts": "/opt/hercules/prt"
+    "printouts": "/opt/hercules/prt",
+    "prt3800": "/opt/hercules/prt3800",
+    "overlays": "/opt/hercules/overlays",
+    "diskettes": "/opt/hercules/diskettes"
   }
 }

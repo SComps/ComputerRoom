@@ -40,14 +40,17 @@ public sealed class AgentConfig
             ["tapes"]     = new(StringComparer.OrdinalIgnoreCase) { ".aws", ".het" },
             ["cards"]     = new(StringComparer.OrdinalIgnoreCase) { ".jcl", ".txt", ".crd", ".card", ".ebcdic", ".ebc", ".deck", ".job" },
             ["punch"]     = new(StringComparer.OrdinalIgnoreCase) { ".pch", ".txt", ".crd", ".card", ".ebcdic", ".ebc", ".deck" },
-            ["printouts"] = new(StringComparer.OrdinalIgnoreCase) { ".txt", ".prt", ".log", ".out", ".pdf" }
+            ["printouts"] = new(StringComparer.OrdinalIgnoreCase) { ".txt", ".prt", ".log", ".out", ".pdf" },
+            ["prt3800"]   = new(StringComparer.OrdinalIgnoreCase) { ".pdf" },
+            ["overlays"]  = new(StringComparer.OrdinalIgnoreCase) { ".pbm" },
+            ["diskettes"] = new(StringComparer.OrdinalIgnoreCase) { ".d3540", ".img", ".lst", ".txt" }
         };
 
     /// <summary>
-    /// Roots that permit client uploads / mkdir. Printouts are strictly read/tail-only.
+    /// Roots that permit client uploads / mkdir. Printouts and prt3800 are strictly read/tail-only.
     /// </summary>
     private static readonly HashSet<string> WritableRoots =
-        new(StringComparer.OrdinalIgnoreCase) { "tapes", "cards", "punch" };
+        new(StringComparer.OrdinalIgnoreCase) { "tapes", "cards", "punch", "diskettes", "overlays" };
 
     public bool IsTokenConfigured =>
         !string.IsNullOrWhiteSpace(ApiToken) &&
@@ -84,7 +87,7 @@ public sealed class AgentConfig
             AllowTrailingCommas = true
         }) ?? new AgentConfig();
 
-        // Filter Roots strictly to the 4 authorized root types (explicitly drops 'dasd' or arbitrary paths)
+        // Filter Roots strictly to the authorized root types (explicitly drops 'dasd' or arbitrary paths)
         var filtered = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in cfg.Roots)
         {
