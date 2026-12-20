@@ -25,6 +25,8 @@ namespace ComputerRoom.Devices
         private int _lastTotalIo = -1;
         private float _printActivityTimer;
         private AudioSource _printSource;
+        private AudioSource _laserLoopSource;
+        private float _laserLoopGain;
         private MaterialPropertyBlock _ledMpb;
         private float _readyBulbGlow;
         private float _notReadyBulbGlow;
@@ -267,6 +269,11 @@ namespace ComputerRoom.Devices
             string.Equals(VisualStyle, "3287", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(VisualStyle, "Proprinter", StringComparison.OrdinalIgnoreCase);
 
+        public bool IsLaserPrinter3800 =>
+            !IsClusterPrinter3287 &&
+            (string.Equals(VisualStyle, "3800", StringComparison.OrdinalIgnoreCase) ||
+             (!string.IsNullOrEmpty(DeviceModel) && DeviceModel.StartsWith("3800", StringComparison.OrdinalIgnoreCase)));
+
         public void ApplyVisualStyle(string style)
         {
             if (IsClusterPrinter3287)
@@ -341,8 +348,12 @@ namespace ComputerRoom.Devices
         public void SetSilenced(bool silenced)
         {
             IsSilenced = silenced;
-            if (silenced && _printSource != null)
-                _printSource.Stop();
+            if (silenced)
+            {
+                if (_printSource != null) _printSource.Stop();
+                if (_laserLoopSource != null) _laserLoopSource.Stop();
+                _laserLoopGain = 0f;
+            }
         }
 
         public static bool IsClusterDeviceType(string deviceType) =>
@@ -391,7 +402,7 @@ namespace ComputerRoom.Devices
                 else if (model.StartsWith("3203"))
                     UnitDisplayName = "IBM 3203 Line Printer";
                 else if (model.StartsWith("3800"))
-                    UnitDisplayName = "IBM 3800 Printing Subsystem";
+                    UnitDisplayName = "IBM 3800 Model 1 Laser Printer";
                 else if (IsClusterDeviceType(model))
                     UnitDisplayName = $"IBM {model} Cluster Printer";
                 else
@@ -421,6 +432,9 @@ namespace ComputerRoom.Devices
             _printSource.playOnAwake = false;
             _printSource.loop = false;
             _printSource.volume = 1f;
+
+            _laserLoopSource = MainframeAudioSynth.CreateSpatialLoop(
+                gameObject, MainframeAudioSynth.Printer3800LaserLoop, 0.30f, 11f);
         }
 
         private static void EnsurePlexMonoFontLoaded()
@@ -479,7 +493,7 @@ namespace ComputerRoom.Devices
             if (VisualStyle == "Proprinter")
                 return 3.8f;   // Authentic 1985 IBM Proprinter XL (200 CPS 9-pin draft, ~260ms/line)
             if (VisualStyle == "3800" || model.StartsWith("3800"))
-                return 34.0f;  // IBM 3800 continuous-form laser subsystem (~20,040 LPM continuous web)
+                return 180.0f; // IBM 3800 Model 1 continuous-form laser subsystem (~20,040 LPM / ~215 pages/min)
             if (VisualStyle == "3211" || model.StartsWith("3211"))
                 return 26.0f;  // IBM 3211 high-speed train printer (~2,000 LPM / ~38ms per line)
             if (model.StartsWith("3203"))
@@ -767,7 +781,9 @@ namespace ComputerRoom.Devices
             EnsurePlexMonoFontLoaded();
             byte[] fontBytes = _cachedPlexMonoBytes;
             var profile = MainframeOsProfiles.Parse(cfg.MainframeOs);
-            var shading = MainframeOsProfiles.ParseShading(cfg.PdfPaperShading);
+            var shading = IsLaserPrinter3800
+                ? PdfShadingColor.None // IBM 3800 Model 1 electrophotographic laser uses plain white continuous-form bond
+                : MainframeOsProfiles.ParseShading(cfg.PdfPaperShading);
             int orientation = cfg.PdfOrientation;
             float firstLineOverride = cfg.PdfFirstLineOffset;
             int linesPerPage = cfg.PdfLinesPerPage > 0 ? cfg.PdfLinesPerPage : profile.DefaultLinesPerPage;
@@ -1178,16 +1194,21 @@ namespace ComputerRoom.Devices
                 _printEffectCappedForJob = false;
             }
 
-            // One crisp impact/pass sound per queued line printed
+            // One crisp impact/pass sound per queued line printed (impact/dot-matrix printers only).
+            // IBM 3800 Model 1 is an electrophotographic laser printer: zero impact strikes —
+            // it drives a smooth continuous paper-web & fuser loop instead.
             float lineInterval = 1f / GetAuthenticLinesPerSecond();
             if (_lineStepCooldown > 0f)
                 _lineStepCooldown -= Time.deltaTime;
 
             if (_queuedLinesToPrint > 0 && _lineStepCooldown <= 0f)
             {
-                _queuedLinesToPrint--;
-                _lineStepCooldown = lineInterval;
-                _printActivityTimer = Mathf.Max(_printActivityTimer, lineInterval + 0.04f);
+                int linesConsumed = IsLaserPrinter3800
+                    ? Mathf.Clamp(Mathf.CeilToInt(Time.deltaTime * GetAuthenticLinesPerSecond()), 1, _queuedLinesToPrint)
+                    : 1;
+                _queuedLinesToPrint -= linesConsumed;
+                _lineStepCooldown = IsLaserPrinter3800 ? 0f : lineInterval;
+                _printActivityTimer = Mathf.Max(_printActivityTimer, IsLaserPrinter3800 ? 0.35f : (lineInterval + 0.04f));
 
                 // Start a fresh bidirectional head sweep on tabletop dot-matrix printers (3287 / Proprinter XL)
                 if (IsTabletopDotMatrixVisual)
@@ -1196,15 +1217,13 @@ namespace ComputerRoom.Devices
                     _headSweepProgress = 0f;
                 }
 
-                if (_printSource != null && !IsSilenced)
+                if (!IsLaserPrinter3800 && _printSource != null && !IsSilenced)
                 {
                     AudioClip clip;
                     if (IsClusterPrinter3287 || VisualStyle == "3287")
                         clip = MainframeAudioSynth.Printer3287Line;
                     else if (VisualStyle == "Proprinter")
                         clip = MainframeAudioSynth.PrinterProprinterLine;
-                    else if (VisualStyle == "3800")
-                        clip = MainframeAudioSynth.Printer3800Line;
                     else
                         clip = MainframeAudioSynth.Printer1403Line;
 
@@ -1219,6 +1238,18 @@ namespace ComputerRoom.Devices
                 }
             }
 
+            if (_laserLoopSource != null)
+            {
+                bool wantLaserSound = IsLaserPrinter3800 && _printActivityTimer > 0f && !IsSilenced && !RoomAudioMix.Muted;
+                float targetGain = wantLaserSound ? (0.30f * RoomAudioMix.PrintersVolume) : 0f;
+                _laserLoopGain = Mathf.MoveTowards(_laserLoopGain, targetGain, Time.deltaTime * (wantLaserSound ? 1.4f : 0.9f));
+                _laserLoopSource.volume = _laserLoopGain;
+                if (_laserLoopGain > 0.002f && !_laserLoopSource.isPlaying)
+                    _laserLoopSource.Play();
+                else if (_laserLoopGain <= 0.002f && _laserLoopSource.isPlaying)
+                    _laserLoopSource.Stop();
+            }
+
             if (_printActivityTimer > 0f)
                 _printActivityTimer = Mathf.Max(0f, _printActivityTimer - Time.deltaTime);
 
@@ -1226,7 +1257,9 @@ namespace ComputerRoom.Devices
             {
                 if (_printActivityTimer > 0f)
                 {
-                    float feedJitter = Mathf.Sin(Time.time * 42f) * 0.008f;
+                    float feedJitter = IsLaserPrinter3800
+                        ? Mathf.Sin(Time.time * 10f) * 0.003f // Smooth continuous-web laser stacker motion
+                        : Mathf.Sin(Time.time * 42f) * 0.008f;
                     _greenbarStack.localPosition = _greenbarBasePos + new Vector3(0f, feedJitter, 0f);
                 }
                 else

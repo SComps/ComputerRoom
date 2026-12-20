@@ -16,7 +16,7 @@ namespace ComputerRoom.Devices
         private static AudioClip _dasdRattle;
         private static AudioClip _printer1403;
         private static AudioClip _printer1403Line;
-        private static AudioClip _printer3800Line;
+        private static AudioClip _printer3800LaserLoop;
         private static AudioClip _printer3287Line;
         private static AudioClip _printerProprinterLine;
         private static AudioClip _tapeWhisper;
@@ -33,7 +33,7 @@ namespace ComputerRoom.Devices
         public static AudioClip DasdRattle => _dasdRattle ??= BuildDasdRattle();
         public static AudioClip Printer1403 => _printer1403 ??= BuildPrinter1403();
         public static AudioClip Printer1403Line => _printer1403Line ??= BuildPrinter1403Line();
-        public static AudioClip Printer3800Line => _printer3800Line ??= BuildPrinter3800Line();
+        public static AudioClip Printer3800LaserLoop => _printer3800LaserLoop ??= BuildPrinter3800LaserLoop();
         public static AudioClip Printer3287Line => _printer3287Line ??= BuildPrinter3287Line();
         public static AudioClip PrinterProprinterLine => _printerProprinterLine ??= BuildPrinterProprinterLine();
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
@@ -238,29 +238,42 @@ namespace ComputerRoom.Devices
             return clip;
         }
 
-        private static AudioClip BuildPrinter3800Line()
+        private static AudioClip BuildPrinter3800LaserLoop()
         {
-            // Smooth IBM 3800 continuous-form laser subsystem paper-web whoosh + fuser/burster whir (~75ms)
-            int len = Mathf.RoundToInt(SampleRate * 0.075f);
-            var data = new float[len];
+            // Authentic IBM 3800 Model 1 electrophotographic laser printing subsystem (2.5s seamless loop):
+            // Zero impact hammers — smooth high-speed continuous paper-web rush + fuser cooling blower
+            // + photoconductor drum hum + subtle high-speed rotating polygonal laser mirror whine.
+            int loopLen = Mathf.RoundToInt(SampleRate * 2.5f);
+            int totalLen = loopLen + CrossfadeSamples;
+            var raw = new float[totalLen];
             var rng = new System.Random(38001);
-            float lp1 = 0f, lp2 = 0f;
-            for (int i = 0; i < len; i++)
+            float lp1 = 0f, lp2 = 0f, lp3 = 0f;
+
+            for (int i = 0; i < totalLen; i++)
             {
                 float t = (float)i / SampleRate;
-                float env = Mathf.Sin((float)i / len * Mathf.PI);
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                // Band-shaped silky continuous paper-web rush + subtle 180 Hz drum motor hum
-                lp1 += 0.18f * (white - lp1);
-                lp2 += 0.04f * (lp1 - lp2);
-                float paperRush = (lp1 - lp2) * 0.42f;
-                float drumHum = Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.09f +
-                                Mathf.Sin(2f * Mathf.PI * 360f * t) * 0.04f;
-                data[i] = Mathf.Clamp((paperRush + drumHum) * env * 0.65f, -0.8f, 0.8f);
+
+                // Silky continuous paper-web airflow & fuser exhaust blower (band-shaped)
+                lp1 += 0.14f * (white - lp1);
+                lp2 += 0.035f * (lp1 - lp2);
+                lp3 += 0.008f * (lp2 - lp3);
+                float webRush = (lp1 - lp2) * 0.42f + lp3 * 0.55f;
+
+                // Photoconductor drum / transport motor hum + very soft rotating mirror turbine tone
+                float drumHum = Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.11f
+                              + Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.06f
+                              + Mathf.Sin(2f * Mathf.PI * 1920f * t) * 0.014f;
+
+                raw[i] = Mathf.Clamp((webRush + drumHum) * 0.58f, -0.9f, 0.9f);
             }
 
-            var clip = AudioClip.Create("Printer3800Line", len, 1, SampleRate, false);
-            clip.SetData(data, 0);
+            ApplySeamlessLoop(raw, loopLen, CrossfadeSamples);
+            var finalData = new float[loopLen];
+            System.Array.Copy(raw, finalData, loopLen);
+
+            var clip = AudioClip.Create("Printer3800LaserLoop", loopLen, 1, SampleRate, false);
+            clip.SetData(finalData, 0);
             return clip;
         }
 

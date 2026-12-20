@@ -1454,12 +1454,21 @@ namespace ComputerRoom.UI
             if (cfg != null)
             {
                 GUILayout.BeginHorizontal(GUI.skin.box);
-                GUILayout.Label("Printer Appearance & Sound:", GUILayout.Width(175));
-                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 76);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 76);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3800", "3800", 76);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 76);
-                DrawPrinterStyleButton(printer, cfg, "Proprinter XL", "Proprinter", 98);
+                bool isNative3800 = !string.IsNullOrEmpty(printer.DeviceModel) &&
+                                    printer.DeviceModel.StartsWith("3800", StringComparison.OrdinalIgnoreCase);
+                if (isNative3800)
+                {
+                    GUILayout.Label("IBM 3800 Model 1 — Electrophotographic Continuous-Form Laser Subsystem (20,040 LPM • White Bond)");
+                }
+                else
+                {
+                    GUILayout.Label("Printer Appearance & Sound:", GUILayout.Width(175));
+                    DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 76);
+                    DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 76);
+                    DrawPrinterStyleButton(printer, cfg, "IBM 3800", "3800", 76);
+                    DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 76);
+                    DrawPrinterStyleButton(printer, cfg, "Proprinter XL", "Proprinter", 98);
+                }
                 GUILayout.FlexibleSpace();
                 DrawPrinterSilenceButton(printer, cfg);
                 GUILayout.EndHorizontal();

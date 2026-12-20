@@ -761,8 +761,9 @@ namespace ComputerRoom.Devices
             CreateBox("TraySideF3800", trayPivot, new Vector3(-0.22f, 0.045f, 0.225f), new Vector3(0.46f, 0.075f, 0.016f), matPlinth);
             CreateBox("TraySideB3800", trayPivot, new Vector3(-0.22f, 0.045f, -0.225f), new Vector3(0.46f, 0.075f, 0.016f), matPlinth);
             CreateBox("TrayEndStop3800", trayPivot, new Vector3(-0.44f, 0.055f, 0f), new Vector3(0.018f, 0.095f, 0.46f), matPlinth);
-            // Continuous fanfold paper stack resting on tilted tray (named GreenbarStack so Printer1403Unit animates it!)
-            CreateBox("GreenbarStack", trayPivot, new Vector3(-0.14f, 0.088f, 0f), new Vector3(0.24f, 0.135f, 0.36f), p.Greenbar);
+            // Continuous fanfold white laser bond paper stack resting on tilted tray (animated by Printer1403Unit)
+            Material matLaserPaper = CreateCustomLit(new Color(0.95f, 0.95f, 0.94f), 0.02f, 0.18f);
+            CreateBox("GreenbarStack", trayPivot, new Vector3(-0.14f, 0.088f, 0f), new Vector3(0.24f, 0.135f, 0.36f), matLaserPaper);
 
             // --- BAY 2 (x = -1.00..-0.24, center -0.62): Print Engine Hood + Dual Vertical Glass Slits ---
             // Upper Clamshell Hood with recessed dark observation window
