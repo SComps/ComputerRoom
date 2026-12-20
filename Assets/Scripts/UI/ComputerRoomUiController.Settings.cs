@@ -931,6 +931,32 @@ namespace ComputerRoom.UI
             if (nextFpsShow != _editConfig.ShowFpsCounter) { _editConfig.ShowFpsCounter = nextFpsShow; gfxChanged = true; }
             GUILayout.EndHorizontal();
 
+            GUILayout.Space(8);
+            GUILayout.Label("Overhead Ceiling Lighting (Press [L] to toggle Lights-Out)", _subHeaderStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Tone Presets:", GUILayout.Width(135));
+            if (GUILayout.Button("Cool 6500K", GUILayout.Height(22), GUILayout.Width(82))) { _editConfig.OverheadWarmth = -0.45f; gfxChanged = true; }
+            if (GUILayout.Button("Neutral", GUILayout.Height(22), GUILayout.Width(68))) { _editConfig.OverheadWarmth = 0.0f; gfxChanged = true; }
+            if (GUILayout.Button("Warm Office", GUILayout.Height(22), GUILayout.Width(88))) { _editConfig.OverheadWarmth = 0.45f; gfxChanged = true; }
+            if (GUILayout.Button("Cozy Warm", GUILayout.Height(22), GUILayout.Width(82))) { _editConfig.OverheadWarmth = 0.85f; gfxChanged = true; }
+            if (GUILayout.Button("Bright+", GUILayout.Height(22), GUILayout.Width(64))) { _editConfig.OverheadBrightness = 1.45f; gfxChanged = true; }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Brightness ({Mathf.RoundToInt(_editConfig.OverheadBrightness * 100f)}%):", GUILayout.Width(155));
+            float nextBright = Mathf.Round(GUILayout.HorizontalSlider(_editConfig.OverheadBrightness, 0.50f, 2.00f) * 20f) / 20f;
+            if (!Mathf.Approximately(nextBright, _editConfig.OverheadBrightness)) { _editConfig.OverheadBrightness = nextBright; gfxChanged = true; }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            string warmLbl = _editConfig.OverheadWarmth < -0.15f ? "Cool"
+                : (_editConfig.OverheadWarmth > 0.60f ? "Cozy Warm"
+                : (_editConfig.OverheadWarmth > 0.15f ? "Warm" : "Neutral"));
+            GUILayout.Label($"Color Tone ({warmLbl}):", GUILayout.Width(155));
+            float nextWarm = Mathf.Round(GUILayout.HorizontalSlider(_editConfig.OverheadWarmth, -0.50f, 1.00f) * 20f) / 20f;
+            if (!Mathf.Approximately(nextWarm, _editConfig.OverheadWarmth)) { _editConfig.OverheadWarmth = nextWarm; gfxChanged = true; }
+            GUILayout.EndHorizontal();
+
             if (gfxChanged)
             {
                 RoomGraphicsSettings.ApplyFromConfig(_editConfig);
@@ -945,6 +971,8 @@ namespace ComputerRoom.UI
                     live.MaxFps = _editConfig.MaxFps;
                     live.CameraFov = _editConfig.CameraFov;
                     live.ShowFpsCounter = _editConfig.ShowFpsCounter;
+                    live.OverheadBrightness = _editConfig.OverheadBrightness;
+                    live.OverheadWarmth = _editConfig.OverheadWarmth;
                 }
             }
 

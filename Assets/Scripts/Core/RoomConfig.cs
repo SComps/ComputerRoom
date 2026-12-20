@@ -210,6 +210,10 @@ namespace ComputerRoom.Core
         public int MaxFps = 0;                 // 0=Unlimited, 30, 60, 120, 144
         public float CameraFov = 65f;          // 55..90 degrees
         public bool ShowFpsCounter = false;
+
+        // Overhead Lighting Preferences
+        public float OverheadBrightness = 1.0f; // 0.50..2.00 (50%..200%)
+        public float OverheadWarmth = 0.0f;     // -0.50 (Cool 6500K) .. 0.0 (Neutral) .. +1.0 (Warm 2800K)
         public string HardwareEra = "Auto"; // "Auto" (S/370 vs zEnterprise by archmode), "System370", or "zEnterprise"
         public bool AutoMount3494Tapes = true;
         public string ProfileName = "Default";
@@ -463,6 +467,8 @@ namespace ComputerRoom.Core
             ShadowQuality = Mathf.Clamp(ShadowQuality, 0, 3);
             MaxFps = Mathf.Clamp(MaxFps, 0, 240);
             CameraFov = Mathf.Clamp(CameraFov <= 1f ? 65f : CameraFov, 55f, 90f);
+            OverheadBrightness = Mathf.Clamp(OverheadBrightness <= 0.01f ? 1.0f : OverheadBrightness, 0.50f, 2.00f);
+            OverheadWarmth = Mathf.Clamp(OverheadWarmth, -0.50f, 1.00f);
             AudioCatVolume = Mathf.Clamp01(AudioCatVolume);
         }
 
@@ -1233,7 +1239,10 @@ namespace ComputerRoom.Core
     {
         public static bool ShowFpsCounter { get; private set; }
         public static float TargetCameraFov { get; private set; } = 65f;
+        public static float OverheadBrightness { get; private set; } = 1.0f;
+        public static float OverheadWarmth { get; private set; } = 0.0f;
         public static event Action<float> CameraFovChanged;
+        public static event Action OverheadLightingChanged;
 
         public static void ApplyPreset(RoomConfig cfg, string preset)
         {
@@ -1312,12 +1321,16 @@ namespace ComputerRoom.Core
             }
             catch { }
 
-            // 4. Main Camera FOV
+            // 4. Main Camera FOV & Overhead Lighting
             TargetCameraFov = Mathf.Clamp(cfg.CameraFov <= 1f ? 65f : cfg.CameraFov, 55f, 90f);
             CameraFovChanged?.Invoke(TargetCameraFov);
             var cam = Camera.main;
             if (cam != null)
                 cam.fieldOfView = TargetCameraFov;
+
+            OverheadBrightness = Mathf.Clamp(cfg.OverheadBrightness <= 0.01f ? 1.0f : cfg.OverheadBrightness, 0.50f, 2.00f);
+            OverheadWarmth = Mathf.Clamp(cfg.OverheadWarmth, -0.50f, 1.00f);
+            OverheadLightingChanged?.Invoke();
         }
     }
 

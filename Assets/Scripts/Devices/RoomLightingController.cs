@@ -65,14 +65,24 @@ namespace ComputerRoom.Devices
             Instance = this;
         }
 
+        private bool _lightingDirty = true;
+
         private void OnEnable()
         {
             ComputerRoomUiState.LightsToggleRequested += ToggleLightsOut;
+            RoomGraphicsSettings.OverheadLightingChanged += OnOverheadLightingChanged;
+            _lightingDirty = true;
         }
 
         private void OnDisable()
         {
             ComputerRoomUiState.LightsToggleRequested -= ToggleLightsOut;
+            RoomGraphicsSettings.OverheadLightingChanged -= OnOverheadLightingChanged;
+        }
+
+        private void OnOverheadLightingChanged()
+        {
+            _lightingDirty = true;
         }
 
         private void OnDestroy()
@@ -202,27 +212,43 @@ namespace ComputerRoom.Devices
             _locatorLedRenderer.SetPropertyBlock(_mpb);
         }
 
+        private static Color ComputeWarmthTint(float warmth)
+        {
+            // -0.5 = Crisp Cool 6500K Daylight, 0.0 = Neutral 4500K Fluorescent, +1.0 = Cozy Warm 2800K
+            if (warmth < 0f)
+                return Color.Lerp(new Color(0.86f, 0.94f, 1.00f), Color.white, Mathf.Clamp01((warmth + 0.5f) * 2f));
+            return Color.Lerp(Color.white, new Color(1.00f, 0.82f, 0.60f), Mathf.Clamp01(warmth));
+        }
+
         private void Update()
         {
             float target = IsLightsOut ? 1f : 0f;
-            if (Mathf.Approximately(_blend, target))
+            if (!_lightingDirty && Mathf.Approximately(_blend, target))
                 return;
 
             CaptureCeilingLightsIfNeeded();
+            _lightingDirty = false;
             _blend = Mathf.MoveTowards(_blend, target, Time.unscaledDeltaTime * 5.5f);
 
-            float lightMult = 1f - _blend;
+            float brightness = Mathf.Clamp(RoomGraphicsSettings.OverheadBrightness, 0.50f, 2.00f);
+            Color warmTint = ComputeWarmthTint(RoomGraphicsSettings.OverheadWarmth);
+
+            float lightMult = (1f - _blend) * brightness;
             for (int i = 0; i < _ceilingLights.Count; i++)
             {
                 var l = _ceilingLights[i];
                 if (l == null) continue;
                 float val = _dayIntensities[i] * lightMult;
                 l.intensity = val;
+                l.color = warmTint;
                 l.enabled = val > 0.02f;
             }
 
-            Color trofBase = Color.Lerp(new Color(0.95f, 0.97f, 1.0f), new Color(0.14f, 0.15f, 0.17f), _blend);
-            Color trofEmit = Color.Lerp(new Color(1.6f, 1.7f, 1.8f), Color.black, _blend);
+            Color dayTrofBase = new Color(0.95f * warmTint.r, 0.97f * warmTint.g, 1.0f * warmTint.b);
+            float emitScale = Mathf.Lerp(0.75f, 1.55f, (brightness - 0.5f) / 1.5f);
+            Color dayTrofEmit = new Color(1.6f * warmTint.r * emitScale, 1.7f * warmTint.g * emitScale, 1.8f * warmTint.b * emitScale);
+            Color trofBase = Color.Lerp(dayTrofBase, new Color(0.14f, 0.15f, 0.17f), _blend);
+            Color trofEmit = Color.Lerp(dayTrofEmit, Color.black, _blend);
             for (int i = 0; i < _trofferRenderers.Count; i++)
             {
                 var r = _trofferRenderers[i];
@@ -233,9 +259,14 @@ namespace ComputerRoom.Devices
                 r.SetPropertyBlock(_mpb);
             }
 
-            RenderSettings.ambientSkyColor = Color.Lerp(_dayAmbientSky, NightAmbientSky, _blend);
-            RenderSettings.ambientEquatorColor = Color.Lerp(_dayAmbientEquator, NightAmbientEquator, _blend);
-            RenderSettings.ambientGroundColor = Color.Lerp(_dayAmbientGround, NightAmbientGround, _blend);
+            float ambScale = Mathf.Lerp(0.70f, 1.45f, (brightness - 0.5f) / 1.5f);
+            Color adjDaySky = new Color(_dayAmbientSky.r * warmTint.r * ambScale, _dayAmbientSky.g * warmTint.g * ambScale, _dayAmbientSky.b * warmTint.b * ambScale);
+            Color adjDayEq  = new Color(_dayAmbientEquator.r * warmTint.r * ambScale, _dayAmbientEquator.g * warmTint.g * ambScale, _dayAmbientEquator.b * warmTint.b * ambScale);
+            Color adjDayGnd = new Color(_dayAmbientGround.r * warmTint.r * ambScale, _dayAmbientGround.g * warmTint.g * ambScale, _dayAmbientGround.b * warmTint.b * ambScale);
+
+            RenderSettings.ambientSkyColor = Color.Lerp(adjDaySky, NightAmbientSky, _blend);
+            RenderSettings.ambientEquatorColor = Color.Lerp(adjDayEq, NightAmbientEquator, _blend);
+            RenderSettings.ambientGroundColor = Color.Lerp(adjDayGnd, NightAmbientGround, _blend);
         }
     }
 }
