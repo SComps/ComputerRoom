@@ -1473,6 +1473,12 @@ namespace ComputerRoom.UI
                 DrawPrinterSilenceButton(printer, cfg);
                 GUILayout.EndHorizontal();
                 GUILayout.Space(4);
+
+                if (printer.IsLaserPrinter3800 && !printer.IsSockDevPrinter)
+                {
+                    DrawPrinter3800NativeBody(printer);
+                    return;
+                }
             }
 
             // 1. SockDev printer handling
@@ -2684,52 +2690,259 @@ namespace ComputerRoom.UI
             }
         }
 
-        private string _diskette3540PathInput = "";
+        private readonly List<string> _printer3800Pdfs = new List<string>();
+        private string _printer3800LastTarget = "";
+        private int _printer3800LastRev = -1;
+        private string _printer3800SelectedPdf = "";
+        private string _printer3800CmdOutput = "";
+
+        private void RefreshPrinter3800PdfList(Printer1403Unit printer)
+        {
+            _printer3800Pdfs.Clear();
+            string target = printer.Resolve3800PdfOutputTarget(out bool isDir);
+            _printer3800LastTarget = target ?? "";
+            _printer3800LastRev = printer.PdfGenerationRevision;
+            if (string.IsNullOrEmpty(target))
+                return;
+
+            try
+            {
+                if (isDir && Directory.Exists(target))
+                {
+                    var files = Directory.GetFiles(target, "*.pdf");
+                    Array.Sort(files, (a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+                    _printer3800Pdfs.AddRange(files);
+                }
+                else if (!isDir && File.Exists(target))
+                {
+                    _printer3800Pdfs.Add(target);
+                }
+            }
+            catch { }
+
+            if (_printer3800Pdfs.Count > 0 && (string.IsNullOrEmpty(_printer3800SelectedPdf) || !File.Exists(_printer3800SelectedPdf)))
+                _printer3800SelectedPdf = _printer3800Pdfs[0];
+        }
+
+        private void DrawPrinter3800NativeBody(Printer1403Unit printer)
+        {
+            string target = printer.Resolve3800PdfOutputTarget(out bool isDir);
+            if (!string.Equals(target ?? "", _printer3800LastTarget, StringComparison.OrdinalIgnoreCase) ||
+                printer.PdfGenerationRevision != _printer3800LastRev)
+            {
+                RefreshPrinter3800PdfList(printer);
+            }
+
+            string cuu = string.IsNullOrWhiteSpace(printer.CuuAddress) ? "001E" : printer.CuuAddress;
+            string rawLine = printer.BoundDeviceInfo?.RawLine ?? "";
+            if (!string.IsNullOrWhiteSpace(rawLine))
+            {
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.Label($"Hercules hdt3800: {rawLine}");
+                GUILayout.EndVertical();
+            }
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh PDFs", GUILayout.Width(105), GUILayout.Height(24)))
+                RefreshPrinter3800PdfList(printer);
+            if (!string.IsNullOrEmpty(target) && GUILayout.Button("Open Folder", GUILayout.Width(100), GUILayout.Height(24)))
+            {
+                string folder = isDir ? target : Path.GetDirectoryName(target);
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                    Application.OpenURL("file://" + folder.Replace("\\", "/"));
+            }
+            if (GUILayout.Button($"FCB ({cuu})", GUILayout.Width(95), GUILayout.Height(24)))
+                _ = RunPrinter3800QuickCommandAsync($"fcb {cuu}");
+            if (GUILayout.Button($"devlist {cuu}", GUILayout.Width(105), GUILayout.Height(24)))
+                _ = RunPrinter3800QuickCommandAsync($"devlist {cuu}");
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(string.IsNullOrEmpty(target)
+                ? "Output path not found locally (check hercules.cnf path)"
+                : $"hdt3800 PDFs ({_printer3800Pdfs.Count}): {target}");
+            GUILayout.EndHorizontal();
+
+            if (!string.IsNullOrEmpty(_printer3800CmdOutput))
+            {
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.Label(_printer3800CmdOutput);
+                GUILayout.EndVertical();
+            }
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
+            _printerListScroll = GUILayout.BeginScrollView(_printerListScroll, GUILayout.Width(285));
+            if (_printer3800Pdfs.Count == 0)
+            {
+                GUILayout.Label("(No hdt3800 PDF jobs found yet.\nPrint to SYSOUT=E on PRINTER4\nto generate compressed 180x144 pel PDFs.)");
+            }
+            else
+            {
+                for (int i = 0; i < _printer3800Pdfs.Count; i++)
+                {
+                    string pdfPath = _printer3800Pdfs[i];
+                    bool sel = string.Equals(pdfPath, _printer3800SelectedPdf, StringComparison.OrdinalIgnoreCase);
+                    string name = Path.GetFileName(pdfPath);
+                    string label = (sel ? "▶ " : "  ") + name;
+                    if (GUILayout.Button(label, GUI.skin.label))
+                        _printer3800SelectedPdf = pdfPath;
+                }
+            }
+            GUILayout.EndScrollView();
+
+            if (!string.IsNullOrEmpty(_printer3800SelectedPdf) && File.Exists(_printer3800SelectedPdf))
+            {
+                DrawBuiltInPdfViewerPane(_printer3800SelectedPdf, "Select an IBM 3800 PDF job on the left.");
+            }
+            else
+            {
+                GUILayout.BeginVertical(GUI.skin.box, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                GUILayout.Label("IBM 3800 Model 1 — Native hdt3800 PDF Output", _subHeaderStyle);
+                GUILayout.Space(6);
+                GUILayout.Label("hdt3800 renders 180×144 pel laser pages directly to compressed PDF files (e.g. prt001e_YYYYMMDD_HHMMSS_0001.pdf). Select any job on the left to inspect it here.");
+                GUILayout.EndVertical();
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        private async System.Threading.Tasks.Task RunPrinter3800QuickCommandAsync(string cmd)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.Client == null) return;
+            try
+            {
+                var res = await mgr.Client.SendCommandAsync(cmd);
+                _printer3800CmdOutput = res != null && !string.IsNullOrWhiteSpace(res.Output)
+                    ? res.Output.Trim()
+                    : (res?.ErrorMessage ?? "No output");
+            }
+            catch (Exception ex)
+            {
+                _printer3800CmdOutput = $"Error: {ex.Message}";
+            }
+        }
+
+        private string _diskette3540PathInput = "diskettes/vol001.d3540";
+        private string _diskette3540VolserInput = "VOL001";
         private bool _diskette3540ReadOnly;
+        private bool _diskette3540HopperMode;
         private string _diskette3540Status = "";
         private bool _diskette3540Busy;
+        private readonly List<string> _diskette3540Files = new List<string>();
+        private Vector2 _diskette3540ListScroll;
+        private bool _diskette3540Scanned;
+
+        private void RefreshDiskette3540FileList(Diskette3540Unit disk)
+        {
+            _diskette3540Files.Clear();
+            _diskette3540Scanned = true;
+            string searchDir = null;
+            var cfg = RoomDeviceManager.Instance?.Config;
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.BundledHerculesDirectory))
+            {
+                string cand = Path.Combine(cfg.BundledHerculesDirectory, "diskettes");
+                if (Directory.Exists(cand)) searchDir = cand;
+            }
+            if (searchDir == null && disk?.BoundDeviceInfo != null && disk.BoundDeviceInfo.HasMediaMounted)
+            {
+                try
+                {
+                    string res = disk.BoundDeviceInfo.AttachedResource.Trim().Trim('"');
+                    if (res.StartsWith("hopper=", StringComparison.OrdinalIgnoreCase))
+                        res = res.Substring(7).Trim().Trim('"');
+                    string d = Path.GetDirectoryName(res);
+                    if (!string.IsNullOrEmpty(d) && Directory.Exists(d))
+                        searchDir = d;
+                }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(searchDir) || !Directory.Exists(searchDir))
+                return;
+
+            try
+            {
+                foreach (var pattern in new[] { "*.d3540", "*.img", "*.lst" })
+                {
+                    foreach (var f in Directory.GetFiles(searchDir, pattern))
+                        _diskette3540Files.Add(f);
+                }
+                _diskette3540Files.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+            catch { }
+        }
 
         private void DrawDiskette3540Body(Diskette3540Unit disk)
         {
+            if (!_diskette3540Scanned)
+                RefreshDiskette3540FileList(disk);
+
             var info = disk.BoundDeviceInfo;
-            string cuu = string.IsNullOrWhiteSpace(disk.CuuAddress) ? "000E" : disk.CuuAddress;
+            string cuu = string.IsNullOrWhiteSpace(disk.CuuAddress) ? "001C" : disk.CuuAddress;
+            string cuu3 = cuu.Length == 4 && cuu.StartsWith("0") ? cuu.Substring(1) : cuu;
             string media = (info != null && info.HasMediaMounted) ? info.AttachedResource : "(Empty — No Diskette Loaded)";
 
             GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label($"IBM 3540 Diskette Input/Output Unit — CUU {cuu}", _subHeaderStyle);
+            GUILayout.Label($"IBM 3540 Diskette Input/Output Unit (hdt3540) — CUU {cuu}", _subHeaderStyle);
             GUILayout.Label($"Device Type: {(info != null ? info.DeviceType : "3540")}   |   Status: {(disk.IsActive ? "ACTIVE I/O" : (disk.HasDisketteMounted ? "READY" : "EMPTY"))}   |   I/O Count: {(info != null ? info.IoCount : 0)}");
-            GUILayout.Label($"Loaded 8\" Diskette: {media}");
+            GUILayout.Label($"Loaded 8\" Media: {media}");
+            if (!string.IsNullOrWhiteSpace(info?.RawLine))
+                GUILayout.Label($"Hercules: {info.RawLine}");
             GUILayout.EndVertical();
 
-            GUILayout.Space(6);
+            GUILayout.Space(4);
 
             GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label("Mount / Eject 8-Inch Diskette Image (Hercules devinit)", _subHeaderStyle);
+            GUILayout.Label("Mount / Initialize / Autoloader Hopper (Hercules devinit)", _subHeaderStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Image Path:", GUILayout.Width(82));
+            GUILayout.Label("Path / Manifest:", GUILayout.Width(105));
             _diskette3540PathInput = GUILayout.TextField(_diskette3540PathInput ?? "");
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            _diskette3540ReadOnly = GUILayout.Toggle(_diskette3540ReadOnly, " Read-Only (ro)", GUILayout.Width(130));
+            _diskette3540ReadOnly = GUILayout.Toggle(_diskette3540ReadOnly, " Read-Only (ro)", GUILayout.Width(120));
+            _diskette3540HopperMode = GUILayout.Toggle(_diskette3540HopperMode, " Hopper Manifest (hopper=)", GUILayout.Width(185));
+            GUILayout.Label("init= VOLSER:", GUILayout.Width(85));
+            _diskette3540VolserInput = GUILayout.TextField(_diskette3540VolserInput ?? "", 6, GUILayout.Width(72)).ToUpperInvariant();
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
             GUI.enabled = !_diskette3540Busy && !string.IsNullOrWhiteSpace(_diskette3540PathInput);
-            if (GUILayout.Button("Mount 8\" Diskette", GUILayout.Height(26), GUILayout.Width(145)))
+            if (GUILayout.Button(_diskette3540HopperMode ? "Load Hopper" : "Mount Diskette", GUILayout.Height(26), GUILayout.Width(125)))
             {
                 string rawPath = _diskette3540PathInput.Trim().Trim('"');
                 string quoted = rawPath.Contains(" ") ? $"\"{rawPath}\"" : rawPath;
-                string cmd = _diskette3540ReadOnly ? $"devinit {cuu} {quoted} ro" : $"devinit {cuu} {quoted}";
-                _ = RunDiskette3540CommandAsync(disk, cmd, $"Mounted {System.IO.Path.GetFileName(rawPath)} on {cuu}");
+                string cmd = _diskette3540HopperMode
+                    ? $"devinit {cuu} hopper={quoted}"
+                    : (_diskette3540ReadOnly ? $"devinit {cuu} {quoted} ro" : $"devinit {cuu} {quoted}");
+                _ = RunDiskette3540CommandAsync(disk, cmd, $"Mounted {Path.GetFileName(rawPath)} on {cuu}");
+            }
+            if (!_diskette3540HopperMode && GUILayout.Button("Create & Mount (init=)", GUILayout.Height(26), GUILayout.Width(155)))
+            {
+                string rawPath = _diskette3540PathInput.Trim().Trim('"');
+                string quoted = rawPath.Contains(" ") ? $"\"{rawPath}\"" : rawPath;
+                string vol = string.IsNullOrWhiteSpace(_diskette3540VolserInput) ? "VOL001" : _diskette3540VolserInput.Trim().ToUpperInvariant();
+                string cmd = $"devinit {cuu} {quoted} init={vol}";
+                _ = RunDiskette3540CommandAsync(disk, cmd, $"Initialized & mounted {Path.GetFileName(rawPath)} (VOLSER={vol}) on {cuu}");
             }
             GUI.enabled = !_diskette3540Busy && disk.HasDisketteMounted;
-            if (GUILayout.Button("Eject Diskette (*)", GUILayout.Height(26), GUILayout.Width(135)))
-            {
+            if (GUILayout.Button("Eject (*)", GUILayout.Height(26), GUILayout.Width(78)))
                 _ = RunDiskette3540CommandAsync(disk, $"devinit {cuu} *", $"Ejected diskette from {cuu}");
-            }
             GUI.enabled = !_diskette3540Busy;
-            if (GUILayout.Button("Refresh", GUILayout.Height(26), GUILayout.Width(80)))
-            {
-                _ = RoomDeviceManager.Instance?.DiscoverAndSyncDevicesAsync();
-            }
+            if (GUILayout.Button("Scan Folder", GUILayout.Height(26), GUILayout.Width(90)))
+                RefreshDiskette3540FileList(disk);
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = !_diskette3540Busy;
+            if (GUILayout.Button($"/V {cuu3},ONLINE", GUILayout.Height(24), GUILayout.Width(115)))
+                _ = RunDiskette3540CommandAsync(disk, $"/V {cuu3},ONLINE", $"Sent /V {cuu3},ONLINE");
+            if (GUILayout.Button($"/V {cuu3},OFFLINE", GUILayout.Height(24), GUILayout.Width(120)))
+                _ = RunDiskette3540CommandAsync(disk, $"/V {cuu3},OFFLINE", $"Sent /V {cuu3},OFFLINE");
+            if (GUILayout.Button("/S DSKWTR", GUILayout.Height(24), GUILayout.Width(95)))
+                _ = RunDiskette3540CommandAsync(disk, "/S DSKWTR", "Started DSKWTR (3540 Diskette Writer STC)");
+            if (GUILayout.Button("/P DSKWTR", GUILayout.Height(24), GUILayout.Width(95)))
+                _ = RunDiskette3540CommandAsync(disk, "/P DSKWTR", "Stopped DSKWTR");
             GUI.enabled = true;
             GUILayout.EndHorizontal();
 
@@ -2739,6 +2952,26 @@ namespace ComputerRoom.UI
                 GUILayout.Label(_diskette3540Status);
             }
             GUILayout.EndVertical();
+
+            if (_diskette3540Files.Count > 0)
+            {
+                GUILayout.Space(4);
+                GUILayout.BeginVertical(GUI.skin.box, GUILayout.ExpandHeight(true));
+                GUILayout.Label($"Diskettes Folder ({_diskette3540Files.Count} images/manifests — click to populate path):", _subHeaderStyle);
+                _diskette3540ListScroll = GUILayout.BeginScrollView(_diskette3540ListScroll, GUILayout.ExpandHeight(true));
+                foreach (var f in _diskette3540Files)
+                {
+                    string fname = Path.GetFileName(f);
+                    bool isManifest = fname.EndsWith(".lst", StringComparison.OrdinalIgnoreCase);
+                    if (GUILayout.Button((isManifest ? "[HOPPER] " : "[8\" DSK] ") + fname, GUI.skin.label))
+                    {
+                        _diskette3540PathInput = "diskettes/" + fname;
+                        _diskette3540HopperMode = isManifest;
+                    }
+                }
+                GUILayout.EndScrollView();
+                GUILayout.EndVertical();
+            }
         }
 
         private async System.Threading.Tasks.Task RunDiskette3540CommandAsync(Diskette3540Unit disk, string cmd, string okMsg)

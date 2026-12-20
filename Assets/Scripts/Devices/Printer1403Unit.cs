@@ -37,6 +37,10 @@ namespace ComputerRoom.Devices
 
         // Spool file growth watcher (zero Hercules HTTP overhead; drives exact 1-sound-per-line cadence)
         private string _resolvedSpoolPath;
+        private string _resolved3800PdfTarget;
+        private bool _resolved3800IsDir;
+        private string _last3800NewestPdfPath = "";
+        private long _last3800NewestPdfTicks;
         private long _lastSpoolLength = -1;
         private float _spoolPollTimer;
         private float _startupQuietUntil;
@@ -566,11 +570,70 @@ namespace ComputerRoom.Devices
             return null;
         }
 
+        public string Resolve3800PdfOutputTarget(out bool isDirectory)
+        {
+            isDirectory = false;
+            if (BoundDeviceInfo == null || !BoundDeviceInfo.HasMediaMounted)
+                return null;
+
+            string attached = (BoundDeviceInfo.AttachedResource ?? "").Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(attached) || attached == "*")
+                return null;
+
+            string rel = attached.Replace('/', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
+            var candidates = new List<string>();
+            if (Path.IsPathRooted(rel))
+            {
+                candidates.Add(rel);
+            }
+            else
+            {
+                var cfg = RoomDeviceManager.Instance?.Config;
+                if (cfg != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(cfg.BundledHerculesDirectory))
+                        candidates.Add(Path.Combine(cfg.BundledHerculesDirectory, rel));
+                    if (!string.IsNullOrWhiteSpace(cfg.PrinterOutputDirectory))
+                    {
+                        string prtParent = Path.GetDirectoryName(cfg.PrinterOutputDirectory.TrimEnd('\\', '/'));
+                        if (!string.IsNullOrWhiteSpace(prtParent))
+                            candidates.Add(Path.Combine(prtParent, rel));
+                        candidates.Add(Path.Combine(cfg.PrinterOutputDirectory, rel));
+                    }
+                }
+            }
+
+            foreach (var c in candidates)
+            {
+                try
+                {
+                    if (Directory.Exists(c))
+                    {
+                        isDirectory = true;
+                        return Path.GetFullPath(c);
+                    }
+                    if (File.Exists(c))
+                    {
+                        isDirectory = false;
+                        return Path.GetFullPath(c);
+                    }
+                }
+                catch { }
+            }
+            return null;
+        }
+
         private void RefreshSpoolFileBaseline()
         {
             _resolvedSpoolPath = ResolveSpoolFilePath();
+            _resolved3800PdfTarget = IsLaserPrinter3800 ? Resolve3800PdfOutputTarget(out _resolved3800IsDir) : null;
+            _last3800NewestPdfPath = "";
+            _last3800NewestPdfTicks = 0;
+            if (IsLaserPrinter3800 && !string.IsNullOrEmpty(_resolved3800PdfTarget))
+                Scan3800PdfBaseline();
+
             _lastSpoolLength = -1;
-            if (!string.IsNullOrEmpty(_resolvedSpoolPath))
+            if (!IsLaserPrinter3800 && !string.IsNullOrEmpty(_resolvedSpoolPath))
             {
                 try
                 {
@@ -579,6 +642,84 @@ namespace ComputerRoom.Devices
                 }
                 catch { }
             }
+        }
+
+        private void Scan3800PdfBaseline()
+        {
+            try
+            {
+                if (_resolved3800IsDir && Directory.Exists(_resolved3800PdfTarget))
+                {
+                    string newest = "";
+                    long newestTicks = 0;
+                    foreach (var f in Directory.GetFiles(_resolved3800PdfTarget, "*.pdf"))
+                    {
+                        long ticks = File.GetLastWriteTimeUtc(f).Ticks;
+                        if (ticks > newestTicks)
+                        {
+                            newestTicks = ticks;
+                            newest = f;
+                        }
+                    }
+                    _last3800NewestPdfPath = newest;
+                    _last3800NewestPdfTicks = newestTicks;
+                    if (!string.IsNullOrEmpty(newest))
+                        LastGeneratedPdfPath = newest;
+                }
+                else if (!_resolved3800IsDir && File.Exists(_resolved3800PdfTarget))
+                {
+                    _last3800NewestPdfPath = _resolved3800PdfTarget;
+                    _last3800NewestPdfTicks = File.GetLastWriteTimeUtc(_resolved3800PdfTarget).Ticks;
+                    LastGeneratedPdfPath = _resolved3800PdfTarget;
+                }
+            }
+            catch { }
+        }
+
+        private void Poll3800NativePdfDirectory()
+        {
+            if (string.IsNullOrEmpty(_resolved3800PdfTarget))
+            {
+                _resolved3800PdfTarget = Resolve3800PdfOutputTarget(out _resolved3800IsDir);
+                if (string.IsNullOrEmpty(_resolved3800PdfTarget))
+                    return;
+            }
+
+            try
+            {
+                string newest = "";
+                long newestTicks = 0;
+                if (_resolved3800IsDir && Directory.Exists(_resolved3800PdfTarget))
+                {
+                    foreach (var f in Directory.GetFiles(_resolved3800PdfTarget, "*.pdf"))
+                    {
+                        long ticks = File.GetLastWriteTimeUtc(f).Ticks;
+                        if (ticks > newestTicks)
+                        {
+                            newestTicks = ticks;
+                            newest = f;
+                        }
+                    }
+                }
+                else if (!_resolved3800IsDir && File.Exists(_resolved3800PdfTarget))
+                {
+                    newest = _resolved3800PdfTarget;
+                    newestTicks = File.GetLastWriteTimeUtc(_resolved3800PdfTarget).Ticks;
+                }
+
+                if (!string.IsNullOrEmpty(newest) &&
+                    (newestTicks > _last3800NewestPdfTicks || !string.Equals(newest, _last3800NewestPdfPath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    bool firstSeen = _last3800NewestPdfTicks == 0;
+                    _last3800NewestPdfPath = newest;
+                    _last3800NewestPdfTicks = newestTicks;
+                    LastGeneratedPdfPath = newest;
+                    System.Threading.Interlocked.Increment(ref _pdfGenerationRevision);
+                    if (!firstSeen && Time.unscaledTime >= _startupQuietUntil)
+                        TriggerPrintActivity(2.4f);
+                }
+            }
+            catch { }
         }
 
         public bool IsContinuousLogPrinter
@@ -645,6 +786,14 @@ namespace ComputerRoom.Devices
         {
             if (IsSockDevPrinter || IsClusterPrinter3287 || _spoolPollInFlight)
                 return;
+
+            // IBM 3800 (hdt3800) renders compressed PDFs directly to its attached directory or .pdf file;
+            // never tail it as a plain-text spool file or re-render with GreenbarPdfRenderer.
+            if (IsLaserPrinter3800)
+            {
+                Poll3800NativePdfDirectory();
+                return;
+            }
 
             if (string.IsNullOrEmpty(_resolvedSpoolPath))
             {
