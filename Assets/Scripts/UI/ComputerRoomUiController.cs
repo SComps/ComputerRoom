@@ -1129,6 +1129,8 @@ namespace ComputerRoom.UI
                 DrawTapeDriveBody(tape);
             else if (unit is CardReaderPunchUnit card)
                 DrawCardUnitBody(card);
+            else if (unit is Keypunch029Unit keypunch029)
+                DrawKeypunch029Body(keypunch029);
             else if (unit is Diskette3540Unit disk3540)
                 DrawDiskette3540Body(disk3540);
             else if (unit is Printer1403Unit printer)

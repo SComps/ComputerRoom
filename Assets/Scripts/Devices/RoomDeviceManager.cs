@@ -183,8 +183,29 @@ namespace ComputerRoom.Devices
         /// 3278/3279, and 3287 3D models.
         /// </summary>
 
+        private static void EnsureKeypunch029Interactive(GameObject go029 = null)
+        {
+            if (go029 == null)
+                go029 = GameObject.Find("IBM_029_Keypunch_Prop");
+            if (go029 == null)
+                return;
+
+            var col = go029.GetComponent<BoxCollider>();
+            if (col == null)
+            {
+                col = go029.AddComponent<BoxCollider>();
+                col.center = new Vector3(0f, 0.56f, 0f);
+                col.size = new Vector3(1.30f, 1.12f, 0.86f);
+            }
+            var kp = go029.GetComponent<Keypunch029Unit>();
+            if (kp == null)
+                kp = go029.AddComponent<Keypunch029Unit>();
+            kp.Bind3DVisualParts();
+        }
+
         private void UpgradeLegacySceneVisualsIfNeeded()
         {
+            EnsureKeypunch029Interactive();
             if (RoomScaler != null)
                 RoomScaler.EnsureMinimumSize(22f, 19f);
 
@@ -401,7 +422,7 @@ namespace ComputerRoom.Devices
             var existing029 = GameObject.Find("IBM_029_Keypunch_Prop");
             if (existing029 == null)
             {
-                DeviceModelBuilder.BuildIbm029KeypunchProp(
+                existing029 = DeviceModelBuilder.BuildIbm029KeypunchProp(
                     RoomScaler != null ? RoomScaler.transform : null,
                     new Vector3(2.65f, 0f, -curD * 0.5f + 0.95f),
                     0f,
@@ -411,6 +432,7 @@ namespace ComputerRoom.Devices
             {
                 existing029.transform.position = new Vector3(2.65f, 0f, -curD * 0.5f + 0.95f);
             }
+            EnsureKeypunch029Interactive(existing029);
 
             // Reposition CRAC & Tape Rack cleanly against the enlarged East wall and add CRAC chilled-air hum
             var cracGo = GameObject.Find("CRAC_AirConditioner");
