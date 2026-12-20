@@ -1453,10 +1453,11 @@ namespace ComputerRoom.UI
             {
                 GUILayout.BeginHorizontal(GUI.skin.box);
                 GUILayout.Label("Printer Appearance & Sound:", GUILayout.Width(175));
-                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 82);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 82);
-                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 82);
-                DrawPrinterStyleButton(printer, cfg, "Proprinter XL", "Proprinter", 104);
+                DrawPrinterStyleButton(printer, cfg, "IBM 1403", "1403", 76);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3211", "3211", 76);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3800", "3800", 76);
+                DrawPrinterStyleButton(printer, cfg, "IBM 3287", "3287", 76);
+                DrawPrinterStyleButton(printer, cfg, "Proprinter XL", "Proprinter", 98);
                 GUILayout.FlexibleSpace();
                 DrawPrinterSilenceButton(printer, cfg);
                 GUILayout.EndHorizontal();

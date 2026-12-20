@@ -114,7 +114,7 @@ namespace ComputerRoom.Core
     public class PrinterStylePreference
     {
         public string Cuu = "";
-        public string Style = "1403"; // "1403", "3287", or "Proprinter"
+        public string Style = "1403"; // "1403", "3211", "3800", "3287", or "Proprinter"
     }
 
     [Serializable]
@@ -510,10 +510,15 @@ namespace ComputerRoom.Core
 
         public string GetPrinterVisualStyle(string cuu, string defaultDeviceModel = "1403")
         {
-            string fallback = !string.IsNullOrWhiteSpace(defaultDeviceModel) &&
-                              defaultDeviceModel.Trim().StartsWith("3211", StringComparison.OrdinalIgnoreCase)
-                ? "3211"
-                : "1403";
+            string fallback = "1403";
+            if (!string.IsNullOrWhiteSpace(defaultDeviceModel))
+            {
+                string dm = defaultDeviceModel.Trim();
+                if (dm.StartsWith("3800", StringComparison.OrdinalIgnoreCase))
+                    fallback = "3800";
+                else if (dm.StartsWith("3211", StringComparison.OrdinalIgnoreCase))
+                    fallback = "3211";
+            }
 
             if (SavedPrinterStyles == null || string.IsNullOrWhiteSpace(cuu))
                 return fallback;
@@ -524,6 +529,7 @@ namespace ComputerRoom.Core
                 var pref = SavedPrinterStyles[i];
                 if (pref != null && string.Equals((pref.Cuu ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
                 {
+                    if (string.Equals(pref.Style, "3800", StringComparison.OrdinalIgnoreCase)) return "3800";
                     if (string.Equals(pref.Style, "3211", StringComparison.OrdinalIgnoreCase)) return "3211";
                     if (string.Equals(pref.Style, "3287", StringComparison.OrdinalIgnoreCase)) return "3287";
                     if (string.Equals(pref.Style, "Proprinter", StringComparison.OrdinalIgnoreCase)) return "Proprinter";
@@ -545,11 +551,11 @@ namespace ComputerRoom.Core
                 SavedTerminalStyles = new List<TerminalStylePreference>();
 
             string key = cuu.Trim().ToUpperInvariant();
-            string norm = string.Equals(style, "3211", StringComparison.OrdinalIgnoreCase)
-                ? "3211"
-                : (string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
-                    ? "3287"
-                    : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403"));
+            string norm = "1403";
+            if (string.Equals(style, "3800", StringComparison.OrdinalIgnoreCase)) norm = "3800";
+            else if (string.Equals(style, "3211", StringComparison.OrdinalIgnoreCase)) norm = "3211";
+            else if (string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)) norm = "3287";
+            else if (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase)) norm = "Proprinter";
 
             for (int i = 0; i < SavedPrinterStyles.Count; i++)
             {

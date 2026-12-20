@@ -369,6 +369,8 @@ namespace ComputerRoom.Devices
             if (unit is Printer1403Unit prt)
             {
                 if (prt.IsClusterPrinter3287) { w = 0.85f; d = 0.75f; return; }
+                if (string.Equals(prt.VisualStyle, "3800", StringComparison.OrdinalIgnoreCase)) { w = 3.45f; d = 0.95f; return; }
+                if (string.Equals(prt.VisualStyle, "3211", StringComparison.OrdinalIgnoreCase)) { w = 1.92f; d = 0.85f; return; }
                 w = 1.25f; d = 0.85f; return;
             }
             if (unit is CardReaderPunchUnit) { w = 1.15f; d = 0.80f; return; }

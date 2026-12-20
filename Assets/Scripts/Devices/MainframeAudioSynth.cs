@@ -16,6 +16,7 @@ namespace ComputerRoom.Devices
         private static AudioClip _dasdRattle;
         private static AudioClip _printer1403;
         private static AudioClip _printer1403Line;
+        private static AudioClip _printer3800Line;
         private static AudioClip _printer3287Line;
         private static AudioClip _printerProprinterLine;
         private static AudioClip _tapeWhisper;
@@ -31,6 +32,7 @@ namespace ComputerRoom.Devices
         public static AudioClip DasdRattle => _dasdRattle ??= BuildDasdRattle();
         public static AudioClip Printer1403 => _printer1403 ??= BuildPrinter1403();
         public static AudioClip Printer1403Line => _printer1403Line ??= BuildPrinter1403Line();
+        public static AudioClip Printer3800Line => _printer3800Line ??= BuildPrinter3800Line();
         public static AudioClip Printer3287Line => _printer3287Line ??= BuildPrinter3287Line();
         public static AudioClip PrinterProprinterLine => _printerProprinterLine ??= BuildPrinterProprinterLine();
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
@@ -230,6 +232,32 @@ namespace ComputerRoom.Devices
             }
 
             var clip = AudioClip.Create("Printer1403Line", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildPrinter3800Line()
+        {
+            // Smooth IBM 3800 continuous-form laser subsystem paper-web whoosh + fuser/burster whir (~75ms)
+            int len = Mathf.RoundToInt(SampleRate * 0.075f);
+            var data = new float[len];
+            var rng = new System.Random(38001);
+            float lp1 = 0f, lp2 = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                float env = Mathf.Sin((float)i / len * Mathf.PI);
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                // Band-shaped silky continuous paper-web rush + subtle 180 Hz drum motor hum
+                lp1 += 0.18f * (white - lp1);
+                lp2 += 0.04f * (lp1 - lp2);
+                float paperRush = (lp1 - lp2) * 0.42f;
+                float drumHum = Mathf.Sin(2f * Mathf.PI * 180f * t) * 0.09f +
+                                Mathf.Sin(2f * Mathf.PI * 360f * t) * 0.04f;
+                data[i] = Mathf.Clamp((paperRush + drumHum) * env * 0.65f, -0.8f, 0.8f);
+            }
+
+            var clip = AudioClip.Create("Printer3800Line", len, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

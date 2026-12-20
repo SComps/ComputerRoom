@@ -329,6 +329,7 @@ namespace ComputerRoom.Core
             }
 
             if (devType.StartsWith("1403") || devType.StartsWith("3211") || devType.StartsWith("3203") ||
+                devType.StartsWith("3800") ||
                 devType.StartsWith("3287") || devType.StartsWith("3286") || devType.StartsWith("3284") || devType.StartsWith("3289"))
                 return HerculesDeviceCategory.Printer;
 

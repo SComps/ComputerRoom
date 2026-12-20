@@ -670,6 +670,180 @@ namespace ComputerRoom.Devices
             }
         }
 
+        private static Material CreateCustomLit(Color color, float metallic, float smoothness, Color? emission = null)
+        {
+            var mat = new Material(ComputerRoom.Core.SafeShaderCache.LitShader);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            else mat.color = color;
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (emission.HasValue)
+            {
+                mat.EnableKeyword("_EMISSION");
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission.Value);
+            }
+            return mat;
+        }
+
+        // =====================================================================
+        // 1c. IBM 3800 PRINTING SUBSYSTEM (Continuous-Form Laser Printer)
+        //     Authentic 5-bay horizontal pearl-cream monolith with IBM Slate-Blue
+        //     end panels, tilted left output stacker chute + fanfold paper stack,
+        //     Bay 2 upper observation window & dual vertical lower viewing slits
+        //     flanking the auxiliary mini-pod, Bay 4 large matte-black operator
+        //     control panel, Bay 5 IBM 3800 badge, and right-end vertical power panel.
+        // =====================================================================
+        public static void Populate3800PrinterVisuals(
+            Printer1403Unit unit,
+            Transform vis,
+            in DeviceMaterialPalette p)
+        {
+            ClearVisualRoot(vis);
+            MarkSculpted(vis);
+
+            var marker = new GameObject("IBM3800_Laser_v1");
+            marker.transform.SetParent(vis, false);
+
+            Material matPlinth = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
+            Material matCream = CreateCustomLit(new Color(0.91f, 0.90f, 0.86f), 0.05f, 0.42f);
+            Material matCreamTrim = CreateCustomLit(new Color(0.84f, 0.83f, 0.79f), 0.05f, 0.36f);
+            Material matEndBlue = CreateCustomLit(new Color(0.22f, 0.33f, 0.44f), 0.08f, 0.44f);
+            Material matSmokedGlass = CreateCustomLit(new Color(0.06f, 0.08f, 0.11f), 0.12f, 0.85f);
+            Material matBtnWhite = CreateCustomLit(new Color(0.92f, 0.92f, 0.90f), 0.02f, 0.35f);
+            Material matBtnBlue = p.ButtonBlue != null ? p.ButtonBlue : p.IbmBlue;
+            Material matBtnRed = p.ButtonRed != null ? p.ButtonRed : p.Charcoal;
+            Material matAmberGlow = CreateCustomLit(new Color(0.98f, 0.68f, 0.16f), 0.05f, 0.5f, new Color(0.95f, 0.55f, 0.10f) * 1.4f);
+            Material matGreenGlow = CreateCustomLit(new Color(0.18f, 0.88f, 0.36f), 0.05f, 0.5f, new Color(0.14f, 0.80f, 0.28f) * 1.3f);
+            Material matBadge3800 = CreateCustomLit(Color.white, 0.65f, 0.68f);
+            matBadge3800.mainTexture = ProceduralDeviceArt.GetModelBadgeTexture("3800");
+            if (matBadge3800.HasProperty("_BaseMap")) matBadge3800.SetTexture("_BaseMap", matBadge3800.mainTexture);
+
+            // 1. Continuous Recessed Matte-Black Plinth + Leveling Feet (width 3.06m, y = 0..0.075m)
+            CreateBox("Plinth3800", vis, new Vector3(0f, 0.038f, 0f), new Vector3(3.04f, 0.076f, 0.76f), matPlinth);
+
+            // 2. Main Internal Chassis Core + Top Cap + Rear Pearl-Cream Panels (width 3.10m, y = 0.075..1.38m, depth 0.86m)
+            CreateBox("Core3800", vis, new Vector3(0f, 0.725f, -0.02f), new Vector3(3.08f, 1.30f, 0.80f), matCream);
+            CreateBox("TopCap3800", vis, new Vector3(0f, 1.385f, 0f), new Vector3(3.10f, 0.032f, 0.86f), matCreamTrim);
+            CreateBox("TopBevelFront3800", vis, new Vector3(0f, 1.375f, 0.422f), new Vector3(3.10f, 0.024f, 0.024f), matCream);
+            CreateBox("RearPanel3800", vis, new Vector3(0f, 0.725f, -0.425f), new Vector3(3.08f, 1.29f, 0.020f), matCreamTrim);
+
+            // 3. Signature IBM Slate-Blue End Panels (Left & Right, matching 3800 color.jpg)
+            CreateBox("LeftEndBlue3800", vis, new Vector3(-1.552f, 0.725f, 0f), new Vector3(0.026f, 1.30f, 0.84f), matEndBlue);
+            CreateBox("RightEndBlue3800", vis, new Vector3(1.552f, 0.725f, 0f), new Vector3(0.026f, 1.30f, 0.84f), matEndBlue);
+            // Crisp dark trim frame around right blue end panel + recessed vertical power/breaker panel
+            CreateBox("RightPowerWell3800", vis, new Vector3(1.564f, 1.03f, 0.02f), new Vector3(0.016f, 0.40f, 0.17f), matPlinth);
+            CreateBox("RightPowerLedAmber", vis, new Vector3(1.574f, 0.90f, 0.05f), new Vector3(0.008f, 0.042f, 0.042f), matAmberGlow);
+            CreateBox("RightPowerLedWhite", vis, new Vector3(1.574f, 0.90f, -0.01f), new Vector3(0.008f, 0.042f, 0.042f), matBtnWhite);
+            CreateBox("RightPowerSwitch1", vis, new Vector3(1.574f, 1.12f, 0.02f), new Vector3(0.008f, 0.032f, 0.075f), p.Charcoal);
+            CreateBox("RightPowerSwitch2", vis, new Vector3(1.574f, 1.04f, 0.02f), new Vector3(0.008f, 0.032f, 0.075f), p.Charcoal);
+
+            // 4. Five Front Modular Bays (z = +0.422) with crisp dark vertical seam channels
+            // Bay boundaries: -1.54 | -1.00 | -0.24 | +0.34 | +0.94 | +1.54
+            float[] seamXs = { -1.00f, -0.24f, 0.34f, 0.94f };
+            for (int i = 0; i < seamXs.Length; i++)
+            {
+                CreateBox($"FrontSeam3800_{i}", vis, new Vector3(seamXs[i], 0.725f, 0.426f), new Vector3(0.012f, 1.30f, 0.016f), matPlinth);
+                CreateBox($"TopSeam3800_{i}", vis, new Vector3(seamXs[i], 1.402f, 0f), new Vector3(0.012f, 0.006f, 0.86f), matPlinth);
+            }
+
+            // --- BAY 1 (x = -1.54..-1.00, center -1.27): Output Stacker Cabinet ---
+            CreateBox("Bay1Upper3800", vis, new Vector3(-1.27f, 1.075f, 0.418f), new Vector3(0.525f, 0.58f, 0.024f), matCream);
+            CreateBox("Bay1Lower3800", vis, new Vector3(-1.27f, 0.425f, 0.418f), new Vector3(0.525f, 0.68f, 0.024f), matCream);
+            CreateBox("Bay1WaistSeam", vis, new Vector3(-1.27f, 0.775f, 0.426f), new Vector3(0.530f, 0.012f, 0.014f), matPlinth);
+            CreateBox("Bay1Latch", vis, new Vector3(-1.04f, 0.72f, 0.432f), new Vector3(0.022f, 0.022f, 0.008f), p.Aluminum);
+
+            // Left-End Tilted Continuous-Form Output Stacker Tray + Animated Paper Stack (matches IBM_3800.jpg)
+            var trayPivot = new GameObject("OutputStackerTray3800").transform;
+            trayPivot.SetParent(vis, false);
+            trayPivot.localPosition = new Vector3(-1.56f, 0.48f, 0.02f);
+            trayPivot.localRotation = Quaternion.Euler(0f, 0f, 22f);
+            CreateBox("TrayDeck3800", trayPivot, new Vector3(-0.22f, 0f, 0f), new Vector3(0.46f, 0.036f, 0.46f), matPlinth);
+            CreateBox("TraySideF3800", trayPivot, new Vector3(-0.22f, 0.045f, 0.225f), new Vector3(0.46f, 0.075f, 0.016f), matPlinth);
+            CreateBox("TraySideB3800", trayPivot, new Vector3(-0.22f, 0.045f, -0.225f), new Vector3(0.46f, 0.075f, 0.016f), matPlinth);
+            CreateBox("TrayEndStop3800", trayPivot, new Vector3(-0.44f, 0.055f, 0f), new Vector3(0.018f, 0.095f, 0.46f), matPlinth);
+            // Continuous fanfold paper stack resting on tilted tray (named GreenbarStack so Printer1403Unit animates it!)
+            CreateBox("GreenbarStack", trayPivot, new Vector3(-0.14f, 0.088f, 0f), new Vector3(0.24f, 0.135f, 0.36f), p.Greenbar);
+
+            // --- BAY 2 (x = -1.00..-0.24, center -0.62): Print Engine Hood + Dual Vertical Glass Slits ---
+            // Upper Clamshell Hood with recessed dark observation window
+            CreateBox("Bay2Hood3800", vis, new Vector3(-0.62f, 1.075f, 0.418f), new Vector3(0.745f, 0.58f, 0.024f), matCream);
+            CreateBox("Bay2UpperWinFrame", vis, new Vector3(-0.76f, 1.11f, 0.425f), new Vector3(0.165f, 0.275f, 0.016f), matCreamTrim);
+            CreateBox("Bay2UpperWinGlass", vis, new Vector3(-0.76f, 1.11f, 0.431f), new Vector3(0.140f, 0.250f, 0.010f), matSmokedGlass);
+            CreateBox("Bay2WaistSeam", vis, new Vector3(-0.62f, 0.775f, 0.426f), new Vector3(0.750f, 0.012f, 0.014f), matPlinth);
+
+            // Lower Split Doors with two tall narrow vertical viewing slits + center auxiliary control strip
+            CreateBox("Bay2LowerLeft", vis, new Vector3(-0.82f, 0.425f, 0.418f), new Vector3(0.32f, 0.68f, 0.024f), matCream);
+            CreateBox("Bay2LowerRight", vis, new Vector3(-0.42f, 0.425f, 0.418f), new Vector3(0.32f, 0.68f, 0.024f), matCream);
+            CreateBox("Bay2LowerCenter", vis, new Vector3(-0.62f, 0.425f, 0.418f), new Vector3(0.095f, 0.68f, 0.024f), matCream);
+            CreateBox("Bay2CenterSeamL", vis, new Vector3(-0.672f, 0.425f, 0.425f), new Vector3(0.008f, 0.68f, 0.014f), matPlinth);
+            CreateBox("Bay2CenterSeamR", vis, new Vector3(-0.568f, 0.425f, 0.425f), new Vector3(0.008f, 0.68f, 0.014f), matPlinth);
+            // Two tall vertical smoked-glass viewing slits
+            CreateBox("Bay2SlitGlassL", vis, new Vector3(-0.80f, 0.43f, 0.430f), new Vector3(0.105f, 0.56f, 0.012f), matSmokedGlass);
+            CreateBox("Bay2SlitGlassR", vis, new Vector3(-0.44f, 0.43f, 0.430f), new Vector3(0.105f, 0.56f, 0.012f), matSmokedGlass);
+            // Small recessed black auxiliary control pod between the two slits (matches IBM_3800.jpg)
+            CreateBox("Bay2MiniPod", vis, new Vector3(-0.62f, 0.675f, 0.429f), new Vector3(0.072f, 0.135f, 0.012f), matPlinth);
+            CreateBox("Bay2MiniPodRed", vis, new Vector3(-0.605f, 0.635f, 0.437f), new Vector3(0.022f, 0.022f, 0.008f), matBtnRed);
+            CreateBox("Bay2MiniPodLed", vis, new Vector3(-0.635f, 0.705f, 0.437f), new Vector3(0.018f, 0.018f, 0.008f), matGreenGlow);
+
+            // --- BAY 3 (x = -0.24..+0.34, center +0.05): Fuser / Paper-Path Bay ---
+            CreateBox("Bay3Upper3800", vis, new Vector3(0.05f, 1.075f, 0.418f), new Vector3(0.565f, 0.58f, 0.024f), matCream);
+            CreateBox("Bay3Lower3800", vis, new Vector3(0.05f, 0.425f, 0.418f), new Vector3(0.565f, 0.68f, 0.024f), matCream);
+            CreateBox("Bay3WaistSeam", vis, new Vector3(0.05f, 0.775f, 0.426f), new Vector3(0.570f, 0.012f, 0.014f), matPlinth);
+
+            // --- BAY 4 (x = +0.34..+0.94, center +0.64): Full-Height Operator Control Panel Bay ---
+            CreateBox("Bay4Door3800", vis, new Vector3(0.64f, 0.725f, 0.418f), new Vector3(0.585f, 1.29f, 0.024f), matCream);
+            CreateBox("Bay4Latch", vis, new Vector3(0.39f, 0.72f, 0.432f), new Vector3(0.022f, 0.022f, 0.008f), p.Aluminum);
+
+            // Iconic Large Recessed Matte-Black IBM 3800 Operator Control Panel
+            var panelPivot = new GameObject("OperatorPanel1403N1").transform;
+            panelPivot.SetParent(vis, false);
+            panelPivot.localPosition = new Vector3(0.58f, 1.085f, 0.431f);
+            panelPivot.localRotation = Quaternion.identity;
+
+            CreateBox("PanelFrame3800", panelPivot, Vector3.zero, new Vector3(0.365f, 0.325f, 0.012f), matPlinth);
+            // Upper status annunciator strips + numeric readout bar
+            CreateBox("PanelDisplayStrip3800", panelPivot, new Vector3(0f, 0.105f, 0.008f), new Vector3(0.31f, 0.055f, 0.006f), p.Charcoal);
+            CreateBox("PanelReadoutAmber3800", panelPivot, new Vector3(0.08f, 0.105f, 0.012f), new Vector3(0.095f, 0.026f, 0.004f), matAmberGlow);
+
+            // 3x4 backlit status & pushbutton matrix (wired to ReadyLed, NotReadyLed, StartButton1403, StopButton1403)
+            for (int row = 0; row < 3; row++)
+            {
+                float py = 0.025f - row * 0.056f;
+                for (int colIdx = 0; colIdx < 4; colIdx++)
+                {
+                    float px = -0.110f + colIdx * 0.072f;
+                    string keyName = $"Key3800_{row}_{colIdx}";
+                    Material keyMat = matBtnWhite;
+
+                    if (row == 0 && colIdx == 0) { keyName = "ReadyLed"; keyMat = p.Led; }
+                    else if (row == 0 && colIdx == 1) { keyName = "NotReadyLed"; keyMat = p.Led; }
+                    else if (row == 2 && colIdx == 0) { keyName = "StartButton1403"; keyMat = p.Led; }
+                    else if (row == 2 && colIdx == 1) { keyName = "StopButton1403"; keyMat = p.Led; }
+                    else if (row == 2 && colIdx == 3) { keyMat = matBtnRed; }
+                    else if (colIdx >= 2) { keyMat = matBtnBlue; }
+
+                    var keyGo = CreateBox(keyName, panelPivot, new Vector3(px, py, 0.010f), new Vector3(0.048f, 0.036f, 0.010f), keyMat);
+                    if (keyName == "ReadyLed" && unit != null)
+                        unit.ReadyLedRenderer = keyGo.GetComponent<Renderer>();
+                }
+            }
+
+            // --- BAY 5 (x = +0.94..+1.54, center +1.24): Full-Height Logic/Power Bay + IBM 3800 Badge ---
+            CreateBox("Bay5Door3800", vis, new Vector3(1.24f, 0.725f, 0.418f), new Vector3(0.585f, 1.29f, 0.024f), matCream);
+            CreateBox("Bay5Latch", vis, new Vector3(0.99f, 0.72f, 0.432f), new Vector3(0.022f, 0.022f, 0.008f), p.Aluminum);
+            CreateQuad("ModelBadge3800", vis, new Vector3(1.37f, 1.30f, 0.433f), new Vector3(0f, 180f, 0f), new Vector3(0.16f, 0.034f, 1f), matBadge3800);
+
+            var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 1.406f, 0.420f), new Vector3(3.04f, 0.016f, 0.018f), p.Aluminum);
+            if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
+
+            var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
+            if (col != null)
+            {
+                col.center = new Vector3(-0.14f, 0.70f, 0f);
+                col.size = new Vector3(3.52f, 1.42f, 0.92f);
+            }
+        }
+
         // =====================================================================
         // 2. IBM 3505 PUNCHED CARD READER (IBM Blue 2-door lower cabinet, cream
         //    countertop, left dual output stackers, right 2-row button panel &

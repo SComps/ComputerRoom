@@ -272,11 +272,11 @@ namespace ComputerRoom.Devices
             if (IsClusterPrinter3287)
                 return;
 
-            string norm = string.Equals(style, "3211", StringComparison.OrdinalIgnoreCase)
-                ? "3211"
-                : (string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)
-                    ? "3287"
-                    : (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase) ? "Proprinter" : "1403"));
+            string norm = "1403";
+            if (string.Equals(style, "3800", StringComparison.OrdinalIgnoreCase)) norm = "3800";
+            else if (string.Equals(style, "3211", StringComparison.OrdinalIgnoreCase)) norm = "3211";
+            else if (string.Equals(style, "3287", StringComparison.OrdinalIgnoreCase)) norm = "3287";
+            else if (string.Equals(style, "Proprinter", StringComparison.OrdinalIgnoreCase)) norm = "Proprinter";
 
             bool visualMatches = false;
             if (VisualRoot != null && VisualRoot.childCount > 0)
@@ -285,10 +285,12 @@ namespace ComputerRoom.Devices
                 bool hasPro = VisualRoot.Find("IBMProprinterXL_v1") != null;
                 bool has1403N1 = VisualRoot.Find("IBM1403_ModelN1_v2") != null;
                 bool has3211 = VisualRoot.Find("IBM3211_3811_v1") != null;
+                bool has3800 = VisualRoot.Find("IBM3800_Laser_v1") != null;
                 visualMatches = (norm == "3287" && has3287) ||
                                 (norm == "Proprinter" && hasPro) ||
                                 (norm == "3211" && has3211) ||
-                                (norm == "1403" && has1403N1 && !has3211 && !has3287 && !hasPro);
+                                (norm == "3800" && has3800) ||
+                                (norm == "1403" && has1403N1 && !has3211 && !has3800 && !has3287 && !hasPro);
             }
 
             VisualStyle = norm;
@@ -300,6 +302,8 @@ namespace ComputerRoom.Devices
                 DeviceModelBuilder.Populate3287PrinterVisuals(this, VisualRoot, palette);
             else if (norm == "Proprinter")
                 DeviceModelBuilder.PopulateProprinterXlVisuals(this, VisualRoot, palette);
+            else if (norm == "3800")
+                DeviceModelBuilder.Populate3800PrinterVisuals(this, VisualRoot, palette);
             else if (norm == "3211")
                 DeviceModelBuilder.Populate3211PrinterVisuals(this, VisualRoot, palette);
             else
@@ -311,14 +315,17 @@ namespace ComputerRoom.Devices
 
         protected override Vector3 DymoLabelLocalPosition => IsTabletopDotMatrixVisual
             ? new Vector3(0.22f, 0.885f, 0.214f)
-            : (VisualStyle == "3211"
-                ? new Vector3(-0.74f, 0.90f, 0.386f)
-                : new Vector3(-0.54f, 0.92f, 0.382f));
+            : (VisualStyle == "3800"
+                ? new Vector3(0.58f, 1.30f, 0.435f)
+                : (VisualStyle == "3211"
+                    ? new Vector3(-0.74f, 0.90f, 0.386f)
+                    : new Vector3(-0.54f, 0.92f, 0.382f)));
 
         protected override string DymoLabelText
         {
             get
             {
+                if (!IsClusterPrinter3287 && VisualStyle == "3800") return $"{CuuAddress}  3800";
                 if (!IsClusterPrinter3287 && VisualStyle == "3211") return $"{CuuAddress}  3211";
                 if (!IsClusterPrinter3287 && VisualStyle == "3287") return $"{CuuAddress}  3287";
                 if (!IsClusterPrinter3287 && VisualStyle == "Proprinter") return $"{CuuAddress}  PROPR";
@@ -383,6 +390,8 @@ namespace ComputerRoom.Devices
                     UnitDisplayName = "IBM 3211 Line Printer";
                 else if (model.StartsWith("3203"))
                     UnitDisplayName = "IBM 3203 Line Printer";
+                else if (model.StartsWith("3800"))
+                    UnitDisplayName = "IBM 3800 Printing Subsystem";
                 else if (IsClusterDeviceType(model))
                     UnitDisplayName = $"IBM {model} Cluster Printer";
                 else
@@ -439,7 +448,7 @@ namespace ComputerRoom.Devices
 
             if (VisualRoot != null)
             {
-                _greenbarStack = VisualRoot.Find("GreenbarStack");
+                _greenbarStack = VisualRoot.Find("GreenbarStack") ?? VisualRoot.Find("OutputStackerTray3800/GreenbarStack");
                 if (_greenbarStack != null)
                     _greenbarBasePos = _greenbarStack.localPosition;
 
@@ -469,6 +478,8 @@ namespace ComputerRoom.Devices
                 return 1.75f;  // Authentic IBM 3287 Model 2 (120 CPS bidirectional 7-wire matrix, ~570ms/line)
             if (VisualStyle == "Proprinter")
                 return 3.8f;   // Authentic 1985 IBM Proprinter XL (200 CPS 9-pin draft, ~260ms/line)
+            if (VisualStyle == "3800" || model.StartsWith("3800"))
+                return 34.0f;  // IBM 3800 continuous-form laser subsystem (~20,040 LPM continuous web)
             if (VisualStyle == "3211" || model.StartsWith("3211"))
                 return 26.0f;  // IBM 3211 high-speed train printer (~2,000 LPM / ~38ms per line)
             if (model.StartsWith("3203"))
@@ -1192,6 +1203,8 @@ namespace ComputerRoom.Devices
                         clip = MainframeAudioSynth.Printer3287Line;
                     else if (VisualStyle == "Proprinter")
                         clip = MainframeAudioSynth.PrinterProprinterLine;
+                    else if (VisualStyle == "3800")
+                        clip = MainframeAudioSynth.Printer3800Line;
                     else
                         clip = MainframeAudioSynth.Printer1403Line;
 
