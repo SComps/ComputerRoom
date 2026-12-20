@@ -321,6 +321,9 @@ namespace ComputerRoom.Core
             if (devType.StartsWith("3525") || devType.StartsWith("2520"))
                 return HerculesDeviceCategory.CardPunch;
 
+            if (devType.StartsWith("3540"))
+                return HerculesDeviceCategory.DisketteDrive;
+
             if (devType.StartsWith("2540"))
             {
                 if (!string.IsNullOrEmpty(remainder) && remainder.IndexOf("pch", StringComparison.OrdinalIgnoreCase) >= 0)

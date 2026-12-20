@@ -8,6 +8,7 @@ namespace ComputerRoom.Core
         Console,
         CardReader,
         CardPunch,
+        DisketteDrive,
         TapeDrive,
         Terminal3270,
         Printer,

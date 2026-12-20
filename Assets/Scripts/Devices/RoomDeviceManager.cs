@@ -26,6 +26,7 @@ namespace ComputerRoom.Devices
         public Printer1403Unit Printer3287;
         public List<Printer1403Unit> Printers = new List<Printer1403Unit>();
         public List<Printer1403Unit> ClusterPrinters = new List<Printer1403Unit>();
+        public List<Diskette3540Unit> DisketteDrives = new List<Diskette3540Unit>();
         public List<TapeDriveUnit> TapeDrives = new List<TapeDriveUnit>();
         public List<Terminal3279Unit> Terminals = new List<Terminal3279Unit>();
         public List<DasdUnit> DasdUnits = new List<DasdUnit>();
@@ -788,6 +789,12 @@ namespace ComputerRoom.Devices
                         td.ApplyTelemetryState(st);
                 }
 
+                foreach (var d3540 in DisketteDrives)
+                {
+                    if (d3540 != null && byCuu.TryGetValue(d3540.CuuAddress, out var st))
+                        d3540.ApplyTelemetryState(st);
+                }
+
                 if (TapeLibrary3494 != null && TapeLibrary3494.InternalDrives != null)
                 {
                     foreach (var drv in TapeLibrary3494.InternalDrives)
@@ -1351,6 +1358,41 @@ namespace ComputerRoom.Devices
                 bool showCardPunch = punches.Count > 0 || (!useModernZ && (showUnboundShowcase || (readers.Count == 0 && punches.Count == 0)));
                 CardPunchUnit.gameObject.SetActive(showCardPunch);
                 CardPunchUnit.RefreshDymoLabel();
+            }
+
+            // Bind IBM 3540 Diskette Input/Output Units (dynamically spawned whenever Hercules defines 3540 devices)
+            var diskettes = snapshot.GetByCategory(HerculesDeviceCategory.DisketteDrive);
+            Transform disketteParent = CardUnit != null ? CardUnit.transform.parent : transform.parent;
+            while (DisketteDrives.Count < diskettes.Count)
+            {
+                int idx = DisketteDrives.Count;
+                float x = (CardPunchUnit != null ? CardPunchUnit.transform.position.x : -2.6f) + 1.55f + idx * 1.48f;
+                float z = (CardPunchUnit != null ? CardPunchUnit.transform.position.z : -3.4f);
+                var go3540 = new GameObject($"IBM_3540_Diskette_{idx + 1:00}");
+                if (disketteParent != null)
+                    go3540.transform.SetParent(disketteParent, false);
+                go3540.transform.position = new Vector3(x, 0f, z);
+                go3540.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
+                var unit3540 = go3540.AddComponent<Diskette3540Unit>();
+                unit3540.UnitId = $"DISKETTE-3540-{idx + 1:00}";
+                unit3540.InitializeVisual();
+                DisketteDrives.Add(unit3540);
+            }
+            for (int i = 0; i < DisketteDrives.Count; i++)
+            {
+                var unit3540 = DisketteDrives[i];
+                if (unit3540 == null) continue;
+                if (i < diskettes.Count)
+                {
+                    unit3540.gameObject.SetActive(true);
+                    unit3540.gameObject.name = $"IBM_{diskettes[i].DeviceType}_Diskette_{diskettes[i].CuuAddress}";
+                    unit3540.UnitId = $"DISKETTE-{diskettes[i].CuuAddress}";
+                    unit3540.BindHerculesDevice(diskettes[i]);
+                }
+                else
+                {
+                    unit3540.gameObject.SetActive(false);
+                }
             }
 
             // Bind Tape Drives: in Modern Z mode, 3590/3490/3480 cartridge drives live inside the IBM 3494 Tape Library

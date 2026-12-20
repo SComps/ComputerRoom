@@ -1129,6 +1129,8 @@ namespace ComputerRoom.UI
                 DrawTapeDriveBody(tape);
             else if (unit is CardReaderPunchUnit card)
                 DrawCardUnitBody(card);
+            else if (unit is Diskette3540Unit disk3540)
+                DrawDiskette3540Body(disk3540);
             else if (unit is Printer1403Unit printer)
                 DrawPrinter1403Body(printer);
             else if (unit is DasdUnit dasd)
@@ -2670,6 +2672,94 @@ namespace ComputerRoom.UI
             finally
             {
                 _tapeCreateInProgress = false;
+            }
+        }
+
+        private string _diskette3540PathInput = "";
+        private bool _diskette3540ReadOnly;
+        private string _diskette3540Status = "";
+        private bool _diskette3540Busy;
+
+        private void DrawDiskette3540Body(Diskette3540Unit disk)
+        {
+            var info = disk.BoundDeviceInfo;
+            string cuu = string.IsNullOrWhiteSpace(disk.CuuAddress) ? "000E" : disk.CuuAddress;
+            string media = (info != null && info.HasMediaMounted) ? info.AttachedResource : "(Empty — No Diskette Loaded)";
+
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label($"IBM 3540 Diskette Input/Output Unit — CUU {cuu}", _subHeaderStyle);
+            GUILayout.Label($"Device Type: {(info != null ? info.DeviceType : "3540")}   |   Status: {(disk.IsActive ? "ACTIVE I/O" : (disk.HasDisketteMounted ? "READY" : "EMPTY"))}   |   I/O Count: {(info != null ? info.IoCount : 0)}");
+            GUILayout.Label($"Loaded 8\" Diskette: {media}");
+            GUILayout.EndVertical();
+
+            GUILayout.Space(6);
+
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("Mount / Eject 8-Inch Diskette Image (Hercules devinit)", _subHeaderStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Image Path:", GUILayout.Width(82));
+            _diskette3540PathInput = GUILayout.TextField(_diskette3540PathInput ?? "");
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            _diskette3540ReadOnly = GUILayout.Toggle(_diskette3540ReadOnly, " Read-Only (ro)", GUILayout.Width(130));
+            GUI.enabled = !_diskette3540Busy && !string.IsNullOrWhiteSpace(_diskette3540PathInput);
+            if (GUILayout.Button("Mount 8\" Diskette", GUILayout.Height(26), GUILayout.Width(145)))
+            {
+                string rawPath = _diskette3540PathInput.Trim().Trim('"');
+                string quoted = rawPath.Contains(" ") ? $"\"{rawPath}\"" : rawPath;
+                string cmd = _diskette3540ReadOnly ? $"devinit {cuu} {quoted} ro" : $"devinit {cuu} {quoted}";
+                _ = RunDiskette3540CommandAsync(disk, cmd, $"Mounted {System.IO.Path.GetFileName(rawPath)} on {cuu}");
+            }
+            GUI.enabled = !_diskette3540Busy && disk.HasDisketteMounted;
+            if (GUILayout.Button("Eject Diskette (*)", GUILayout.Height(26), GUILayout.Width(135)))
+            {
+                _ = RunDiskette3540CommandAsync(disk, $"devinit {cuu} *", $"Ejected diskette from {cuu}");
+            }
+            GUI.enabled = !_diskette3540Busy;
+            if (GUILayout.Button("Refresh", GUILayout.Height(26), GUILayout.Width(80)))
+            {
+                _ = RoomDeviceManager.Instance?.DiscoverAndSyncDevicesAsync();
+            }
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+
+            if (!string.IsNullOrEmpty(_diskette3540Status))
+            {
+                GUILayout.Space(4);
+                GUILayout.Label(_diskette3540Status);
+            }
+            GUILayout.EndVertical();
+        }
+
+        private async System.Threading.Tasks.Task RunDiskette3540CommandAsync(Diskette3540Unit disk, string cmd, string okMsg)
+        {
+            var mgr = RoomDeviceManager.Instance;
+            if (mgr == null || mgr.Client == null)
+                return;
+            _diskette3540Busy = true;
+            _diskette3540Status = $"Sending: {cmd} ...";
+            try
+            {
+                var res = await mgr.Client.SendCommandAsync(cmd);
+                if (res != null && res.Success)
+                {
+                    disk?.TriggerDisketteActivity();
+                    _diskette3540Status = okMsg;
+                    await mgr.DiscoverAndSyncDevicesAsync();
+                }
+                else
+                {
+                    _diskette3540Status = $"Hercules error: {res?.ErrorMessage ?? res?.Output ?? "Command failed"}";
+                }
+            }
+            catch (Exception ex)
+            {
+                _diskette3540Status = $"Error: {ex.Message}";
+            }
+            finally
+            {
+                _diskette3540Busy = false;
             }
         }
 

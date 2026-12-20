@@ -1635,6 +1635,44 @@ namespace ComputerRoom.Devices
             }
         }
 
+        public static Texture2D Get3540DisketteDiagramTexture()
+        {
+            const string key = "proc_3540_diagram";
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            const int w = 128, h = 128;
+            var px = new Color32[w * h];
+            Color32 bg = new Color32(198, 200, 196, 255);
+            Color32 ink = new Color32(28, 30, 34, 255);
+            FillRect(px, w, h, 0, 0, w, h, bg);
+
+            // Outer 8-inch diskette jacket outline
+            FillRect(px, w, h, 24, 16, 80, 96, ink);
+            FillRect(px, w, h, 28, 20, 72, 88, bg);
+
+            // Upper rectangular index/label band
+            FillRect(px, w, h, 34, 88, 60, 14, ink);
+            FillRect(px, w, h, 42, 92, 18, 6, bg);
+
+            // Center spindle hub ring
+            int cx = 64, cy = 62;
+            for (int y = 44; y <= 80; y++)
+            {
+                for (int x = 46; x <= 82; x++)
+                {
+                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                    if (d >= 10f && d <= 14.5f)
+                        px[y * w + x] = ink;
+                }
+            }
+
+            // Lower vertical read/write head oval slot
+            FillRect(px, w, h, 60, 24, 8, 22, ink);
+
+            return Store(key, CreateTex(key, w, h, px));
+        }
+
         private static void DrawIndicatorLens(Color32[] px, int w, int h, int x, int y, int lw, int lh, Color32 glow)
         {
             FillRect(px, w, h, x - 2, y - 2, lw + 4, lh + 4, new Color32(18, 20, 24, 255));

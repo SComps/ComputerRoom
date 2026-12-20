@@ -140,6 +140,7 @@ namespace ComputerRoom.Devices
             if (TapeDrives != null) list.AddRange(TapeDrives);
             if (Printers != null) list.AddRange(Printers);
             if (ClusterPrinters != null) list.AddRange(ClusterPrinters);
+            if (DisketteDrives != null) list.AddRange(DisketteDrives);
             if (Terminals != null)
             {
                 for (int i = 0; i < Terminals.Count; i++)
@@ -374,6 +375,7 @@ namespace ComputerRoom.Devices
                 w = 1.25f; d = 0.85f; return;
             }
             if (unit is CardReaderPunchUnit) { w = 1.15f; d = 0.80f; return; }
+            if (unit is Diskette3540Unit) { w = 1.28f; d = 0.82f; return; }
             if (unit is ModernNetworkRackUnit) { w = 0.95f; d = 1.0f; return; }
             w = 1.0f; d = 0.85f;
         }

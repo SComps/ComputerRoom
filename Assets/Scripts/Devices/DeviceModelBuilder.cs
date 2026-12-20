@@ -980,6 +980,152 @@ namespace ComputerRoom.Devices
         }
 
         // =====================================================================
+        // 3b. IBM 3540 DISKETTE INPUT/OUTPUT UNIT (Classic IBM S/370 Blue lower
+        //     cabinet with upper-right IBM 3540 badge, flat pearl-white right
+        //     work counter with 8-inch floppy sleeves, and raised left drive
+        //     housing with recessed input hopper, 2x4 colorful IBM key matrix,
+        //     diskette orientation diagram, and right recessed output stacker)
+        // =====================================================================
+        public static void Populate3540DisketteVisuals(
+            Diskette3540Unit unit,
+            Transform vis,
+            in DeviceMaterialPalette p)
+        {
+            ClearVisualRoot(vis);
+            MarkSculpted(vis);
+
+            var marker = new GameObject("IBM3540_Diskette_v1");
+            marker.transform.SetParent(vis, false);
+
+            Material matCream   = CreateCustomLit(new Color(0.90f, 0.89f, 0.85f), 0.04f, 0.34f);
+            Material matWell    = CreateCustomLit(new Color(0.64f, 0.66f, 0.67f), 0.25f, 0.40f);
+            Material matPlinth  = p.MatteBlack != null ? p.MatteBlack : p.Charcoal;
+            Material matFloppy  = CreateCustomLit(new Color(0.10f, 0.10f, 0.11f), 0.08f, 0.28f);
+            Material matSleeve  = CreateCustomLit(new Color(0.92f, 0.90f, 0.84f), 0.02f, 0.22f);
+
+            Material matKeyYel  = CreateCustomLit(new Color(0.88f, 0.82f, 0.24f), 0.05f, 0.45f);
+            Material matKeyWht  = CreateCustomLit(new Color(0.84f, 0.85f, 0.86f), 0.05f, 0.42f);
+            Material matKeyBlu  = p.ButtonBlue != null ? p.ButtonBlue : CreateCustomLit(new Color(0.18f, 0.50f, 0.82f), 0.05f, 0.45f);
+            Material matKeyRed  = p.ButtonRed != null ? p.ButtonRed : CreateCustomLit(new Color(0.76f, 0.18f, 0.18f), 0.05f, 0.45f);
+            Material matKeyGrn  = p.ButtonGreen != null ? p.ButtonGreen : CreateCustomLit(new Color(0.18f, 0.62f, 0.36f), 0.05f, 0.45f);
+
+            var badgeTex = ProceduralDeviceArt.GetModelBadgeTexture("3540");
+            Material matBadge3540 = CreateCustomLit(Color.white, 0.15f, 0.40f);
+            if (badgeTex != null)
+            {
+                if (matBadge3540.HasProperty("_BaseMap")) matBadge3540.SetTexture("_BaseMap", badgeTex);
+                matBadge3540.mainTexture = badgeTex;
+            }
+
+            var diagTex = ProceduralDeviceArt.Get3540DisketteDiagramTexture();
+            Material matDiagram = CreateCustomLit(Color.white, 0.05f, 0.25f);
+            if (diagTex != null)
+            {
+                if (matDiagram.HasProperty("_BaseMap")) matDiagram.SetTexture("_BaseMap", diagTex);
+                matDiagram.mainTexture = diagTex;
+            }
+
+            // Recessed matte-black plinth + 4 leveling casters
+            CreateBox("Plinth3540", vis, new Vector3(0f, 0.045f, 0f), new Vector3(1.14f, 0.09f, 0.68f), matPlinth);
+            CreateCylinder("CasterFL", vis, new Vector3(-0.48f, 0.030f,  0.28f), new Vector3(0f, 0f, 90f), new Vector3(0.060f, 0.018f, 0.060f), p.Aluminum);
+            CreateCylinder("CasterFR", vis, new Vector3( 0.48f, 0.030f,  0.28f), new Vector3(0f, 0f, 90f), new Vector3(0.060f, 0.018f, 0.060f), p.Aluminum);
+            CreateCylinder("CasterBL", vis, new Vector3(-0.48f, 0.030f, -0.28f), new Vector3(0f, 0f, 90f), new Vector3(0.060f, 0.018f, 0.060f), p.Aluminum);
+            CreateCylinder("CasterBR", vis, new Vector3( 0.48f, 0.030f, -0.28f), new Vector3(0f, 0f, 90f), new Vector3(0.060f, 0.018f, 0.060f), p.Aluminum);
+
+            // Lower IBM S/370 Blue Cabinet (1.22m wide x 0.65m tall x 0.76m deep)
+            CreateBox("LowerCabinet3540", vis, new Vector3(0f, 0.415f, 0f), new Vector3(1.22f, 0.65f, 0.76f), p.IbmBlue);
+            CreateBox("TopTrimGap3540", vis, new Vector3(0f, 0.742f, 0f), new Vector3(1.21f, 0.012f, 0.75f), matPlinth);
+            CreateQuad("ModelBadge3540", vis, new Vector3(0.47f, 0.675f, 0.383f), new Vector3(0f, 180f, 0f), new Vector3(0.145f, 0.030f, 1f), matBadge3540);
+
+            // Right Half: Flat Pearl-White Countertop Work Surface (y = 0.748..0.780m) + 8-inch diskette stack
+            CreateBox("RightCounter3540", vis, new Vector3(0.312f, 0.764f, 0.005f), new Vector3(0.595f, 0.032f, 0.765f), matCream);
+            for (int d = 0; d < 3; d++)
+            {
+                float dy = 0.784f + d * 0.007f;
+                float yaw = (d == 1) ? 4f : (d == 2 ? -3f : 0f);
+                var sleeve = CreateBox($"CounterFloppySleeve_{d}", vis, new Vector3(0.38f, dy, 0.08f), new Vector3(0.21f, 0.005f, 0.21f), matSleeve);
+                sleeve.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                var jacket = CreateBox($"CounterFloppyJacket_{d}", vis, new Vector3(0.38f, dy + 0.001f, 0.095f), new Vector3(0.195f, 0.004f, 0.195f), matFloppy);
+                jacket.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+
+            // Left Half: Raised Pearl-White Drive Housing (x = -0.615..-0.01, y = 0.748..1.045m)
+            // Solid lower sub-deck forms the base below both recessed wells
+            CreateBox("LeftBaseDeck3540", vis, new Vector3(-0.312f, 0.805f, 0f), new Vector3(0.605f, 0.115f, 0.755f), matCream);
+            // Perimeter & divider walls forming the recessed Input Hopper (left) & Output Stacker (right)
+            CreateBox("LeftWallFront3540", vis, new Vector3(-0.312f, 0.952f,  0.278f), new Vector3(0.605f, 0.185f, 0.198f), matCream);
+            CreateBox("LeftWallRear3540",  vis, new Vector3(-0.312f, 0.952f, -0.305f), new Vector3(0.605f, 0.185f, 0.145f), matCream);
+            CreateBox("LeftWallOuter3540", vis, new Vector3(-0.578f, 0.952f, -0.025f), new Vector3(0.074f, 0.185f, 0.415f), matCream);
+            CreateBox("LeftWallMid3540",   vis, new Vector3(-0.272f, 0.952f, -0.025f), new Vector3(0.068f, 0.185f, 0.415f), matCream);
+            CreateBox("LeftWallInner3540", vis, new Vector3(-0.038f, 0.952f, -0.025f), new Vector3(0.056f, 0.185f, 0.415f), matCream);
+            // Front filler deck in front of the shorter Output Stacker pocket
+            CreateBox("StackerFrontDeck3540", vis, new Vector3(-0.152f, 0.952f, 0.100f), new Vector3(0.175f, 0.185f, 0.165f), matCream);
+
+            // --- Left Recessed Input Hopper Well (x = -0.54..-0.305, z = -0.23..+0.18) ---
+            CreateBox("HopperFloor3540", vis, new Vector3(-0.422f, 0.866f, -0.025f), new Vector3(0.235f, 0.014f, 0.405f), matWell);
+            CreateBox("HopperBackWall3540", vis, new Vector3(-0.422f, 0.940f, -0.108f), new Vector3(0.232f, 0.145f, 0.014f), matWell);
+            CreateCylinder("HopperGuideBar3540", vis, new Vector3(-0.422f, 0.895f, 0.135f), new Vector3(0f, 0f, 90f), new Vector3(0.012f, 0.115f, 0.012f), p.Aluminum);
+
+            // 8-inch diskette orientation diagram placard on inner back wall
+            CreateQuad("DisketteDiagram3540", vis, new Vector3(-0.422f, 0.948f, -0.098f), new Vector3(0f, 180f, 0f), new Vector3(0.082f, 0.092f, 1f), matDiagram);
+
+            // Matte-black operator pushbutton strip at back-top of the hopper well (2 rows x 4 IBM backlit keys)
+            var panelPivot = new GameObject("OperatorPanel3540").transform;
+            panelPivot.SetParent(vis, false);
+            panelPivot.localPosition = new Vector3(-0.422f, 1.032f, -0.168f);
+            panelPivot.localRotation = Quaternion.identity;
+            CreateBox("PanelBezel3540", panelPivot, Vector3.zero, new Vector3(0.232f, 0.020f, 0.125f), matPlinth);
+
+            // Row 0 (back): Yellow, White, Green (ReadyLed), Blue
+            // Row 1 (front): Grey, Blue, Green (BusyLed), Red (StopLed)
+            Material[,] keyMats =
+            {
+                { matKeyYel, matKeyWht, p.Led, matKeyBlu },
+                { p.PebbleGrey, matKeyBlu, p.Led, matKeyRed }
+            };
+            for (int r = 0; r < 2; r++)
+            {
+                float kz = (r == 0) ? -0.026f : 0.024f;
+                for (int c = 0; c < 4; c++)
+                {
+                    float kx = -0.068f + c * 0.045f;
+                    string kName = $"Key3540_{r}_{c}";
+                    if (r == 0 && c == 2) kName = "ReadyLed";
+                    else if (r == 1 && c == 2) kName = "BusyLed";
+                    else if (r == 1 && c == 3) kName = "StopLed";
+
+                    var kGo = CreateBox(kName, panelPivot, new Vector3(kx, 0.014f, kz), new Vector3(0.034f, 0.012f, 0.032f), keyMats[r, c]);
+                    if (kName == "ReadyLed" && unit != null)
+                        unit.ReadyLedRenderer = kGo.GetComponent<Renderer>();
+                }
+            }
+
+            // Mounted 8-inch black floppy diskette seated in the input hopper (toggled/animated by Diskette3540Unit)
+            var mountedDisk = new GameObject("MountedDiskette3540").transform;
+            mountedDisk.SetParent(vis, false);
+            mountedDisk.localPosition = new Vector3(-0.422f, 0.905f, 0.035f);
+            mountedDisk.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            CreateBox("FloppyJacket3540", mountedDisk, Vector3.zero, new Vector3(0.203f, 0.006f, 0.203f), matFloppy);
+            CreateBox("FloppyLabel3540", mountedDisk, new Vector3(0f, 0.004f, 0.062f), new Vector3(0.140f, 0.002f, 0.045f), matSleeve);
+            CreateCylinder("FloppyHub3540", mountedDisk, new Vector3(0f, 0.004f, 0f), Vector3.zero, new Vector3(0.042f, 0.002f, 0.042f), p.Aluminum);
+
+            // --- Right Recessed Output Stacker Pocket (x = -0.238..-0.066, z = -0.232..+0.018) ---
+            CreateBox("StackerFloor3540", vis, new Vector3(-0.152f, 0.935f, -0.107f), new Vector3(0.175f, 0.016f, 0.245f), matWell);
+            for (int rib = 0; rib < 3; rib++)
+                CreateBox($"StackerRib3540_{rib}", vis, new Vector3(-0.152f, 0.946f, -0.175f + rib * 0.068f), new Vector3(0.168f, 0.006f, 0.010f), p.Aluminum);
+
+            var hi = CreateBox("HighlightBar", vis, new Vector3(0f, 0.748f, 0.386f), new Vector3(1.20f, 0.018f, 0.014f), p.Led);
+            if (unit != null) unit.HighlightIndicator = hi.GetComponent<Renderer>();
+
+            var col = vis.parent != null ? vis.parent.GetComponent<BoxCollider>() : null;
+            if (col != null)
+            {
+                col.center = new Vector3(0f, 0.54f, 0f);
+                col.size = new Vector3(1.28f, 1.08f, 0.82f);
+            }
+        }
+
+        // =====================================================================
         // 4. IBM 3278 / 3279 DISPLAY STATION (Tall beige pedestal neck,
         //    rounded-corner off-white CRT cowling with cylindrical corner
         //    fillets, deeply recessed rounded dark-charcoal inner bezel,

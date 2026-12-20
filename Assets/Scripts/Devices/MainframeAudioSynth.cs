@@ -21,6 +21,7 @@ namespace ComputerRoom.Devices
         private static AudioClip _printerProprinterLine;
         private static AudioClip _tapeWhisper;
         private static AudioClip _cardFeed;
+        private static AudioClip _diskette3540Seek;
         private static AudioClip _cracBlower;
         private static AudioClip _consoleBeep;
         private static AudioClip _criticalAlarmChime;
@@ -37,6 +38,7 @@ namespace ComputerRoom.Devices
         public static AudioClip PrinterProprinterLine => _printerProprinterLine ??= BuildPrinterProprinterLine();
         public static AudioClip TapeWhisper => _tapeWhisper ??= BuildTapeWhisper();
         public static AudioClip CardFeed => _cardFeed ??= BuildCardFeed();
+        public static AudioClip Diskette3540Seek => _diskette3540Seek ??= BuildDiskette3540Seek();
         public static AudioClip CracBlower => _cracBlower ??= BuildCracBlower();
         public static AudioClip ConsoleBeep => _consoleBeep ??= BuildConsoleBeep();
         public static AudioClip CriticalAlarmChime => _criticalAlarmChime ??= BuildCriticalAlarmChime();
@@ -667,6 +669,49 @@ namespace ComputerRoom.Devices
             }
 
             var clip = AudioClip.Create("LightSwitchClick", len, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildDiskette3540Seek()
+        {
+            // Authentic IBM 3540 8-inch floppy diskette drive: head-load solenoid clack +
+            // 360 RPM spindle hum + crisp track-to-track lead-screw stepper clicks (~0.42s).
+            int len = Mathf.RoundToInt(SampleRate * 0.42f);
+            var data = new float[len];
+            var rng = new System.Random(3540);
+            float lp = 0f;
+            float[] stepTimes = { 0.012f, 0.085f, 0.145f, 0.215f, 0.285f, 0.345f };
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / SampleRate;
+                float env = Mathf.Min(1f, t / 0.015f) * Mathf.Min(1f, (0.42f - t) / 0.045f);
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.88f + white * 0.12f;
+
+                // Subtle 360 RPM 8-inch diskette spindle + belt motor whirr
+                float motor = (Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.12f +
+                               Mathf.Sin(2f * Mathf.PI * 240f * t) * 0.06f +
+                               lp * 0.18f) * 0.45f;
+
+                float clicks = 0f;
+                for (int s = 0; s < stepTimes.Length; s++)
+                {
+                    float dt = t - stepTimes[s];
+                    if (dt > 0f && dt < 0.030f)
+                    {
+                        float isSolenoid = (s == 0) ? 1.35f : 0.72f;
+                        float freq = (s == 0) ? 310f : 580f;
+                        clicks += Mathf.Exp(-dt * (s == 0 ? 150f : 240f)) *
+                                  (Mathf.Sin(2f * Mathf.PI * freq * dt) * 0.55f + white * 0.45f) * isSolenoid;
+                    }
+                }
+
+                data[i] = Mathf.Clamp((motor + clicks * 0.55f) * env, -0.95f, 0.95f);
+            }
+
+            var clip = AudioClip.Create("Diskette3540Seek", len, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
