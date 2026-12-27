@@ -136,7 +136,8 @@ if ($doAgent) {
             $ridDir = Join-Path $agentStage $rid
             New-Item -ItemType Directory -Path $ridDir -Force | Out-Null
             Write-Host "  Publishing ComputerRoom.Agent ($rid)..." -ForegroundColor DarkGray
-            & dotnet publish $sidecarProj -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $ridDir --nologo -v quiet
+            $singleFileFlag = if ($rid -like "win-*") { "false" } else { "true" }
+            & dotnet publish $sidecarProj -c Release -r $rid --self-contained true -p:PublishSingleFile=$singleFileFlag -p:DebugType=none -p:DebugSymbols=false -o $ridDir --nologo -v quiet
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish ComputerRoom.Agent ($rid) failed (exit $LASTEXITCODE)" }
 
             if ($rid -like "win-*") {

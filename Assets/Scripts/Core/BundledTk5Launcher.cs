@@ -598,11 +598,14 @@ namespace ComputerRoom.Core
 
                     ProcessStartInfo psi;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                    // If the user configured a bare executable path (e.g. C:\Hercules\start.exe), run directly;
-                    // for batch scripts (.bat/.cmd) or command lines with arguments, run through cmd.exe /c.
-                    bool isDirectExe = File.Exists(resolvedCmd) &&
-                        resolvedCmd.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-                    if (isDirectExe)
+                    // Launch .exe, .bat, and .cmd files directly via ShellExecute instead of explicitly spawning
+                    // cmd.exe /c (explicitly spawning cmd.exe from an unsigned app triggers AV/ATD heuristics
+                    // such as Bitdefender Advanced Threat Defense).
+                    bool isDirectFile = File.Exists(resolvedCmd) &&
+                        (resolvedCmd.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                         resolvedCmd.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) ||
+                         resolvedCmd.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase));
+                    if (isDirectFile)
                     {
                         psi = new ProcessStartInfo
                         {
@@ -614,17 +617,57 @@ namespace ComputerRoom.Core
                     }
                     else
                     {
-                        string cmdArg = (File.Exists(resolvedCmd) && resolvedCmd.IndexOf(' ') >= 0)
-                            ? $"/c \"\"{resolvedCmd}\"\""
-                            : $"/c {resolvedCmd}";
-                        psi = new ProcessStartInfo
+                        // Split custom "executable args" command lines when the first token is a valid file,
+                        // falling back to cmd.exe /c only for compound shell expressions.
+                        string exePart = resolvedCmd;
+                        string argPart = "";
+                        string trimmedCmd = resolvedCmd.Trim();
+                        if (trimmedCmd.StartsWith("\""))
                         {
-                            FileName = "cmd.exe",
-                            Arguments = cmdArg,
-                            WorkingDirectory = fullDir,
-                            UseShellExecute = true,
-                            WindowStyle = ProcessWindowStyle.Minimized
-                        };
+                            int closeQuote = trimmedCmd.IndexOf('"', 1);
+                            if (closeQuote > 1)
+                            {
+                                exePart = trimmedCmd.Substring(1, closeQuote - 1);
+                                argPart = trimmedCmd.Substring(closeQuote + 1).Trim();
+                            }
+                        }
+                        else
+                        {
+                            int spaceIdx = trimmedCmd.IndexOf(' ');
+                            if (spaceIdx > 0)
+                            {
+                                exePart = trimmedCmd.Substring(0, spaceIdx);
+                                argPart = trimmedCmd.Substring(spaceIdx + 1).Trim();
+                            }
+                        }
+
+                        string resolvedExePart = Path.IsPathRooted(exePart)
+                            ? exePart
+                            : Path.Combine(fullDir, exePart);
+
+                        if (File.Exists(resolvedExePart))
+                        {
+                            psi = new ProcessStartInfo
+                            {
+                                FileName = resolvedExePart,
+                                Arguments = argPart,
+                                WorkingDirectory = fullDir,
+                                UseShellExecute = true,
+                                WindowStyle = ProcessWindowStyle.Minimized
+                            };
+                        }
+                        else
+                        {
+                            string cmdArg = $"/c {resolvedCmd}";
+                            psi = new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                Arguments = cmdArg,
+                                WorkingDirectory = fullDir,
+                                UseShellExecute = true,
+                                WindowStyle = ProcessWindowStyle.Minimized
+                            };
+                        }
                     }
 #else
                     // Ensure TK5 unattended/mode is Unix LF "CONSOLE" (no trailing CR) so mvs_ipl never falls back to -d daemon mode

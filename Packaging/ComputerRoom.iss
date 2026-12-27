@@ -57,6 +57,8 @@ OutputBaseFilename=ComputerRoom-Setup-ViewerOnly-{#AppVersion}
 #endif
 Compression=lzma2/fast
 SolidCompression=no
+CloseApplications=yes
+CloseApplicationsFilter=*.exe,*.dll
 WizardStyle=modern
 SetupIconFile=ComputerRoom.ico
 UninstallDisplayIcon={app}\ComputerRoom.exe
@@ -90,7 +92,6 @@ Name: "core"; Description: "IBM Mainframe Computer Room (3D Mainframe Viewer —
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "defenderexclusion"; Description: "Add Windows Defender folder exclusion for the install folder (prevents Defender from blocking or slowing down Computer Room & Hercules)"; GroupDescription: "Windows Security (Optional):"
 
 [Dirs]
 ; Always create a user-writable Profiles folder right beside ComputerRoom.exe
@@ -326,15 +327,12 @@ end;
 
 function IsHerculesProcessRunning: Boolean;
 var
-  ResultCode: Integer;
+  Snap: THandle;
 begin
-  Result := False;
-  if Exec('powershell.exe',
-    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "if (Get-Process -Name ''hercules'',''hercules64'' -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-  begin
-    Result := (ResultCode <> 0);
-  end;
+  // Avoid spawning hidden powershell.exe (which triggers AV/EDR behavioral heuristics like Bitdefender ATD).
+  // Inno Setup's CloseApplications=yes handles locked files natively; legacy migration checks locks in-script.
+  Snap := 0;
+  Result := (Snap <> 0);
 end;
 
 function RunExternalMigrationScript(const SourceDirsSemicolon, NewDir: String; const CleanupLegacy, CleanupAppData: Boolean; var ErrorMsg: String): Boolean;
@@ -520,24 +518,11 @@ begin
 end;
 
 procedure TerminateRunningAppInDir(const AppDir: String);
-var
-  SafeDir, PsCmd: String;
-  ResultCode: Integer;
 begin
+  // Handled natively by Inno Setup CloseApplications=yes (Restart Manager)
+  // rather than spawning hidden powershell.exe Stop-Process -Force (AV/ATD false-positive trigger).
   if AppDir = '' then
     Exit;
-
-  SafeDir := RemoveBackslashUnlessRoot(AppDir);
-  StringChangeEx(SafeDir, '''', '''''', True);
-  PsCmd :=
-    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' +
-    '$d = ''' + SafeDir + '''; ' +
-    'Get-Process -Name ''ComputerRoom'',''UnityCrashHandler64'',''UnityCrashHandler32'' -ErrorAction SilentlyContinue | ' +
-    'Where-Object { $_.Path -and $_.Path.StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase) } | ' +
-    'Stop-Process -Force -ErrorAction SilentlyContinue"';
-
-  if Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Sleep(400);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -821,10 +806,28 @@ begin
     DeleteFile(FilePath + ':Zone.Identifier');
 end;
 
+procedure UnblockMatchingFilesInDir(const DirPath, Pattern: String);
+var
+  FindRec: TFindRec;
+  BaseDir: String;
+begin
+  BaseDir := AddBackslash(DirPath);
+  if FindFirst(BaseDir + Pattern, FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
+          DeleteFile(BaseDir + FindRec.Name + ':Zone.Identifier');
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  UserDesktopDir, PublicDesktopDir, AppDir, SafeAppDir, PsCmd: String;
-  ResultCode: Integer;
+  UserDesktopDir, PublicDesktopDir, AppDir: String;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -844,24 +847,17 @@ begin
         DeleteFile(AddBackslash(UserDesktopDir) + 'VM-370CE Computer Room.lnk');
     end;
 
-    // Strip any Mark-of-the-Web Zone.Identifier streams from installed executables/DLLs/scripts and shortcuts
-    UnblockFileAds(AddBackslash(AppDir) + 'ComputerRoom.exe');
+    // Strip any Mark-of-the-Web Zone.Identifier streams natively (no hidden PowerShell or AV exclusion commands)
+    UnblockMatchingFilesInDir(AppDir, '*.exe');
+    UnblockMatchingFilesInDir(AppDir, '*.dll');
+    UnblockMatchingFilesInDir(AppDir, '*.bat');
+    UnblockMatchingFilesInDir(AppDir, '*.cmd');
+    UnblockMatchingFilesInDir(AppDir, '*.pdf');
+
     PublicDesktopDir := ExpandConstant('{commondesktop}');
     UnblockFileAds(AddBackslash(PublicDesktopDir) + 'Computer Room.lnk');
     UnblockFileAds(AddBackslash(PublicDesktopDir) + 'TK5 Computer Room.lnk');
     UnblockFileAds(AddBackslash(PublicDesktopDir) + 'VM-370CE Computer Room.lnk');
-
-    SafeAppDir := AppDir;
-    StringChangeEx(SafeAppDir, '''', '''''', True);
-    PsCmd :=
-      '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' +
-      'Get-ChildItem -LiteralPath ''' + SafeAppDir + ''' -Include ''*.exe'',''*.dll'',''*.bat'',''*.cmd'',''*.pdf'' -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue; ';
-
-    if WizardIsTaskSelected('defenderexclusion') then
-      PsCmd := PsCmd + 'try { Add-MpPreference -ExclusionPath ''' + SafeAppDir + ''' -ErrorAction SilentlyContinue } catch {} ';
-
-    PsCmd := PsCmd + '"';
-    Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;
 

@@ -14,24 +14,16 @@ namespace ComputerRoom.Devices
         public string LuName = "";
         public bool IsMvsConsole = false;
         public Renderer ScreenRenderer;
-        public float MirrorIntervalSeconds = 0.2f;
 
         // Built-in j3270 native session
         public J3270Session BuiltInSession { get; private set; }
         public bool IsBuiltInConnected => BuiltInSession != null && BuiltInSession.IsConnected;
         public Texture2D BuiltInScreenTexture => _crtRenderer != null ? _crtRenderer.Texture : null;
 
-        // External LizTerm mirroring
-        public bool IsMirroring { get; private set; }
-        public bool HasLiveFrame { get; private set; }
-        public Texture2D LiveScreenTexture => _capture != null ? _capture.CapturedTexture : null;
-
         private Process _trackedProcess;
-        private WindowsWindowCapture _capture;
         private Crt3279TextureRenderer _crtRenderer;
         private Material _screenMaterialInstance;
         private Light _phosphorGlowLight;
-        private float _captureTimer;
         private float _cursorBlinkTimer;
         private bool _cursorVisible = true;
         private int _lastRenderedVersion = -1;
@@ -224,7 +216,7 @@ namespace ComputerRoom.Devices
             EnsureScreenRenderer();
             EnsurePhosphorGlowLight();
             _lastRenderedVersion = -1;
-            if (!IsBuiltInConnected && !IsMirroring)
+            if (!IsBuiltInConnected)
                 ApplyBlankUnconnectedScreen();
         }
 
@@ -323,7 +315,6 @@ namespace ComputerRoom.Devices
             _isConnecting = true;
             try
             {
-                SetMirroring(false);
                 EnsureScreenRenderer();
 
                 if (_crtRenderer == null)
@@ -741,30 +732,6 @@ namespace ComputerRoom.Devices
             return res.Message;
         }
 
-        public void SetMirroring(bool enabled)
-        {
-            if (IsMirroring == enabled)
-                return;
-
-            if (enabled && IsBuiltInConnected)
-                DisconnectBuiltInJ3270();
-
-            IsMirroring = enabled;
-            HasLiveFrame = false;
-            _captureTimer = 0f;
-
-            if (enabled)
-            {
-                EnsureScreenRenderer();
-                if (_capture == null)
-                    _capture = new WindowsWindowCapture();
-            }
-            else if (!IsBuiltInConnected)
-            {
-                RestoreOriginalScreen();
-            }
-        }
-
         private static int _sNextBlinkPhaseIndex;
         private bool _blinkPhaseInitialized;
 
@@ -836,36 +803,6 @@ namespace ComputerRoom.Devices
                         ApplyLiveTexture(_crtRenderer.Texture);
                     }
                 }
-                return;
-            }
-
-            // 2. External LizTerm window mirroring
-            if (!IsMirroring || _capture == null)
-                return;
-
-            _captureTimer += Time.unscaledDeltaTime;
-            if (_captureTimer < MirrorIntervalSeconds)
-                return;
-            _captureTimer = 0f;
-
-            var cfg = RoomDeviceManager.Instance != null ? RoomDeviceManager.Instance.Config : null;
-            var path = cfg != null ? cfg.ExternalTerminalPath : @"C:\Program Files\LizTerm\LizTerm.App.exe";
-            var hWnd = ExternalTerminalLauncher.FindRunningWindowHandle(path, _trackedProcess);
-
-            if (hWnd == IntPtr.Zero)
-            {
-                if (HasLiveFrame)
-                {
-                    HasLiveFrame = false;
-                    RestoreOriginalScreen();
-                }
-                return;
-            }
-
-            if (_capture.Capture(hWnd) && _capture.CapturedTexture != null)
-            {
-                HasLiveFrame = true;
-                ApplyLiveTexture(_capture.CapturedTexture);
             }
         }
 
@@ -962,8 +899,6 @@ namespace ComputerRoom.Devices
             BuiltInSession = null;
             _crtRenderer?.Dispose();
             _crtRenderer = null;
-            _capture?.Dispose();
-            _capture = null;
         }
     }
 }

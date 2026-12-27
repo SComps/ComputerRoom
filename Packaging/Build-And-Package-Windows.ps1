@@ -30,6 +30,7 @@ param(
     [ValidateSet("ViewerOnly", "FullWithTk5", "FullWithVm370", "Both", "All")]
     [string]$Variant = "All",
     [switch]$SkipUnityBuild,
+    [switch]$SkipAgentBuild,
     [switch]$SkipPortableZip,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
 )
@@ -129,12 +130,12 @@ if (Test-Path $pdfGuideSrc) {
 }
 
 $sidecarProj = Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\ComputerRoom.Agent.csproj"
-if (Test-Path $sidecarProj) {
+if (-not $SkipAgentBuild -and (Test-Path $sidecarProj)) {
     $agentDst = Join-Path $BuildDir "agent"
     if (Test-Path $agentDst) { Remove-Item $agentDst -Recurse -Force }
     New-Item -ItemType Directory -Path $agentDst -Force | Out-Null
     Write-Host "      Bundling ComputerRoom.Agent (win-x64) quietly into $agentDst..." -ForegroundColor DarkGray
-    & dotnet publish $sidecarProj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $agentDst --nologo -v quiet
+    & dotnet publish $sidecarProj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o $agentDst --nologo -v quiet
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish ComputerRoom.Agent (win-x64) failed with exit code $LASTEXITCODE"
     }

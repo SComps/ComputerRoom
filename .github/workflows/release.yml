@@ -1,0 +1,458 @@
+name: Build, Sign (SignPath), and Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag to update or create"
+        required: true
+        default: "v1.2-current"
+      variant:
+        description: "Package variants to build"
+        type: choice
+        options:
+          - All
+          - ViewerOnly
+        default: "All"
+      publish_to_github_release:
+        description: "Upload final artifacts to GitHub Release"
+        type: boolean
+        default: true
+      enable_signpath:
+        description: "Sign Windows binaries and installers via SignPath Foundation (requires SIGNPATH_API_TOKEN secret)"
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+      - "!base-bundles-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      release_tag: ${{ steps.ver.outputs.release_tag }}
+      variant: ${{ steps.ver.outputs.variant }}
+      publish: ${{ steps.ver.outputs.publish }}
+      enable_signpath: ${{ steps.ver.outputs.enable_signpath }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Derive version from ProjectSettings and git commit count
+        id: ver
+        shell: bash
+        run: |
+          BASE_VER=$(grep -E '^\s*bundleVersion:' ProjectSettings/ProjectSettings.asset | head -n1 | awk -F': ' '{print $2}' | tr -d '\r\n ')
+          BASE_VER=${BASE_VER:-1.2.0}
+          BUILD_NUM=$(git rev-list --count HEAD)
+          VERSION="${BASE_VER}.${BUILD_NUM}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "release_tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "variant=${{ inputs.variant }}" >> "$GITHUB_OUTPUT"
+            echo "publish=${{ inputs.publish_to_github_release }}" >> "$GITHUB_OUTPUT"
+            echo "enable_signpath=${{ inputs.enable_signpath }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "variant=All" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "enable_signpath=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Resolved release version: ${VERSION}"
+
+  build-unity-windows:
+    name: Build Unity (Windows x64)
+    runs-on: ubuntu-latest
+    needs: [version]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library (Windows)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Win64-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Win64-
+
+      - name: Build Windows x64 Player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          unityVersion: auto
+          buildMethod: ComputerRoom.Editor.ComputerRoomBuildCli.BuildWindows64
+          buildsPath: Builds
+          buildName: ComputerRoom
+
+      - name: Upload Windows Unity build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-windows-build
+          path: Builds/Windows
+          retention-days: 3
+
+  build-unity-linux:
+    name: Build Unity (Linux x64)
+    runs-on: ubuntu-latest
+    needs: [version]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library (Linux)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Linux64-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Linux64-
+
+      - name: Build Linux x64 Player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneLinux64
+          unityVersion: auto
+          buildMethod: ComputerRoom.Editor.ComputerRoomBuildCli.BuildLinux64
+          buildsPath: Builds
+          buildName: ComputerRoom
+
+      - name: Upload Linux Unity build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-linux-build
+          path: Builds/Linux
+          retention-days: 3
+
+  build-agent:
+    name: Build ComputerRoom.Agent (Multi-Arch)
+    runs-on: ubuntu-latest
+    needs: [version]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish ComputerRoom.Agent for win-x64, linux-x64, and linux-arm64
+        shell: bash
+        run: |
+          VER="${{ needs.version.outputs.version }}"
+          PROJ="Sidecar/ComputerRoom.Agent/ComputerRoom.Agent.csproj"
+          STAGE="Builds/AgentBundle"
+          mkdir -p "$STAGE/win-x64" "$STAGE/linux-x64" "$STAGE/linux-arm64" Releases
+
+          cp Sidecar/ComputerRoom.Agent/README.md "$STAGE/"
+          cp Sidecar/ComputerRoom.Agent/agent.config.example.json "$STAGE/"
+
+          # Windows: PublishSingleFile=false to avoid unsigned/self-extracting single-file AV heuristics
+          dotnet publish "$PROJ" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o "$STAGE/win-x64" --nologo -v quiet
+          cp Sidecar/ComputerRoom.Agent/deploy/install-windows-service.ps1 "$STAGE/win-x64/"
+          cp Sidecar/ComputerRoom.Agent/agent.config.example.json "$STAGE/win-x64/"
+          cp Sidecar/ComputerRoom.Agent/README.md "$STAGE/win-x64/"
+
+          dotnet publish "$PROJ" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o "$STAGE/linux-x64" --nologo -v quiet
+          cp Sidecar/ComputerRoom.Agent/deploy/computerroom-agent.service "$STAGE/linux-x64/"
+          cp Sidecar/ComputerRoom.Agent/agent.config.example.json "$STAGE/linux-x64/"
+          cp Sidecar/ComputerRoom.Agent/README.md "$STAGE/linux-x64/"
+
+          dotnet publish "$PROJ" -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o "$STAGE/linux-arm64" --nologo -v quiet
+          cp Sidecar/ComputerRoom.Agent/deploy/computerroom-agent.service "$STAGE/linux-arm64/"
+
+          (cd "$STAGE" && zip -qr "../../Releases/ComputerRoom-Agent-${VER}.zip" .)
+
+      - name: Upload win-x64 agent artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-win-x64
+          path: Builds/AgentBundle/win-x64
+          retention-days: 3
+
+      - name: Upload linux-x64 agent artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-linux-x64
+          path: Builds/AgentBundle/linux-x64
+          retention-days: 3
+
+      - name: Upload multi-arch agent release zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-agent
+          path: Releases/ComputerRoom-Agent-*.zip
+          retention-days: 7
+
+  package-and-sign-windows:
+    name: Package & Sign Windows Release
+    runs-on: windows-latest
+    needs: [version, build-unity-windows, build-agent]
+    env:
+      SIGNPATH_ENABLED: ${{ needs.version.outputs.enable_signpath == 'true' && secrets.SIGNPATH_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Windows Unity build
+        uses: actions/download-artifact@v4
+        with:
+          name: unity-windows-build
+          path: Builds/Windows
+
+      - name: Download Windows Agent sidecar
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-win-x64
+          path: Builds/Windows/agent
+
+      - name: Stage unsigned app binaries for SignPath (Stage 1)
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "sign-stage/app/agent" | Out-Null
+          Copy-Item "Builds/Windows/ComputerRoom.exe" "sign-stage/app/ComputerRoom.exe" -Force
+          if (Test-Path "Builds/Windows/UnityCrashHandler64.exe") {
+            Copy-Item "Builds/Windows/UnityCrashHandler64.exe" "sign-stage/app/UnityCrashHandler64.exe" -Force
+          }
+          if (Test-Path "Builds/Windows/agent/ComputerRoom.Agent.exe") {
+            Copy-Item "Builds/Windows/agent/ComputerRoom.Agent.exe" "sign-stage/app/agent/ComputerRoom.Agent.exe" -Force
+          }
+          if (Test-Path "Builds/Windows/agent/ComputerRoom.Agent.dll") {
+            Copy-Item "Builds/Windows/agent/ComputerRoom.Agent.dll" "sign-stage/app/agent/ComputerRoom.Agent.dll" -Force
+          }
+          Compress-Archive -Path "sign-stage/app/*" -DestinationPath "sign-stage/app-unsigned.zip" -Force
+
+      - name: Sign Windows app binaries via SignPath Foundation (Stage 1)
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'computer-room' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_APP_ARTIFACT_CONFIG || 'windows-app-binaries' }}
+          input-artifact-path: sign-stage/app-unsigned.zip
+          output-artifact-path: sign-stage/app-signed.zip
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Apply signed app binaries into Builds/Windows
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "sign-stage/app-signed.zip" -DestinationPath "Builds/Windows" -Force
+
+      - name: Fetch pinned mainframe base bundles (for Full TK5 / VM370CE variants)
+        id: bundles
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $effectiveVariant = "${{ needs.version.outputs.variant }}"
+          if ($effectiveVariant -eq "All") {
+            $baseTag = "${{ vars.BASE_BUNDLES_TAG || 'base-bundles-v1' }}"
+            Write-Host "Checking for pinned base bundles release '$baseTag'..."
+            & gh release view $baseTag --repo "${{ github.repository }}" *> $null
+            if ($LASTEXITCODE -eq 0) {
+              New-Item -ItemType Directory -Force -Path "base-bundles" | Out-Null
+              & gh release download $baseTag --repo "${{ github.repository }}" --dir "base-bundles" --clobber
+              if (Test-Path "base-bundles/mvs-tk5-base.zip") {
+                Expand-Archive -Path "base-bundles/mvs-tk5-base.zip" -DestinationPath "mvs-tk5" -Force
+              }
+              if (Test-Path "base-bundles/vm370ce-base.zip") {
+                Expand-Archive -Path "base-bundles/vm370ce-base.zip" -DestinationPath "VM370CE.V1.R1.2" -Force
+              }
+              if (Test-Path "base-bundles/herc-http-root-base.zip") {
+                Expand-Archive -Path "base-bundles/herc-http-root-base.zip" -DestinationPath "herc-http-root" -Force
+              }
+            } else {
+              Write-Warning "Base bundles release '$baseTag' not found yet. Falling back to ViewerOnly variant. Run Packaging/Upload-Base-Bundles.ps1 once locally to enable Full TK5 and VM370CE CI builds."
+              $effectiveVariant = "ViewerOnly"
+            }
+          }
+          "effective_variant=$effectiveVariant" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Windows Portable ZIPs and Inno Setup Installers
+        shell: pwsh
+        run: |
+          .\Packaging\Build-And-Package-Windows.ps1 `
+            -SkipUnityBuild `
+            -SkipAgentBuild `
+            -Version "${{ needs.version.outputs.version }}" `
+            -Variant "${{ steps.bundles.outputs.effective_variant }}"
+
+      - name: Stage Inno Setup installers for SignPath (Stage 2)
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "sign-stage/installers" | Out-Null
+          Copy-Item "Releases/ComputerRoom-Setup-*.exe" "sign-stage/installers/" -Force
+          Compress-Archive -Path "sign-stage/installers/*.exe" -DestinationPath "sign-stage/installers-unsigned.zip" -Force
+
+      - name: Sign Windows Inno Setup installers via SignPath Foundation (Stage 2)
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'computer-room' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG || 'windows-installers' }}
+          input-artifact-path: sign-stage/installers-unsigned.zip
+          output-artifact-path: sign-stage/installers-signed.zip
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Replace installers with SignPath-signed versions
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "sign-stage/installers-signed.zip" -DestinationPath "Releases" -Force
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            Releases/ComputerRoom-Setup-*.exe
+            Releases/ComputerRoom-Windows-Portable-*.zip
+          retention-days: 7
+
+  package-linux:
+    name: Package Linux x64 Release
+    runs-on: windows-latest
+    needs: [version, build-unity-linux, build-agent]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux Unity build
+        uses: actions/download-artifact@v4
+        with:
+          name: unity-linux-build
+          path: Builds/Linux
+
+      - name: Download Linux Agent sidecar
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-linux-x64
+          path: Builds/Linux/agent
+
+      - name: Fetch pinned mainframe base bundles (for Full TK5 / VM370CE variants)
+        id: bundles
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $effectiveVariant = "${{ needs.version.outputs.variant }}"
+          if ($effectiveVariant -eq "All") {
+            $baseTag = "${{ vars.BASE_BUNDLES_TAG || 'base-bundles-v1' }}"
+            & gh release view $baseTag --repo "${{ github.repository }}" *> $null
+            if ($LASTEXITCODE -eq 0) {
+              New-Item -ItemType Directory -Force -Path "base-bundles" | Out-Null
+              & gh release download $baseTag --repo "${{ github.repository }}" --dir "base-bundles" --clobber
+              if (Test-Path "base-bundles/mvs-tk5-base.zip") {
+                Expand-Archive -Path "base-bundles/mvs-tk5-base.zip" -DestinationPath "mvs-tk5" -Force
+              }
+              if (Test-Path "base-bundles/vm370ce-base.zip") {
+                Expand-Archive -Path "base-bundles/vm370ce-base.zip" -DestinationPath "VM370CE.V1.R1.2" -Force
+              }
+              if (Test-Path "base-bundles/herc-http-root-base.zip") {
+                Expand-Archive -Path "base-bundles/herc-http-root-base.zip" -DestinationPath "herc-http-root" -Force
+              }
+            } else {
+              $effectiveVariant = "ViewerOnly"
+            }
+          }
+          "effective_variant=$effectiveVariant" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Package Linux tar.gz archives
+        shell: pwsh
+        run: |
+          .\Packaging\Build-And-Package-Linux.ps1 `
+            -SkipUnityBuild `
+            -SkipAgentBuild `
+            -Version "${{ needs.version.outputs.version }}" `
+            -Variant "${{ steps.bundles.outputs.effective_variant }}"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: Releases/ComputerRoom-Linux-x64-*.tar.gz
+          retention-days: 7
+
+  publish-release:
+    name: Compute Checksums & Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [version, package-and-sign-windows, package-linux, build-agent]
+    permissions:
+      contents: write
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: final-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          VER="${{ needs.version.outputs.version }}"
+          cd final-release
+          sha256sum ComputerRoom-* > "SHA256SUMS-${VER}.txt"
+          cat "SHA256SUMS-${VER}.txt"
+
+      - name: Upload SHA256SUMS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: final-release/SHA256SUMS-*.txt
+          retention-days: 7
+
+      - name: Publish artifacts to GitHub Release
+        if: needs.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${{ needs.version.outputs.release_tag }}"
+          VER="${{ needs.version.outputs.version }}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "${{ github.repository }}" \
+              --title "IBM Mainframe Computer Room v1.2 (v${VER})"
+            gh release upload "$TAG" final-release/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" final-release/* --repo "${{ github.repository }}" \
+              --title "IBM Mainframe Computer Room v1.2 (v${VER})" \
+              --generate-notes
+          fi

@@ -31,6 +31,7 @@ param(
     [ValidateSet("ViewerOnly", "FullWithTk5", "FullWithVm370", "Both", "All")]
     [string]$Variant = "All",
     [switch]$SkipUnityBuild,
+    [switch]$SkipAgentBuild,
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
 )
 
@@ -125,7 +126,7 @@ if (Test-Path $iconSrc) {
 }
 
 $sidecarProj = Join-Path $ProjectRoot "Sidecar\ComputerRoom.Agent\ComputerRoom.Agent.csproj"
-if (Test-Path $sidecarProj) {
+if (-not $SkipAgentBuild -and (Test-Path $sidecarProj)) {
     $agentDst = Join-Path $BuildDir "agent"
     if (Test-Path $agentDst) { Remove-Item $agentDst -Recurse -Force }
     New-Item -ItemType Directory -Path $agentDst -Force | Out-Null
